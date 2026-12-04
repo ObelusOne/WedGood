@@ -19,6 +19,7 @@ export type ExtractedAddress = {
   kind: AddressKind;
   /** A post office box, or an address the page labels as mailing, billing or head office. */
   mailing: boolean;
+  sourceUrl?: string;
 };
 
 export type PageDetails = {

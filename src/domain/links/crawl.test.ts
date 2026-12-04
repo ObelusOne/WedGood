@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { chooseImportAddress } from "@/domain/places/import";
 import {
   chooseEmail,
   extractEmails,
@@ -24,6 +25,81 @@ function page(url: string, html: string): SitePage {
     summaryText: [details.name, details.description, text].filter(Boolean).join(" "),
   };
 }
+
+describe("website address fallback", () => {
+  it("fills a comma-separated footer address with a phone number after the ZIP", () => {
+    const details = mergeSitePages([
+      page(
+        base.href,
+        "<footer>Garden House, 128 S Orchard Ave, Harbor Beach, CA, 90277 (310) 555-0100</footer>",
+      ),
+    ]);
+    expect(chooseImportAddress(details.addresses)).toMatchObject({
+      status: "clear",
+      sourceUrl: base.href,
+      fields: {
+        street: "128 S Orchard Ave",
+        locality: "Harbor Beach",
+        subdivisionCode: "US-CA",
+        postalCode: "90277",
+        countryCode: "US",
+      },
+    });
+  });
+
+  it("uses a contact page with stacked lines and a Canadian postal code", () => {
+    const contact = new URL("/contact", base).href;
+    const details = mergeSitePages([
+      page(base.href, "<p>Welcome to Garden House.</p>"),
+      page(contact, "<address>22 Orchard Road<br>Toronto, ON<br>M5V 2T6</address>"),
+    ]);
+    expect(chooseImportAddress(details.addresses)).toMatchObject({
+      status: "clear",
+      sourceUrl: contact,
+      fields: {
+        locality: "Toronto",
+        subdivisionCode: "CA-ON",
+        postalCode: "M5V 2T6",
+        countryCode: "CA",
+      },
+    });
+  });
+
+  it("keeps distinct physical addresses for review and deduplicates repeated footer text", () => {
+    const footer = "<footer>128 Orchard Ave, Harbor Beach, CA 90277</footer>";
+    const details = mergeSitePages([
+      page(base.href, footer),
+      page(new URL("/contact", base).href, `<p>44 Oak Road, Harbor Beach, CA 90277</p>${footer}`),
+    ]);
+    const address = chooseImportAddress(details.addresses);
+    expect(address).toMatchObject({ status: "ambiguous", fields: null });
+    expect(address.options.map((o) => o.fields.street)).toEqual(["128 Orchard Ave", "44 Oak Road"]);
+  });
+
+  it("prefers structured physical addresses and does not fill a mailing address on its own", () => {
+    const mailing = "<footer>Mailing address: 128 Orchard Ave, Harbor Beach, CA 90277</footer>";
+    const structured = `<script type="application/ld+json">
+      {"@type":"EventVenue","address":{"streetAddress":"44 Oak Rd","addressLocality":"Harbor Beach","addressRegion":"CA","postalCode":"90277"}}
+    </script>`;
+    expect(chooseImportAddress(mergeSitePages([page(base.href, mailing)]).addresses)).toMatchObject(
+      { status: "ambiguous", fields: null },
+    );
+    expect(
+      chooseImportAddress(
+        mergeSitePages([page(base.href, structured + mailing.replace("Mailing address:", ""))])
+          .addresses,
+      ),
+    ).toMatchObject({ status: "clear", fields: { street: "44 Oak Rd" } });
+  });
+
+  it("ignores comments, scripts, PO boxes and unrecognized state codes", () => {
+    const html = `<!-- 128 Orchard Ave, Harbor Beach, CA 90277 -->
+      <script>const address = "128 Orchard Ave, Harbor Beach, CA 90277"</script>
+      <p>PO Box 44, Harbor Beach, CA 90277</p>
+      <p>128 Orchard Ave, Harbor Beach, ZZ 90277</p>`;
+    expect(mergeSitePages([page(base.href, html)]).addresses).toEqual([]);
+  });
+});
 
 describe("pickFollowLinks", () => {
   const html = `

@@ -1,5 +1,11 @@
 # Implementation status and shared handoff ledger
 
+### 2026-12-03 · Codex · Visible website addresses · branch `day-of-checkin-and-e2e-speed`
+
+- **Scope:** Added a U.S./Canadian address fallback for visible text on pages already read by website autofill. Structured physical addresses take priority. Repeated addresses are deduplicated, conflicting ones go through the existing address picker, and the address keeps its source page URL. The existing form only offers imports when the address fields are empty. No migration or configuration required.
+- **Code:** `domain/links/{visible-address,crawl,extract}.ts`, `domain/places/import.ts`, `server/places/import.ts`, and `features/discover/place-fields.tsx`. Added regression cases in `domain/links/crawl.test.ts`.
+- **Verification:** Vitest 1,311/1,311, ESLint on changed source files, and Next type generation plus TypeScript passed. The regressions use synthetic fixtures, including the reported footer format. Browser and deployed lookup were not exercised. Next: verify the checkout against venue sites in a deployed build.
+
 ### 2026-12-03 · Codex · Website lookup response indicators · branch `day-of-checkin-and-e2e-speed`
 
 - **Scope:** HTTP failures now log fixed provider indicators derived from selected response headers to help investigate the reported 403. Header values, identifiers, cookies, URLs and response bodies are not logged. An indicator suggests an intermediary; it does not establish the blocking rule. No migration or feature flag.

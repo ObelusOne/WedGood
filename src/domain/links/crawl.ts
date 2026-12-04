@@ -17,6 +17,7 @@ import {
   type ExtractedAddress,
   type PageDetails,
 } from "./extract";
+import { visibleAddresses } from "./visible-address";
 
 /** At most this many extra pages are read after the first, so a lookup stays quick. */
 export const MAX_EXTRA_PAGES = 5;
@@ -132,6 +133,7 @@ const BLOCK_END =
 export function visibleText(html: string): string {
   const body = html
     .slice(0, 600_000)
+    .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/<(script|style|noscript|svg|template|iframe|head)\b[\s\S]*?<\/\1\s*>/gi, " ")
     .replace(BLOCK_END, BLOCK_BREAK);
   return toPlainText(body, 200_000) ?? "";
@@ -366,6 +368,7 @@ export function chooseEmail(
 }
 
 export type PageFacts = {
+  addresses: ExtractedAddress[];
   maxGuests: number | null;
   seatedCapacity: number | null;
   ceremonyCapacity: number | null;
@@ -393,6 +396,7 @@ export function extractPageFacts(html: string, text = visibleText(html)): PageFa
     if (phone && !/^[+()\d\s.-]{6,}$/.test(phone)) phone = null;
   }
   return {
+    addresses: visibleAddresses(text),
     maxGuests: largest(text, MAX_PATTERNS),
     seatedCapacity: largest(text, SEATED_PATTERNS, /ceremon/i),
     ceremonyCapacity: largest(text, CEREMONY_PATTERNS),
@@ -438,7 +442,22 @@ function first<T>(pages: readonly SitePage[], pick: (p: SitePage) => T | null): 
 export function mergeSitePages(pages: readonly SitePage[]): SiteDetails {
   const start = pages[0];
   if (!start) throw new Error("mergeSitePages needs the page the member pasted");
-  const addresses: ExtractedAddress[] = pages.flatMap((p) => p.details.addresses);
+  const structuredAddresses = pages.flatMap((p) =>
+    p.details.addresses.map((address) => ({ ...address, sourceUrl: p.url.href })),
+  );
+  const textAddresses = pages.flatMap((p) =>
+    p.facts.addresses.map((address) => ({ ...address, sourceUrl: p.url.href })),
+  );
+  const hasPhysicalStructured = structuredAddresses.some(
+    (a) => !a.mailing && a.kind !== "organization",
+  );
+  const addresses = hasPhysicalStructured
+    ? structuredAddresses
+    : [
+        ...textAddresses.filter((a) => !a.mailing),
+        ...structuredAddresses,
+        ...textAddresses.filter((a) => a.mailing),
+      ];
   const structuredName = first(pages, (p) =>
     p.details.nameFromStructuredData ? p.details.name : null,
   );

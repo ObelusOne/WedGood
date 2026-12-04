@@ -167,7 +167,7 @@ export function PlaceFields({
       setProvenance({
         origin: "website",
         original: address.original ?? "",
-        sourceUrl,
+        sourceUrl: address.sourceUrl ?? sourceUrl,
         importStatus: address.status,
       });
       setImportNote(address.note);
@@ -187,6 +187,7 @@ export function PlaceFields({
       ...p,
       origin: "website",
       original: option.text,
+      sourceUrl: option.sourceUrl ?? p.sourceUrl,
       importStatus: "clear",
     }));
     setChoices([]);

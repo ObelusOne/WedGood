@@ -27,7 +27,7 @@ export async function importAddress(
         status: "ambiguous",
         fields: null,
         options: [
-          { text: chosen.original ?? f.street, fields: f },
+          { text: chosen.original ?? f.street, fields: f, sourceUrl: chosen.sourceUrl },
           { text: found.match.matchedAddress ?? f.street, fields: found.match.fields },
         ],
         note: "The address on their page and the official address lookup disagree on the state. Choose the right one.",

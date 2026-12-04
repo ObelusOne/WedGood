@@ -12,7 +12,7 @@ import { fieldsFromLine, fieldsFromParts, hasAnyPlace, type PlaceFields } from "
 import type { ImportStatus } from "./resolve";
 import { subdivisionScheme } from "./subdivisions";
 
-export type AddressOption = { text: string; fields: PlaceFields };
+export type AddressOption = { text: string; fields: PlaceFields; sourceUrl?: string | undefined };
 
 export type ImportedAddress = {
   status: ImportStatus | "none";
@@ -20,6 +20,7 @@ export type ImportedAddress = {
   fields: PlaceFields | null;
   /** The page's own text for the chosen address. */
   original: string | null;
+  sourceUrl?: string | undefined;
   /** Every address worth offering when the choice is not clear. */
   options: AddressOption[];
   /** Plain words for the member about anything uncertain. */
@@ -54,7 +55,7 @@ export function chooseImportAddress(addresses: readonly ExtractedAddress[]): Imp
     .slice()
     .sort((a, b) => RANK[a.kind] - RANK[b.kind])
     .slice(0, 5)
-    .map((a) => ({ text: a.text, fields: addressFields(a) }));
+    .map((a) => ({ text: a.text, fields: addressFields(a), sourceUrl: a.sourceUrl }));
 
   if (top.length > 1) {
     return {
@@ -73,6 +74,7 @@ export function chooseImportAddress(addresses: readonly ExtractedAddress[]): Imp
       status: "ambiguous",
       fields: null,
       original: chosen.text,
+      sourceUrl: chosen.sourceUrl,
       options,
       note:
         physical.length === 0
@@ -85,6 +87,7 @@ export function chooseImportAddress(addresses: readonly ExtractedAddress[]): Imp
     status,
     fields: status === "not_found" ? null : fields,
     original: chosen.text,
+    sourceUrl: chosen.sourceUrl,
     options: status === "clear" ? [] : options,
     note:
       status === "incomplete"
