@@ -404,7 +404,10 @@ test("venue photos and categories work in list and grid views", async ({ page, b
   await dialog
     .getByLabel("Upload a photo")
     .setInputFiles({ name: "oak.png", mimeType: "image/png", buffer: PNG });
-  await expect(dialog.getByRole("img", { name: "The photo you chose" })).toBeVisible();
+  await expect(dialog.getByRole("img", { name: "The photo you chose" })).toHaveCSS(
+    "object-fit",
+    "contain",
+  );
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("Changes saved with the new photo.")).toBeVisible();
@@ -449,8 +452,12 @@ test("venue photos and categories work in list and grid views", async ({ page, b
   await viewer.close();
 
   await page.getByRole("link", { name: "Oak Garden" }).click();
+  await expect(photo).toHaveCSS("object-fit", "contain");
   await page.getByRole("button", { name: /^Edit (venue|vendor)$/ }).click();
-  await expect(dialog.getByRole("img", { name: "The current photo" })).toBeVisible();
+  await expect(dialog.getByRole("img", { name: "The current photo" })).toHaveCSS(
+    "object-fit",
+    "contain",
+  );
   await expect(dialog.getByLabel("Category", { exact: true })).toHaveValue("Garden reception");
   await dialog.getByRole("button", { name: "Remove photo" }).click();
   await expect(dialog.getByText("The current photo is removed when you save.")).toBeVisible();

@@ -308,7 +308,9 @@ export default async function CandidatePage({
             </p>
           )}
         </header>
-        {photo && <CollectionPhoto src={photo} className="aspect-video rounded-control" />}
+        {photo && (
+          <CollectionPhoto src={photo} fit="contain" className="aspect-video rounded-control" />
+        )}
       </Card>
 
       <SectionTabs

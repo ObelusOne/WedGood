@@ -447,7 +447,7 @@ export function CandidateForm({
             alt={
               photo.source === "website" ? "Photo found on their website" : "The photo you chose"
             }
-            className="aspect-[4/3] w-full rounded-card border border-border-hairline object-cover sm:w-48"
+            className="aspect-[4/3] w-full rounded-card border border-border-hairline bg-surface-sunken object-contain sm:w-48"
           />
           <div className="min-w-0 space-y-3">
             <p className="text-body-md text-ink-muted">
@@ -473,7 +473,7 @@ export function CandidateForm({
             <img
               src={savedPhoto.url}
               alt="The current photo"
-              className="aspect-[4/3] w-full rounded-card border border-border-hairline object-cover sm:w-48"
+              className="aspect-[4/3] w-full rounded-card border border-border-hairline bg-surface-sunken object-contain sm:w-48"
             />
           ) : (
             <p className="text-body-md text-ink-muted">

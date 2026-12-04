@@ -1,5 +1,10 @@
 # Implementation status and shared handoff ledger
 
+### 2026-12-03 · Codex · Show full candidate photos · branch `day-of-checkin-and-e2e-speed`
+
+- Venue and vendor detail headers and photo previews fit the whole image within their existing frames. Updated the shared photo component, candidate detail and form, and the existing Playwright photo test. No migration or configuration changes.
+- ESLint on changed application files, Next type generation, TypeScript, and both targeted Chromium photo tests passed. Reviewed vendor detail screenshots at 320px and 1280px. Production verification is pending deployment.
+
 ### 2026-12-03 · Codex · Visible website addresses · branch `day-of-checkin-and-e2e-speed`
 
 - **Scope:** Added a U.S./Canadian address fallback for visible text on pages already read by website autofill. Structured physical addresses take priority. Repeated addresses are deduplicated, conflicting ones go through the existing address picker, and the address keeps its source page URL. The existing form only offers imports when the address fields are empty. No migration or configuration required.
