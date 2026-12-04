@@ -49,7 +49,23 @@ type FailureStage =
   | "redirect"
   | "url_policy"
   | "unknown";
-type FailureDiagnostic = { stage: FailureStage; status?: number };
+type ResponseIndicator = "cloudflare" | "cloudfront" | "akamai" | "sucuri" | "imperva";
+type FailureDiagnostic = { stage: FailureStage; status?: number; indicators?: ResponseIndicator[] };
+
+// Return only fixed labels. Header values and identifiers are untrusted and never logged.
+function responseIndicators(headers: http.IncomingHttpHeaders): ResponseIndicator[] {
+  const indicators: ResponseIndicator[] = [];
+  const server = typeof headers.server === "string" ? headers.server.toLowerCase().trim() : "";
+  if (headers["cf-ray"] !== undefined || server === "cloudflare") indicators.push("cloudflare");
+  if (headers["x-amz-cf-id"] !== undefined || server === "cloudfront")
+    indicators.push("cloudfront");
+  if (headers["x-akamai-transformed"] !== undefined || server === "akamaighost")
+    indicators.push("akamai");
+  if (headers["x-sucuri-id"] !== undefined || server === "sucuri/cloudproxy")
+    indicators.push("sucuri");
+  if (headers["x-iinfo"] !== undefined) indicators.push("imperva");
+  return indicators;
+}
 
 export type FetchResult =
   | { ok: true; html: string; finalUrl: URL }
@@ -140,8 +156,9 @@ function requestOnce(
             : reject(new Refused("unreachable", { stage: "redirect" }));
         }
         if (status < 200 || status >= 300) {
+          const indicators = responseIndicators(res.headers);
           res.destroy();
-          return reject(new Refused("unreachable", { stage: "http_status", status }));
+          return reject(new Refused("unreachable", { stage: "http_status", status, indicators }));
         }
         const type = String(res.headers["content-type"] ?? "").toLowerCase();
         const mime = type.split(";", 1)[0]?.trim() ?? "";

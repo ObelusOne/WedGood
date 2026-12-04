@@ -1,5 +1,11 @@
 # Implementation status and shared handoff ledger
 
+### 2026-12-03 · Codex · Website lookup response indicators · branch `day-of-checkin-and-e2e-speed`
+
+- **Scope:** HTTP failures now log fixed provider indicators derived from selected response headers to help investigate the reported 403. Header values, identifiers, cookies, URLs and response bodies are not logged. An indicator suggests an intermediary; it does not establish the blocking rule. No migration or feature flag.
+- **Files:** `src/server/links/actions.ts`, `src/server/links/fetch-page.ts`, `src/server/links/fetch-page.test.ts`.
+- **Verification:** Fetch tests 17/17 passed with the local test server; ESLint on changed files and Next type generation plus TypeScript passed. Production response not yet verified. Next: deploy, retry, and inspect `[website-lookup] initial page failed` in Vercel logs.
+
 ### 2026-12-03 · Codex · Website lookup failure diagnostics · branch `day-of-checkin-and-e2e-speed`
 
 - **Scope:** Log the initial website lookup failure as a fixed reason and stage, with a numeric HTTP status when applicable. No URL, hostname, user, workspace, response body or raw error is logged; the client message and fetch security rules are unchanged. No migration or feature flag.

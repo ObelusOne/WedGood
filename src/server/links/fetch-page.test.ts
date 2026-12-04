@@ -79,8 +79,20 @@ beforeAll(async () => {
       res.writeHead(200, { "content-type": "application/json" });
       res.end("{}");
     } else if (path.startsWith("/404")) {
-      res.writeHead(404, { "content-type": "text/html" });
+      res.writeHead(404, {
+        "content-type": "text/html",
+        server: "unknown private=secret",
+        "x-private": "secret",
+      });
       res.end("nope");
+    } else if (path.startsWith("/blocked")) {
+      res.writeHead(403, {
+        server: "cloudflare",
+        "cf-ray": "private-id",
+        "x-amz-cf-id": "private-id",
+        "set-cookie": "secret=value",
+      });
+      res.end("blocked");
     } else if (path === "/slow") {
       // never answers
     } else if (path === "/redir") {
@@ -175,7 +187,15 @@ describe("fetchWithPolicy (real HTTP, permissive local policy)", () => {
     expect(await fetchWithPolicy(new URL(`${base}/404?private=secret`), local())).toEqual({
       ok: false,
       reason: "unreachable",
-      diagnostic: { stage: "http_status", status: 404 },
+      diagnostic: { stage: "http_status", status: 404, indicators: [] },
+    });
+  });
+
+  it("reports only fixed provider indicators, never header values or cookies", async () => {
+    expect(await fetchWithPolicy(new URL(`${base}/blocked?private=secret`), local())).toEqual({
+      ok: false,
+      reason: "unreachable",
+      diagnostic: { stage: "http_status", status: 403, indicators: ["cloudflare", "cloudfront"] },
     });
   });
 
