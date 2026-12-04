@@ -78,7 +78,7 @@ beforeAll(async () => {
     } else if (path === "/json") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end("{}");
-    } else if (path === "/404") {
+    } else if (path.startsWith("/404")) {
       res.writeHead(404, { "content-type": "text/html" });
       res.end("nope");
     } else if (path === "/slow") {
@@ -156,33 +156,38 @@ describe("fetchWithPolicy (real HTTP, permissive local policy)", () => {
   });
 
   it("caps the decompressed size (zip bomb) and the raw size", async () => {
-    expect(await fetchWithPolicy(new URL(`${base}/bomb`), local())).toEqual({
+    expect(await fetchWithPolicy(new URL(`${base}/bomb`), local())).toMatchObject({
       ok: false,
       reason: "too_large",
     });
-    expect(await fetchWithPolicy(new URL(`${base}/big`), local())).toEqual({
+    expect(await fetchWithPolicy(new URL(`${base}/big`), local())).toMatchObject({
       ok: false,
       reason: "too_large",
     });
   });
 
   it("refuses non-HTML and error statuses", async () => {
-    expect(await fetchWithPolicy(new URL(`${base}/json`), local())).toEqual({
+    expect(await fetchWithPolicy(new URL(`${base}/json`), local())).toMatchObject({
       ok: false,
       reason: "unsupported",
+      diagnostic: { stage: "content_type" },
     });
-    expect(await fetchWithPolicy(new URL(`${base}/404`), local())).toEqual({
+    expect(await fetchWithPolicy(new URL(`${base}/404?private=secret`), local())).toEqual({
       ok: false,
       reason: "unreachable",
+      diagnostic: { stage: "http_status", status: 404 },
     });
   });
 
   it("times out on a server that never answers", async () => {
     const started = Date.now();
-    expect(await fetchWithPolicy(new URL(`${base}/slow`), local({ timeoutMs: 400 }))).toEqual({
-      ok: false,
-      reason: "timeout",
-    });
+    expect(await fetchWithPolicy(new URL(`${base}/slow`), local({ timeoutMs: 400 }))).toMatchObject(
+      {
+        ok: false,
+        reason: "timeout",
+        diagnostic: { stage: "timeout" },
+      },
+    );
     expect(Date.now() - started).toBeLessThan(3000);
   });
 
@@ -193,15 +198,15 @@ describe("fetchWithPolicy (real HTTP, permissive local policy)", () => {
       isAllowedHost: (h) => h === "127.0.0.1" && true,
       ports: [Number(new URL(base).port)],
     });
-    expect(await fetchWithPolicy(new URL(`${base}/to-private`), strictHosts)).toEqual({
+    expect(await fetchWithPolicy(new URL(`${base}/to-private`), strictHosts)).toMatchObject({
       ok: false,
       reason: "invalid_url",
     });
-    expect(await fetchWithPolicy(new URL(`${base}/to-file`), local())).toEqual({
+    expect(await fetchWithPolicy(new URL(`${base}/to-file`), local())).toMatchObject({
       ok: false,
       reason: "invalid_url",
     });
-    expect(await fetchWithPolicy(new URL(`${base}/to-cred`), local())).toEqual({
+    expect(await fetchWithPolicy(new URL(`${base}/to-cred`), local())).toMatchObject({
       ok: false,
       reason: "invalid_url",
     });
@@ -216,7 +221,7 @@ describe("fetchWithPolicy (real HTTP, permissive local policy)", () => {
     const url = new URL(base.replace("127.0.0.1", "localhost"));
     url.pathname = "/ok";
     const r = await fetchWithPolicy(url, policy);
-    expect(r.ok).toBe(false);
+    expect(r).toMatchObject({ ok: false, diagnostic: { stage: "address_policy" } });
   });
 });
 

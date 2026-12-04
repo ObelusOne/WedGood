@@ -93,6 +93,12 @@ export async function lookupLink(workspaceId: string, url: string): Promise<Look
 
   const page = await fetchPublicPage(target.url);
   if (!page.ok) {
+    // Only fixed categories and a numeric HTTP status: never log the URL, user or raw errors.
+    console.warn("[website-lookup] initial page failed", {
+      reason: page.reason,
+      stage: page.diagnostic?.stage ?? "unknown",
+      ...(page.diagnostic?.status === undefined ? {} : { status: page.diagnostic.status }),
+    });
     return {
       status: "error",
       message:

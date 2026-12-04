@@ -1,5 +1,11 @@
 # Implementation status and shared handoff ledger
 
+### 2026-12-03 · Codex · Website lookup failure diagnostics · branch `day-of-checkin-and-e2e-speed`
+
+- **Scope:** Log the initial website lookup failure as a fixed reason and stage, with a numeric HTTP status when applicable. No URL, hostname, user, workspace, response body or raw error is logged; the client message and fetch security rules are unchanged. No migration or feature flag.
+- **Files:** `src/server/links/actions.ts`, `src/server/links/fetch-page.ts`, `src/server/links/fetch-page.test.ts`. Search Vercel function logs for `[website-lookup] initial page failed` after deploying and retrying.
+- **Verification:** Local fetch tests 16/16 passed outside the sandbox (the sandbox blocks local listening); ESLint on changed files and Next type generation plus TypeScript passed. Production behavior is not yet verified. Next: retry the reported site after deployment and inspect the diagnostic.
+
 ### 2026-12-03 · Claude Code · Edit tray follow-ups: email choice, accordions, contextual buttons · branch `day-of-checkin-and-e2e-speed`
 
 - **Scope (user request):** only wedding/general emails from the autofill (Mission Ranch filled a tennis address); remove "Email venue"; "Edit venue"/"Edit vendor"; compact autofill block with Last checked as text; optional sections as accordions, opened when filled; "Remove venue/vendor/guest" beside Save. ADR-043 amendment 3 follow-up. No migration.

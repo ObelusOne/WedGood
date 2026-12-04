@@ -37,13 +37,31 @@ export const STRICT_POLICY: FetchPolicy = {
 export type FetchFailure =
   "invalid_url" | "blocked_site" | "unreachable" | "timeout" | "unsupported" | "too_large";
 
+type FailureStage =
+  | "dns"
+  | "address_policy"
+  | "connection"
+  | "http_status"
+  | "content_type"
+  | "encoding"
+  | "body"
+  | "timeout"
+  | "redirect"
+  | "url_policy"
+  | "unknown";
+type FailureDiagnostic = { stage: FailureStage; status?: number };
+
 export type FetchResult =
-  { ok: true; html: string; finalUrl: URL } | { ok: false; reason: FetchFailure; message?: string };
+  | { ok: true; html: string; finalUrl: URL }
+  | { ok: false; reason: FetchFailure; diagnostic?: FailureDiagnostic };
 
 const USER_AGENT = "WeddingWorkspace-LinkLookup/0.1 (page read requested by a member)";
 
 class Refused extends Error {
-  constructor(readonly reason: FetchFailure) {
+  constructor(
+    readonly reason: FetchFailure,
+    readonly diagnostic?: FailureDiagnostic,
+  ) {
     super(reason);
   }
 }
@@ -51,11 +69,11 @@ class Refused extends Error {
 function validatingLookup(policy: FetchPolicy): net_Lookup {
   return (hostname, options, callback) => {
     dns.lookup(hostname, { all: true, verbatim: true }, (error, addresses) => {
-      if (error) return callback(error, "", 0);
+      if (error) return callback(new Refused("unreachable", { stage: "dns" }), "", 0);
       const usable = addresses.filter((a) => policy.isAllowedAddress(a.address));
       // One non-public answer is enough to refuse: never "pick the safe one".
       if (usable.length === 0 || usable.length !== addresses.length) {
-        return callback(new Refused("unreachable"), "", 0);
+        return callback(new Refused("unreachable", { stage: "address_policy" }), "", 0);
       }
       if (options.all) return callback(null, usable as never, 0 as never);
       const first = usable[0]!;
@@ -78,7 +96,7 @@ function decoderFor(encoding: string | undefined) {
     case "br":
       return createBrotliDecompress();
     default:
-      throw new Refused("unsupported");
+      throw new Refused("unsupported", { stage: "encoding" });
   }
 }
 
@@ -94,7 +112,7 @@ function requestOnce(
 ): Promise<Hop> {
   return new Promise((resolve, reject) => {
     const remaining = deadline - Date.now();
-    if (remaining <= 0) return reject(new Refused("timeout"));
+    if (remaining <= 0) return reject(new Refused("timeout", { stage: "timeout" }));
     const client = url.protocol === "https:" ? https : http;
     const req = client.request(
       {
@@ -117,17 +135,19 @@ function requestOnce(
         if ([301, 302, 303, 307, 308].includes(status)) {
           res.destroy();
           const location = res.headers.location ?? null;
-          return location ? resolve({ location }) : reject(new Refused("unreachable"));
+          return location
+            ? resolve({ location })
+            : reject(new Refused("unreachable", { stage: "redirect" }));
         }
         if (status < 200 || status >= 300) {
           res.destroy();
-          return reject(new Refused("unreachable"));
+          return reject(new Refused("unreachable", { stage: "http_status", status }));
         }
         const type = String(res.headers["content-type"] ?? "").toLowerCase();
         const mime = type.split(";", 1)[0]?.trim() ?? "";
         if (!accepted.includes(mime)) {
           res.destroy();
-          return reject(new Refused("unsupported"));
+          return reject(new Refused("unsupported", { stage: "content_type" }));
         }
         let decoder: ReturnType<typeof decoderFor>;
         try {
@@ -144,7 +164,7 @@ function requestOnce(
           size += chunk.length;
           if (size > maxBytes) {
             req.destroy();
-            reject(new Refused("too_large"));
+            reject(new Refused("too_large", { stage: "body" }));
             return;
           }
           chunks.push(chunk);
@@ -152,17 +172,19 @@ function requestOnce(
         stream.on("end", () =>
           resolve({ body: { bytes: Buffer.concat(chunks), mime, contentType: type } }),
         );
-        stream.on("error", () => reject(new Refused("unreachable")));
-        res.on("error", () => reject(new Refused("unreachable")));
+        stream.on("error", () => reject(new Refused("unreachable", { stage: "body" })));
+        res.on("error", () => reject(new Refused("unreachable", { stage: "body" })));
       },
     );
     const timer = setTimeout(() => {
       req.destroy();
-      reject(new Refused("timeout"));
+      reject(new Refused("timeout", { stage: "timeout" }));
     }, remaining);
     req.on("close", () => clearTimeout(timer));
     req.on("error", (error) =>
-      reject(error instanceof Refused ? error : new Refused("unreachable")),
+      reject(
+        error instanceof Refused ? error : new Refused("unreachable", { stage: "connection" }),
+      ),
     );
     req.end();
   });
@@ -193,10 +215,11 @@ async function fetchResource(
       if ("body" in result) return { ok: true, body: result.body, finalUrl: url };
       url = new URL(result.location, url);
     }
-    return { ok: false, reason: "unreachable" };
+    return { ok: false, reason: "unreachable", diagnostic: { stage: "redirect" } };
   } catch (e) {
-    if (e instanceof Refused) return { ok: false, reason: e.reason };
-    return { ok: false, reason: "unreachable" };
+    if (e instanceof Refused)
+      return { ok: false, reason: e.reason, diagnostic: e.diagnostic ?? { stage: "url_policy" } };
+    return { ok: false, reason: "unreachable", diagnostic: { stage: "unknown" } };
   }
 }
 
