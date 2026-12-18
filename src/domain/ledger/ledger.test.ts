@@ -39,6 +39,8 @@ describe("parseBookingInput", () => {
           { dueOn: "2027-01-15", amountMinor: 250_000, label: null },
           { dueOn: "2027-05-08", amountMinor: 750_000, label: "Final" },
         ],
+        newCost: null,
+        deposit: null,
         confirmed: true,
       },
     });
@@ -71,6 +73,8 @@ describe("parseBookingInput", () => {
     expect(dup.ok).toBe(false);
     const foreign = parseBookingInput(booking({ allocItem0: "other" }), "USD", items);
     expect(foreign.ok).toBe(false);
+    // A cost booked elsewhere meanwhile, or not this wedding's: say so, don't just ask again.
+    if (!foreign.ok) expect(foreign.errors.allocItem0).toMatch(/isn't available any more/);
   });
 
   it("rejects missing or non-positive amounts, bad dates and incomplete schedule rows", () => {
@@ -253,5 +257,96 @@ describe("single allocation shortcut", () => {
       items,
     );
     expect(r.ok).toBe(false);
+  });
+});
+
+describe("booking that creates its own cost (FLOW-1)", () => {
+  const book = { allowNewCost: true, deposit: { today: "2026-12-16" } };
+  const base = { title: "Venue contract", amount: "10,000", confirm: "yes" };
+
+  it("needs no planned cost and ignores leftover cost rows", () => {
+    const r = parseBookingInput(
+      {
+        ...base,
+        coverMode: "new",
+        newCostName: " Buttermilk  Falls ",
+        newCostCategory: "Venue",
+        allocItem0: "item-a",
+      },
+      "USD",
+      items,
+      book,
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.value.newCost).toEqual({ categoryName: "Venue", name: "Buttermilk Falls" });
+      expect(r.value.allocations).toEqual([]);
+    }
+  });
+
+  it("requires a name and a category for the new cost", () => {
+    const r = parseBookingInput(
+      { ...base, coverMode: "new", newCostName: "", newCostCategory: "" },
+      "USD",
+      items,
+      book,
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.errors.newCostName).toBeDefined();
+      expect(r.errors.newCostCategory).toBeDefined();
+    }
+  });
+
+  it("is refused for amendments, which still need a planned cost", () => {
+    const r = parseBookingInput(
+      { ...base, coverMode: "new", newCostName: "X", newCostCategory: "Venue" },
+      "USD",
+      items,
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.allocItem0).toBeDefined();
+  });
+
+  it("records a deposit already paid, never one dated in the future", () => {
+    const ok = parseBookingInput(
+      { ...booking(), depositAmount: "2,500", depositOn: "2026-12-16", depositMethod: " check " },
+      "USD",
+      items,
+      book,
+    );
+    expect(ok.ok && ok.value.deposit).toEqual({
+      amountMinor: 250_000,
+      paidOn: "2026-12-16",
+      method: "check",
+    });
+    const future = parseBookingInput(
+      { ...booking(), depositAmount: "2500", depositOn: "2026-12-17" },
+      "USD",
+      items,
+      book,
+    );
+    expect(!future.ok && future.errors.depositOn).toMatch(/already moved/);
+    for (const over of [
+      { depositAmount: "0" },
+      { depositMethod: "card" },
+      { depositAmount: "5", depositOn: "" },
+    ]) {
+      expect(
+        parseBookingInput({ ...booking(), ...over }, "USD", items, book).ok,
+        JSON.stringify(over),
+      ).toBe(false);
+    }
+  });
+
+  it("leaves the deposit out when blank, and ignores deposit fields on amendments", () => {
+    const blank = parseBookingInput({ ...booking(), depositOn: "2026-12-16" }, "USD", items, book);
+    expect(blank.ok && blank.value.deposit).toBeNull();
+    const amend = parseBookingInput(
+      { ...booking(), depositAmount: "100", depositOn: "2026-12-16" },
+      "USD",
+      items,
+    );
+    expect(amend.ok && amend.value.deposit).toBeNull();
   });
 });

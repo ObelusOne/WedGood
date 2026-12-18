@@ -180,7 +180,11 @@ export default async function EventVenuePage({
               <p className="text-body-md text-ink-muted wrap-anywhere">{venueRow.location}</p>
             )}
           </div>
-          {isBooked && <Badge tone="confirmed">Booked</Badge>}
+          {isBooked ? (
+            <Badge tone="confirmed">Booked</Badge>
+          ) : (
+            <Badge tone="pending">Tentative, not booked yet</Badge>
+          )}
         </div>
 
         {photo && <CollectionPhoto src={photo} className="aspect-video rounded-control" />}

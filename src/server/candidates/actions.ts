@@ -30,7 +30,8 @@ export type CandidateFormField = CandidateField | "photo";
 
 export type CandidateActionState =
   | { status: "idle" }
-  | { status: "ok"; message: string }
+  /** `href`: where to go next, such as a new record's own page. */
+  | { status: "ok"; message: string; href?: string }
   | {
       status: "error";
       message: string;
@@ -87,8 +88,8 @@ const FIELDS: CandidateField[] = [
   "contactEmail",
   "contactWebsite",
   "maxGuests",
+  "airportMinutes",
   "availability",
-  "availabilityNote",
 ];
 
 function readValues(form: FormData): RawCandidateInput {
@@ -130,8 +131,8 @@ function profileFields(v: CandidateInput, place: SavedPlace) {
       ...(v.venueCategory !== null && { p_venue_category: v.venueCategory }),
     }),
     ...(v.maxGuests !== null && { p_max_guests: v.maxGuests }),
+    ...(v.airportMinutes !== null && { p_airport_minutes: v.airportMinutes }),
     ...(v.availability !== null && { p_availability: v.availability }),
-    ...(v.availabilityNote !== null && { p_availability_note: v.availabilityNote }),
     ...(f.countryCode !== null && { p_country_code: f.countryCode }),
     ...(f.subdivisionCode !== null && { p_subdivision_code: f.subdivisionCode }),
     ...(f.locality !== null && { p_locality_name: f.locality }),
@@ -274,7 +275,11 @@ export async function createCandidate(
     skipWebsite: form.get("skipWebsitePhoto") === "1",
   });
   refresh(ids.data.workspaceId);
-  return { status: "ok", message: message + placeNote(place) };
+  return {
+    status: "ok",
+    message: message + placeNote(place),
+    href: `/app/${ids.data.workspaceId}/discover/${candidateId}`,
+  };
 }
 
 export async function updateCandidate(

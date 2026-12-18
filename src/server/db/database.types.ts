@@ -93,14 +93,14 @@ isOneToOne: false
                   ]
                 },"budget_items": {
                   Row: {
-                    "amount_minor": number | null,"archived_at": string | null,"category_id": string,"cost_mode": string,"count_event_id": string | null,"count_source": string,"count_typed": number | null,"created_at": string,"created_by": string | null,"id": string,"min_qty": number | null,"name": string,"notes": string | null,"quantity": number | null,"updated_at": string,"version": number,"wedding_id": string
+                    "amount_minor": number | null,"archived_at": string | null,"category_id": string,"cost_mode": string,"count_event_id": string | null,"count_source": string,"count_typed": number | null,"created_at": string,"created_by": string | null,"id": string,"min_qty": number | null,"name": string,"need": string | null,"notes": string | null,"origin": string,"quantity": number | null,"updated_at": string,"version": number,"wedding_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_minor"?: number | null,"archived_at"?: string | null,"category_id": string,"cost_mode"?: string,"count_event_id"?: string | null,"count_source"?: string,"count_typed"?: number | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"min_qty"?: number | null,"name": string,"notes"?: string | null,"quantity"?: number | null,"updated_at"?: string,"version"?: number,"wedding_id": string
+                    "amount_minor"?: number | null,"archived_at"?: string | null,"category_id": string,"cost_mode"?: string,"count_event_id"?: string | null,"count_source"?: string,"count_typed"?: number | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"min_qty"?: number | null,"name": string,"need"?: string | null,"notes"?: string | null,"origin"?: string,"quantity"?: number | null,"updated_at"?: string,"version"?: number,"wedding_id": string
                   }
                   Update: {
-                    "amount_minor"?: number | null,"archived_at"?: string | null,"category_id"?: string,"cost_mode"?: string,"count_event_id"?: string | null,"count_source"?: string,"count_typed"?: number | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"min_qty"?: number | null,"name"?: string,"notes"?: string | null,"quantity"?: number | null,"updated_at"?: string,"version"?: number,"wedding_id"?: string
+                    "amount_minor"?: number | null,"archived_at"?: string | null,"category_id"?: string,"cost_mode"?: string,"count_event_id"?: string | null,"count_source"?: string,"count_typed"?: number | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"min_qty"?: number | null,"name"?: string,"need"?: string | null,"notes"?: string | null,"origin"?: string,"quantity"?: number | null,"updated_at"?: string,"version"?: number,"wedding_id"?: string
                   }
                   Relationships: [
                     {
@@ -137,16 +137,76 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
-                },"candidates": {
+                },"candidate_available_dates": {
                   Row: {
-                    "address_original": string | null,"address_review_reason": string | null,"address_source": string | null,"address_source_url": string | null,"admin2_name": string | null,"archived_at": string | null,"category": string,"contact_email": string | null,"contact_name": string | null,"contact_website": string | null,"country_code": string | null,"created_at": string,"created_by": string | null,"general_email": string | null,"id": string,"is_favorite": boolean,"kind": string,"locality_name": string | null,"locality_place_id": string | null,"location": string | null,"name": string,"notes": string | null,"photo_key": string | null,"postal_code": string | null,"price_basis": string | null,"price_currency": string | null,"price_minor": number | null,"pricing_display": string | null,"region_id": string | null,"source_checked_on": string | null,"source_type": string,"source_url": string | null,"stage": string,"stage_changed_at": string,"street_address": string | null,"subdivision_code": string | null,"updated_at": string,"venue_category": string | null,"version": number,"wedding_id": string
+                    "available_on": string,"candidate_id": string,"created_at": string,"created_by": string | null,"wedding_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "address_original"?: string | null,"address_review_reason"?: string | null,"address_source"?: string | null,"address_source_url"?: string | null,"admin2_name"?: string | null,"archived_at"?: string | null,"category": string,"contact_email"?: string | null,"contact_name"?: string | null,"contact_website"?: string | null,"country_code"?: string | null,"created_at"?: string,"created_by"?: string | null,"general_email"?: string | null,"id"?: string,"is_favorite"?: boolean,"kind": string,"locality_name"?: string | null,"locality_place_id"?: string | null,"location"?: string | null,"name": string,"notes"?: string | null,"photo_key"?: string | null,"postal_code"?: string | null,"price_basis"?: string | null,"price_currency"?: string | null,"price_minor"?: number | null,"pricing_display"?: string | null,"region_id"?: string | null,"source_checked_on"?: string | null,"source_type"?: string,"source_url"?: string | null,"stage"?: string,"stage_changed_at"?: string,"street_address"?: string | null,"subdivision_code"?: string | null,"updated_at"?: string,"venue_category"?: string | null,"version"?: number,"wedding_id": string
+                    "available_on": string,"candidate_id": string,"created_at"?: string,"created_by"?: string | null,"wedding_id": string
                   }
                   Update: {
-                    "address_original"?: string | null,"address_review_reason"?: string | null,"address_source"?: string | null,"address_source_url"?: string | null,"admin2_name"?: string | null,"archived_at"?: string | null,"category"?: string,"contact_email"?: string | null,"contact_name"?: string | null,"contact_website"?: string | null,"country_code"?: string | null,"created_at"?: string,"created_by"?: string | null,"general_email"?: string | null,"id"?: string,"is_favorite"?: boolean,"kind"?: string,"locality_name"?: string | null,"locality_place_id"?: string | null,"location"?: string | null,"name"?: string,"notes"?: string | null,"photo_key"?: string | null,"postal_code"?: string | null,"price_basis"?: string | null,"price_currency"?: string | null,"price_minor"?: number | null,"pricing_display"?: string | null,"region_id"?: string | null,"source_checked_on"?: string | null,"source_type"?: string,"source_url"?: string | null,"stage"?: string,"stage_changed_at"?: string,"street_address"?: string | null,"subdivision_code"?: string | null,"updated_at"?: string,"venue_category"?: string | null,"version"?: number,"wedding_id"?: string
+                    "available_on"?: string,"candidate_id"?: string,"created_at"?: string,"created_by"?: string | null,"wedding_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "candidate_available_dates_wedding_id_candidate_id_fkey"
+      columns: ["wedding_id","candidate_id"]
+isOneToOne: false
+      referencedRelation: "candidates"
+      referencedColumns: ["wedding_id","id"]
+    }
+                  ]
+                },"candidate_inclusion_items": {
+                  Row: {
+                    "candidate_id": string,"created_at": string,"id": string,"item_key": string | null,"label": string,"need": string,"note": string | null,"position": number,"quantity": number | null,"updated_at": string,"wedding_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "candidate_id": string,"created_at"?: string,"id"?: string,"item_key"?: string | null,"label": string,"need": string,"note"?: string | null,"position": number,"quantity"?: number | null,"updated_at"?: string,"wedding_id": string
+                  }
+                  Update: {
+                    "candidate_id"?: string,"created_at"?: string,"id"?: string,"item_key"?: string | null,"label"?: string,"need"?: string,"note"?: string | null,"position"?: number,"quantity"?: number | null,"updated_at"?: string,"wedding_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "candidate_inclusion_items_wedding_id_candidate_id_need_fkey"
+      columns: ["wedding_id","candidate_id","need"]
+isOneToOne: false
+      referencedRelation: "candidate_inclusions"
+      referencedColumns: ["wedding_id","candidate_id","need"]
+    }
+                  ]
+                },"candidate_inclusions": {
+                  Row: {
+                    "candidate_id": string,"confirmed": boolean,"created_at": string,"created_by": string | null,"evidence": string | null,"id": string,"need": string,"note": string | null,"quantity": number | null,"source": string,"status": string,"updated_at": string,"version": number,"wedding_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "candidate_id": string,"confirmed"?: boolean,"created_at"?: string,"created_by"?: string | null,"evidence"?: string | null,"id"?: string,"need": string,"note"?: string | null,"quantity"?: number | null,"source"?: string,"status": string,"updated_at"?: string,"version"?: number,"wedding_id": string
+                  }
+                  Update: {
+                    "candidate_id"?: string,"confirmed"?: boolean,"created_at"?: string,"created_by"?: string | null,"evidence"?: string | null,"id"?: string,"need"?: string,"note"?: string | null,"quantity"?: number | null,"source"?: string,"status"?: string,"updated_at"?: string,"version"?: number,"wedding_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "candidate_inclusions_wedding_id_candidate_id_fkey"
+      columns: ["wedding_id","candidate_id"]
+isOneToOne: false
+      referencedRelation: "candidates"
+      referencedColumns: ["wedding_id","id"]
+    }
+                  ]
+                },"candidates": {
+                  Row: {
+                    "address_original": string | null,"address_review_reason": string | null,"address_source": string | null,"address_source_url": string | null,"admin2_name": string | null,"archived_at": string | null,"availability": string | null,"category": string,"contact_email": string | null,"contact_name": string | null,"contact_website": string | null,"country_code": string | null,"created_at": string,"created_by": string | null,"general_email": string | null,"held_until": string | null,"id": string,"is_favorite": boolean,"kind": string,"locality_name": string | null,"locality_place_id": string | null,"location": string | null,"name": string,"notes": string | null,"photo_key": string | null,"postal_code": string | null,"price_basis": string | null,"price_currency": string | null,"price_minor": number | null,"pricing_display": string | null,"region_id": string | null,"source_checked_on": string | null,"source_type": string,"source_url": string | null,"stage": string,"stage_changed_at": string,"street_address": string | null,"subdivision_code": string | null,"updated_at": string,"venue_category": string | null,"version": number,"wedding_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "address_original"?: string | null,"address_review_reason"?: string | null,"address_source"?: string | null,"address_source_url"?: string | null,"admin2_name"?: string | null,"archived_at"?: string | null,"availability"?: string | null,"category": string,"contact_email"?: string | null,"contact_name"?: string | null,"contact_website"?: string | null,"country_code"?: string | null,"created_at"?: string,"created_by"?: string | null,"general_email"?: string | null,"held_until"?: string | null,"id"?: string,"is_favorite"?: boolean,"kind": string,"locality_name"?: string | null,"locality_place_id"?: string | null,"location"?: string | null,"name": string,"notes"?: string | null,"photo_key"?: string | null,"postal_code"?: string | null,"price_basis"?: string | null,"price_currency"?: string | null,"price_minor"?: number | null,"pricing_display"?: string | null,"region_id"?: string | null,"source_checked_on"?: string | null,"source_type"?: string,"source_url"?: string | null,"stage"?: string,"stage_changed_at"?: string,"street_address"?: string | null,"subdivision_code"?: string | null,"updated_at"?: string,"venue_category"?: string | null,"version"?: number,"wedding_id": string
+                  }
+                  Update: {
+                    "address_original"?: string | null,"address_review_reason"?: string | null,"address_source"?: string | null,"address_source_url"?: string | null,"admin2_name"?: string | null,"archived_at"?: string | null,"availability"?: string | null,"category"?: string,"contact_email"?: string | null,"contact_name"?: string | null,"contact_website"?: string | null,"country_code"?: string | null,"created_at"?: string,"created_by"?: string | null,"general_email"?: string | null,"held_until"?: string | null,"id"?: string,"is_favorite"?: boolean,"kind"?: string,"locality_name"?: string | null,"locality_place_id"?: string | null,"location"?: string | null,"name"?: string,"notes"?: string | null,"photo_key"?: string | null,"postal_code"?: string | null,"price_basis"?: string | null,"price_currency"?: string | null,"price_minor"?: number | null,"pricing_display"?: string | null,"region_id"?: string | null,"source_checked_on"?: string | null,"source_type"?: string,"source_url"?: string | null,"stage"?: string,"stage_changed_at"?: string,"street_address"?: string | null,"subdivision_code"?: string | null,"updated_at"?: string,"venue_category"?: string | null,"version"?: number,"wedding_id"?: string
                   }
                   Relationships: [
                     {
@@ -269,14 +329,14 @@ isOneToOne: false
                   ]
                 },"commitments": {
                   Row: {
-                    "amount_minor": number,"candidate_id": string | null,"created_at": string,"created_by": string | null,"currency": string,"id": string,"proposal_id": string | null,"signed_on": string | null,"status": string,"supersedes_id": string | null,"title": string,"updated_at": string,"version": number,"wedding_id": string
+                    "amount_minor": number,"cancel_owed_minor": number | null,"candidate_id": string | null,"close_reason": string | null,"closed_at": string | null,"created_at": string,"created_by": string | null,"currency": string,"id": string,"proposal_id": string | null,"signed_on": string | null,"status": string,"supersedes_id": string | null,"title": string,"updated_at": string,"version": number,"wedding_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_minor": number,"candidate_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"currency": string,"id"?: string,"proposal_id"?: string | null,"signed_on"?: string | null,"status"?: string,"supersedes_id"?: string | null,"title": string,"updated_at"?: string,"version"?: number,"wedding_id": string
+                    "amount_minor": number,"cancel_owed_minor"?: number | null,"candidate_id"?: string | null,"close_reason"?: string | null,"closed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"currency": string,"id"?: string,"proposal_id"?: string | null,"signed_on"?: string | null,"status"?: string,"supersedes_id"?: string | null,"title": string,"updated_at"?: string,"version"?: number,"wedding_id": string
                   }
                   Update: {
-                    "amount_minor"?: number,"candidate_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string,"id"?: string,"proposal_id"?: string | null,"signed_on"?: string | null,"status"?: string,"supersedes_id"?: string | null,"title"?: string,"updated_at"?: string,"version"?: number,"wedding_id"?: string
+                    "amount_minor"?: number,"cancel_owed_minor"?: number | null,"candidate_id"?: string | null,"close_reason"?: string | null,"closed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string,"id"?: string,"proposal_id"?: string | null,"signed_on"?: string | null,"status"?: string,"supersedes_id"?: string | null,"title"?: string,"updated_at"?: string,"version"?: number,"wedding_id"?: string
                   }
                   Relationships: [
                     {
@@ -1083,14 +1143,14 @@ isOneToOne: false
                   ]
                 },"proposal_lines": {
                   Row: {
-                    "amount_minor": number | null,"certainty": string,"cost_mode": string,"created_at": string,"description": string,"evidence": string | null,"id": string,"included_in_line_id": string | null,"max_qty": number | null,"min_qty": number | null,"percent_base": boolean,"position": number,"proposal_id": string,"quantity": number | null,"rate_bp": number | null,"required": boolean,"updated_at": string,"wedding_id": string
+                    "amount_minor": number | null,"certainty": string,"cost_mode": string,"created_at": string,"description": string,"evidence": string | null,"id": string,"included_in_line_id": string | null,"max_qty": number | null,"min_qty": number | null,"need": string | null,"percent_base": boolean,"position": number,"proposal_id": string,"quantity": number | null,"rate_bp": number | null,"required": boolean,"updated_at": string,"wedding_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_minor"?: number | null,"certainty"?: string,"cost_mode": string,"created_at"?: string,"description": string,"evidence"?: string | null,"id"?: string,"included_in_line_id"?: string | null,"max_qty"?: number | null,"min_qty"?: number | null,"percent_base"?: boolean,"position": number,"proposal_id": string,"quantity"?: number | null,"rate_bp"?: number | null,"required"?: boolean,"updated_at"?: string,"wedding_id": string
+                    "amount_minor"?: number | null,"certainty"?: string,"cost_mode": string,"created_at"?: string,"description": string,"evidence"?: string | null,"id"?: string,"included_in_line_id"?: string | null,"max_qty"?: number | null,"min_qty"?: number | null,"need"?: string | null,"percent_base"?: boolean,"position": number,"proposal_id": string,"quantity"?: number | null,"rate_bp"?: number | null,"required"?: boolean,"updated_at"?: string,"wedding_id": string
                   }
                   Update: {
-                    "amount_minor"?: number | null,"certainty"?: string,"cost_mode"?: string,"created_at"?: string,"description"?: string,"evidence"?: string | null,"id"?: string,"included_in_line_id"?: string | null,"max_qty"?: number | null,"min_qty"?: number | null,"percent_base"?: boolean,"position"?: number,"proposal_id"?: string,"quantity"?: number | null,"rate_bp"?: number | null,"required"?: boolean,"updated_at"?: string,"wedding_id"?: string
+                    "amount_minor"?: number | null,"certainty"?: string,"cost_mode"?: string,"created_at"?: string,"description"?: string,"evidence"?: string | null,"id"?: string,"included_in_line_id"?: string | null,"max_qty"?: number | null,"min_qty"?: number | null,"need"?: string | null,"percent_base"?: boolean,"position"?: number,"proposal_id"?: string,"quantity"?: number | null,"rate_bp"?: number | null,"required"?: boolean,"updated_at"?: string,"wedding_id"?: string
                   }
                   Relationships: [
                     {
@@ -1503,6 +1563,32 @@ isOneToOne: false
       referencedColumns: ["wedding_id","id"]
     }
                   ]
+                },"task_hint_dismissals": {
+                  Row: {
+                    "dismissed_at": string,"dismissed_by": string | null,"task_id": string,"wedding_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "dismissed_at"?: string,"dismissed_by"?: string | null,"task_id": string,"wedding_id": string
+                  }
+                  Update: {
+                    "dismissed_at"?: string,"dismissed_by"?: string | null,"task_id"?: string,"wedding_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "task_hint_dismissals_task_id_fkey"
+      columns: ["task_id"]
+isOneToOne: true
+      referencedRelation: "tasks"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "task_hint_dismissals_wedding_id_fkey"
+      columns: ["wedding_id"]
+isOneToOne: false
+      referencedRelation: "weddings"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"tasks": {
                   Row: {
                     "archived_at": string | null,"assignee_user_id": string | null,"candidate_id": string | null,"completed_at": string | null,"completed_by": string | null,"created_at": string,"created_by": string | null,"date_kind": string,"due_date": string | null,"event_id": string | null,"hotel_id": string | null,"id": string,"notes": string | null,"offset_days": number | null,"phase": string | null,"sort_order": number,"status": string,"template_key": string | null,"title": string,"updated_at": string,"version": number,"wedding_id": string
@@ -1593,6 +1679,32 @@ isOneToOne: false
       referencedColumns: ["wedding_id","id"]
     }
                   ]
+                },"venue_choices": {
+                  Row: {
+                    "candidate_id": string,"chosen_by": string | null,"created_at": string,"event_id": string,"kind": string,"wedding_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "candidate_id": string,"chosen_by"?: string | null,"created_at"?: string,"event_id": string,"kind"?: string,"wedding_id": string
+                  }
+                  Update: {
+                    "candidate_id"?: string,"chosen_by"?: string | null,"created_at"?: string,"event_id"?: string,"kind"?: string,"wedding_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "venue_choices_wedding_id_candidate_id_kind_fkey"
+      columns: ["wedding_id","candidate_id","kind"]
+isOneToOne: false
+      referencedRelation: "candidates"
+      referencedColumns: ["wedding_id","id","kind"]
+    },{
+      foreignKeyName: "venue_choices_wedding_id_event_id_fkey"
+      columns: ["wedding_id","event_id"]
+isOneToOne: false
+      referencedRelation: "events"
+      referencedColumns: ["wedding_id","id"]
+    }
+                  ]
                 },"venue_spaces": {
                   Row: {
                     "archived_at": string | null,"candidate_id": string,"created_at": string,"id": string,"kind": string,"name": string,"notes": string | null,"seated_capacity": number | null,"standing_capacity": number | null,"updated_at": string,"version": number,"wedding_id": string
@@ -1615,14 +1727,14 @@ isOneToOne: false
                   ]
                 },"venues": {
                   Row: {
-                    "availability": string | null,"availability_note": string | null,"candidate_id": string,"ceremony_capacity": number | null,"created_at": string,"kind": string,"max_guests": number | null,"score_cost_value": number | null,"score_flexibility": number | null,"score_guest_experience": number | null,"score_layout": number | null,"score_location": number | null,"score_service": number | null,"score_vibe": number | null,"seated_capacity": number | null,"updated_at": string,"version": number,"wedding_id": string
+                    "airport_minutes": number | null,"candidate_id": string,"ceremony_capacity": number | null,"created_at": string,"kind": string,"max_guests": number | null,"score_cost_value": number | null,"score_flexibility": number | null,"score_guest_experience": number | null,"score_layout": number | null,"score_location": number | null,"score_service": number | null,"score_vibe": number | null,"seated_capacity": number | null,"updated_at": string,"version": number,"wedding_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "availability"?: string | null,"availability_note"?: string | null,"candidate_id": string,"ceremony_capacity"?: number | null,"created_at"?: string,"kind"?: string,"max_guests"?: number | null,"score_cost_value"?: number | null,"score_flexibility"?: number | null,"score_guest_experience"?: number | null,"score_layout"?: number | null,"score_location"?: number | null,"score_service"?: number | null,"score_vibe"?: number | null,"seated_capacity"?: number | null,"updated_at"?: string,"version"?: number,"wedding_id": string
+                    "airport_minutes"?: number | null,"candidate_id": string,"ceremony_capacity"?: number | null,"created_at"?: string,"kind"?: string,"max_guests"?: number | null,"score_cost_value"?: number | null,"score_flexibility"?: number | null,"score_guest_experience"?: number | null,"score_layout"?: number | null,"score_location"?: number | null,"score_service"?: number | null,"score_vibe"?: number | null,"seated_capacity"?: number | null,"updated_at"?: string,"version"?: number,"wedding_id": string
                   }
                   Update: {
-                    "availability"?: string | null,"availability_note"?: string | null,"candidate_id"?: string,"ceremony_capacity"?: number | null,"created_at"?: string,"kind"?: string,"max_guests"?: number | null,"score_cost_value"?: number | null,"score_flexibility"?: number | null,"score_guest_experience"?: number | null,"score_layout"?: number | null,"score_location"?: number | null,"score_service"?: number | null,"score_vibe"?: number | null,"seated_capacity"?: number | null,"updated_at"?: string,"version"?: number,"wedding_id"?: string
+                    "airport_minutes"?: number | null,"candidate_id"?: string,"ceremony_capacity"?: number | null,"created_at"?: string,"kind"?: string,"max_guests"?: number | null,"score_cost_value"?: number | null,"score_flexibility"?: number | null,"score_guest_experience"?: number | null,"score_layout"?: number | null,"score_location"?: number | null,"score_service"?: number | null,"score_vibe"?: number | null,"seated_capacity"?: number | null,"updated_at"?: string,"version"?: number,"wedding_id"?: string
                   }
                   Relationships: [
                     {
@@ -1631,6 +1743,26 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "candidates"
       referencedColumns: ["wedding_id","id","kind"]
+    }
+                  ]
+                },"wedding_needs": {
+                  Row: {
+                    "created_at": string,"need": string,"note": string | null,"status": string,"updated_at": string,"updated_by": string | null,"version": number,"wedding_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"need": string,"note"?: string | null,"status": string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"wedding_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"need"?: string,"note"?: string | null,"status"?: string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"wedding_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "wedding_needs_wedding_id_fkey"
+      columns: ["wedding_id"]
+isOneToOne: false
+      referencedRelation: "weddings"
+      referencedColumns: ["id"]
     }
                   ]
                 },"wedding_sites": {
@@ -1673,11 +1805,17 @@ isOneToOne: true
             [_ in never]: never
           }
           Functions: {
-            "add_comment":
+            "add_candidate_available_dates":
+{ Args: { "p_candidate": string,"p_dates": (string)[],"p_wedding": string }; Returns: number
+                           },
+"add_comment":
 { Args: { "p_body": string,"p_idempotency_key"?: string,"p_kind": string,"p_subject": string,"p_wedding": string }; Returns: string
                            },
 "add_design_item":
 { Args: { "p_board": string,"p_candidate"?: string,"p_idempotency_key"?: string,"p_kind": string,"p_note"?: string,"p_title": string,"p_url"?: string,"p_wedding": string }; Returns: string
+                           },
+"add_inclusion_item":
+{ Args: { "p_candidate": string,"p_expected_version": number,"p_item_key": string,"p_label": string,"p_need": string,"p_note"?: string,"p_quantity"?: number,"p_wedding": string }; Returns: number
                            },
 "add_lodging_block":
 { Args: { "p_block": Json,"p_hotel_id": string,"p_wedding": string }; Returns: string
@@ -1689,7 +1827,7 @@ isOneToOne: true
 { Args: { "p_event_id": string,"p_name": string,"p_wedding": string }; Returns: string
                            },
 "add_proposal_line":
-{ Args: { "p_amount_minor"?: number,"p_certainty"?: string,"p_cost_mode": string,"p_description": string,"p_evidence"?: string,"p_expected_version": number,"p_idempotency_key"?: string,"p_included_in_line_id"?: string,"p_max_qty"?: number,"p_min_qty"?: number,"p_percent_base"?: boolean,"p_proposal": string,"p_quantity"?: number,"p_rate_bp"?: number,"p_required"?: boolean,"p_wedding": string }; Returns: string
+{ Args: { "p_amount_minor"?: number,"p_certainty"?: string,"p_cost_mode": string,"p_description": string,"p_evidence"?: string,"p_expected_version": number,"p_idempotency_key"?: string,"p_included_in_line_id"?: string,"p_max_qty"?: number,"p_min_qty"?: number,"p_need"?: string,"p_percent_base"?: boolean,"p_proposal": string,"p_quantity"?: number,"p_rate_bp"?: number,"p_required"?: boolean,"p_wedding": string }; Returns: string
                            },
 "add_seating_element":
 { Args: { "p_h": number,"p_kind": string,"p_label": string,"p_layout": string,"p_w": number,"p_wedding": string,"p_x": number,"p_y": number }; Returns: string
@@ -1702,6 +1840,9 @@ isOneToOne: true
                            },
 "add_suggested_budget_categories":
 { Args: { "p_names": Json,"p_wedding": string }; Returns: number
+                           },
+"add_website_inclusions":
+{ Args: { "p_candidate": string,"p_found": Json,"p_wedding": string }; Returns: number
                            },
 "amend_commitment":
 { Args: { "p_allocations": Json,"p_amount_minor": number,"p_commitment": string,"p_confirmed": boolean,"p_expected_version": number,"p_idempotency_key"?: string,"p_installments": Json,"p_signed_on"?: string,"p_title": string,"p_wedding": string }; Returns: string
@@ -1749,7 +1890,7 @@ isOneToOne: true
 { Args: { "p_expected_version": number,"p_message": string,"p_wedding": string }; Returns: Json
                            },
 "book_commitment":
-{ Args: { "p_allocations": Json,"p_amount_minor": number,"p_candidate": string,"p_confirmed": boolean,"p_expected_candidate_version": number,"p_idempotency_key"?: string,"p_installments": Json,"p_proposal"?: string,"p_signed_on"?: string,"p_title": string,"p_wedding": string }; Returns: string
+{ Args: { "p_allocations": Json,"p_amount_minor": number,"p_candidate": string,"p_confirmed": boolean,"p_deposit"?: Json,"p_expected_candidate_version": number,"p_idempotency_key"?: string,"p_installments": Json,"p_move_payments"?: boolean,"p_new_cost"?: Json,"p_proposal"?: string,"p_signed_on"?: string,"p_title": string,"p_wedding": string }; Returns: string
                            },
 "budget_item_counts":
 { Args: { "p_wedding": string }; Returns: {
@@ -1759,11 +1900,17 @@ isOneToOne: true
 "bulk_update_candidates":
 { Args: { "p_action": string,"p_items": Json,"p_kind": string,"p_value"?: string,"p_wedding": string }; Returns: Json
                            },
+"cancel_commitment":
+{ Args: { "p_archive_costs"?: (string)[],"p_commitment": string,"p_expected_version": number,"p_owed_minor"?: number,"p_owed_unknown": boolean,"p_reason": string,"p_wedding": string }; Returns: undefined
+                           },
 "change_member_role":
 { Args: { "p_expected_version": number,"p_membership": string,"p_role": Database["public"]['Enums']["membership_role"] }; Returns: undefined
                            },
 "check_in_guests":
 { Args: { "p_event": string,"p_guests": (string)[],"p_wedding": string }; Returns: number
+                           },
+"choose_candidate":
+{ Args: { "p_add_task"?: boolean,"p_candidate": string,"p_events"?: (string)[],"p_expected_version": number,"p_pass"?: (string)[],"p_replace"?: boolean,"p_wedding": string }; Returns: Json
                            },
 "commit_guest_import":
 { Args: { "p_idempotency_key": string,"p_rows": Json,"p_wedding": string }; Returns: string
@@ -1781,13 +1928,13 @@ isOneToOne: true
 { Args: { "p_allocation_minor"?: number,"p_idempotency_key"?: string,"p_name": string,"p_wedding": string }; Returns: string
                            },
 "create_budget_item":
-{ Args: { "p_amount_minor"?: number,"p_category": string,"p_cost_mode"?: string,"p_count_event"?: string,"p_count_source"?: string,"p_count_typed"?: number,"p_idempotency_key"?: string,"p_min_qty"?: number,"p_name": string,"p_notes"?: string,"p_quantity"?: number,"p_wedding": string }; Returns: string
+{ Args: { "p_amount_minor"?: number,"p_category": string,"p_cost_mode"?: string,"p_count_event"?: string,"p_count_source"?: string,"p_count_typed"?: number,"p_idempotency_key"?: string,"p_min_qty"?: number,"p_name": string,"p_need"?: string,"p_notes"?: string,"p_quantity"?: number,"p_wedding": string }; Returns: string
                            },
 "create_candidate":
 { Args: { "p_category": string,"p_ceremony_capacity"?: number,"p_idempotency_key"?: string,"p_kind": string,"p_location"?: string,"p_name": string,"p_notes"?: string,"p_price_basis"?: string,"p_price_minor"?: number,"p_pricing_display"?: string,"p_seated_capacity"?: number,"p_source_checked_on"?: string,"p_source_url"?: string,"p_wedding": string }; Returns: string
                            },
 "create_candidate_with_profile":
-{ Args: { "p_address_original"?: string,"p_address_review_reason"?: string,"p_address_source"?: string,"p_address_source_url"?: string,"p_admin2_name"?: string,"p_availability"?: string,"p_availability_note"?: string,"p_category": string,"p_ceremony_capacity"?: number,"p_contact_email"?: string,"p_contact_name"?: string,"p_contact_website"?: string,"p_country_code"?: string,"p_general_email"?: string,"p_idempotency_key"?: string,"p_kind": string,"p_locality_name"?: string,"p_locality_place_id"?: string,"p_location"?: string,"p_max_guests"?: number,"p_name": string,"p_notes"?: string,"p_postal_code"?: string,"p_price_basis"?: string,"p_price_minor"?: number,"p_pricing_display"?: string,"p_region_id"?: string,"p_seated_capacity"?: number,"p_set_venue_category"?: boolean,"p_source_checked_on"?: string,"p_source_url"?: string,"p_street_address"?: string,"p_subdivision_code"?: string,"p_venue_category"?: string,"p_wedding": string }; Returns: string
+{ Args: { "p_address_original"?: string,"p_address_review_reason"?: string,"p_address_source"?: string,"p_address_source_url"?: string,"p_admin2_name"?: string,"p_airport_minutes"?: number,"p_availability"?: string,"p_category": string,"p_ceremony_capacity"?: number,"p_contact_email"?: string,"p_contact_name"?: string,"p_contact_website"?: string,"p_country_code"?: string,"p_general_email"?: string,"p_idempotency_key"?: string,"p_kind": string,"p_locality_name"?: string,"p_locality_place_id"?: string,"p_location"?: string,"p_max_guests"?: number,"p_name": string,"p_notes"?: string,"p_postal_code"?: string,"p_price_basis"?: string,"p_price_minor"?: number,"p_pricing_display"?: string,"p_region_id"?: string,"p_seated_capacity"?: number,"p_set_venue_category"?: boolean,"p_source_checked_on"?: string,"p_source_url"?: string,"p_street_address"?: string,"p_subdivision_code"?: string,"p_venue_category"?: string,"p_wedding": string }; Returns: string
                            },
 "create_collaborator_invite":
 { Args: { "p_email": string,"p_role": Database["public"]['Enums']["membership_role"],"p_token_hash": string,"p_valid_for"?: string,"p_wedding": string }; Returns: string
@@ -1867,6 +2014,9 @@ isOneToOne: true
                            },
 "dismiss_attention":
 { Args: { "p_fingerprint": string,"p_kind": string,"p_subject": string,"p_wedding": string }; Returns: undefined
+                           },
+"dismiss_task_hint":
+{ Args: { "p_task": string,"p_wedding": string }; Returns: undefined
                            },
 "edit_comment":
 { Args: { "p_body": string,"p_comment": string,"p_expected_version": number,"p_wedding": string }; Returns: number
@@ -1979,11 +2129,20 @@ isOneToOne: true
 "reject_document":
 { Args: { "p_document": string,"p_reason": string }; Returns: undefined
                            },
+"remove_candidate_available_dates":
+{ Args: { "p_candidate": string,"p_dates": (string)[],"p_wedding": string }; Returns: number
+                           },
+"remove_candidate_inclusion":
+{ Args: { "p_candidate": string,"p_expected_version": number,"p_need": string,"p_wedding": string }; Returns: undefined
+                           },
 "remove_design_item":
 { Args: { "p_expected_version": number,"p_item": string,"p_wedding": string }; Returns: string
                            },
 "remove_event_guest":
 { Args: { "p_event": string,"p_invitation_version": number,"p_member": string,"p_wedding": string }; Returns: undefined
+                           },
+"remove_inclusion_item":
+{ Args: { "p_expected_version": number,"p_item": string,"p_wedding": string }; Returns: number
                            },
 "remove_lodging_block":
 { Args: { "p_block_id": string,"p_expected_version": number,"p_wedding": string }; Returns: undefined
@@ -2040,7 +2199,10 @@ isOneToOne: true
 { Args: { "p_client": string,"p_token_hash": string }; Returns: Json
                            },
 "save_candidate_details":
-{ Args: { "p_address_original"?: string,"p_address_review_reason"?: string,"p_address_source"?: string,"p_address_source_url"?: string,"p_admin2_name"?: string,"p_availability"?: string,"p_availability_note"?: string,"p_candidate": string,"p_category": string,"p_ceremony_capacity"?: number,"p_contact_email"?: string,"p_contact_name"?: string,"p_contact_website"?: string,"p_country_code"?: string,"p_expected_version": number,"p_general_email"?: string,"p_locality_name"?: string,"p_locality_place_id"?: string,"p_location"?: string,"p_max_guests"?: number,"p_name": string,"p_notes"?: string,"p_postal_code"?: string,"p_price_basis"?: string,"p_price_minor"?: number,"p_pricing_display"?: string,"p_region_id"?: string,"p_seated_capacity"?: number,"p_set_venue_category"?: boolean,"p_source_checked_on"?: string,"p_source_url"?: string,"p_street_address"?: string,"p_subdivision_code"?: string,"p_venue_category"?: string,"p_wedding": string }; Returns: number
+{ Args: { "p_address_original"?: string,"p_address_review_reason"?: string,"p_address_source"?: string,"p_address_source_url"?: string,"p_admin2_name"?: string,"p_airport_minutes"?: number,"p_availability"?: string,"p_candidate": string,"p_category": string,"p_ceremony_capacity"?: number,"p_contact_email"?: string,"p_contact_name"?: string,"p_contact_website"?: string,"p_country_code"?: string,"p_expected_version": number,"p_general_email"?: string,"p_locality_name"?: string,"p_locality_place_id"?: string,"p_location"?: string,"p_max_guests"?: number,"p_name": string,"p_notes"?: string,"p_postal_code"?: string,"p_price_basis"?: string,"p_price_minor"?: number,"p_pricing_display"?: string,"p_region_id"?: string,"p_seated_capacity"?: number,"p_set_venue_category"?: boolean,"p_source_checked_on"?: string,"p_source_url"?: string,"p_street_address"?: string,"p_subdivision_code"?: string,"p_venue_category"?: string,"p_wedding": string }; Returns: number
+                           },
+"save_candidate_inclusion":
+{ Args: { "p_candidate": string,"p_expected_version": number,"p_line_description"?: string,"p_need": string,"p_note"?: string,"p_price_minor"?: number,"p_price_mode"?: string,"p_price_quantity"?: number,"p_quantity"?: number,"p_quote_version"?: number,"p_set_price"?: boolean,"p_status": string,"p_wedding": string }; Returns: Json
                            },
 "save_rsvp_form_draft":
 { Args: { "p_draft": Json,"p_event_id": string,"p_expected_version": number,"p_wedding": string }; Returns: number
@@ -2051,8 +2213,17 @@ isOneToOne: true
 "set_budget_reserve":
 { Args: { "p_expected_version": number,"p_reserve_bp"?: number,"p_wedding": string }; Returns: number
                            },
+"set_cancellation_owed":
+{ Args: { "p_commitment": string,"p_expected_version": number,"p_owed_minor": number,"p_wedding": string }; Returns: number
+                           },
+"set_candidate_availability":
+{ Args: { "p_availability"?: string,"p_candidate": string,"p_expected_version": number,"p_wedding": string }; Returns: number
+                           },
 "set_candidate_favorite":
 { Args: { "p_candidate": string,"p_favorite": boolean,"p_wedding": string }; Returns: number
+                           },
+"set_candidate_hold":
+{ Args: { "p_candidate": string,"p_expected_version": number,"p_held_until"?: string,"p_wedding": string }; Returns: number
                            },
 "set_candidate_stage":
 { Args: { "p_candidate": string,"p_expected_version": number,"p_stage": string,"p_wedding": string }; Returns: number
@@ -2114,6 +2285,9 @@ isOneToOne: true
 "set_venue_scores":
 { Args: { "p_candidate": string,"p_cost_value"?: number,"p_expected_version": number,"p_flexibility"?: number,"p_guest_experience"?: number,"p_layout"?: number,"p_location"?: number,"p_service"?: number,"p_vibe"?: number,"p_wedding": string }; Returns: number
                            },
+"set_wedding_need":
+{ Args: { "p_expected_version": number,"p_need": string,"p_note"?: string,"p_status"?: string,"p_wedding": string }; Returns: number
+                           },
 "swap_guest_seats":
 { Args: { "p_guest_a": string,"p_guest_b": string,"p_layout": string,"p_wedding": string }; Returns: undefined
                            },
@@ -2139,7 +2313,7 @@ isOneToOne: true
 { Args: { "p_allocation_minor"?: number,"p_category": string,"p_expected_version": number,"p_name": string,"p_wedding": string }; Returns: number
                            },
 "update_budget_item":
-{ Args: { "p_amount_minor"?: number,"p_category": string,"p_cost_mode": string,"p_count_event"?: string,"p_count_source"?: string,"p_count_typed"?: number,"p_expected_version": number,"p_item": string,"p_min_qty"?: number,"p_name": string,"p_notes"?: string,"p_quantity"?: number,"p_wedding": string }; Returns: number
+{ Args: { "p_amount_minor"?: number,"p_category": string,"p_cost_mode": string,"p_count_event"?: string,"p_count_source"?: string,"p_count_typed"?: number,"p_expected_version": number,"p_item": string,"p_min_qty"?: number,"p_name": string,"p_need"?: string,"p_notes"?: string,"p_quantity"?: number,"p_wedding": string }; Returns: number
                            },
 "update_candidate":
 { Args: { "p_candidate": string,"p_category": string,"p_ceremony_capacity"?: number,"p_expected_version": number,"p_location"?: string,"p_name": string,"p_notes"?: string,"p_price_basis"?: string,"p_price_minor"?: number,"p_pricing_display"?: string,"p_seated_capacity"?: number,"p_source_checked_on"?: string,"p_source_url"?: string,"p_wedding": string }; Returns: number
@@ -2148,7 +2322,7 @@ isOneToOne: true
 { Args: { "p_candidate": string,"p_category"?: string,"p_expected_version": number,"p_fill_empty"?: boolean,"p_photo"?: string,"p_remove_photo"?: boolean,"p_update_category"?: boolean,"p_wedding": string }; Returns: string
                            },
 "update_candidate_profile":
-{ Args: { "p_address_original"?: string,"p_address_review_reason"?: string,"p_address_source"?: string,"p_address_source_url"?: string,"p_admin2_name"?: string,"p_availability"?: string,"p_availability_note"?: string,"p_candidate": string,"p_contact_email"?: string,"p_contact_name"?: string,"p_contact_website"?: string,"p_country_code"?: string,"p_expected_version": number,"p_general_email"?: string,"p_locality_name"?: string,"p_locality_place_id"?: string,"p_max_guests"?: number,"p_postal_code"?: string,"p_region_id"?: string,"p_set_venue_category"?: boolean,"p_street_address"?: string,"p_subdivision_code"?: string,"p_venue_category"?: string,"p_wedding": string }; Returns: number
+{ Args: { "p_address_original"?: string,"p_address_review_reason"?: string,"p_address_source"?: string,"p_address_source_url"?: string,"p_admin2_name"?: string,"p_airport_minutes"?: number,"p_availability"?: string,"p_candidate": string,"p_contact_email"?: string,"p_contact_name"?: string,"p_contact_website"?: string,"p_country_code"?: string,"p_expected_version": number,"p_general_email"?: string,"p_locality_name"?: string,"p_locality_place_id"?: string,"p_max_guests"?: number,"p_postal_code"?: string,"p_region_id"?: string,"p_set_venue_category"?: boolean,"p_street_address"?: string,"p_subdivision_code"?: string,"p_venue_category"?: string,"p_wedding": string }; Returns: number
                            },
 "update_comparison":
 { Args: { "p_accepts_unknowns": boolean,"p_comparison": string,"p_criteria": Json,"p_expected_version": number,"p_guest_count": number,"p_title": string,"p_wedding": string }; Returns: number
@@ -2171,6 +2345,9 @@ isOneToOne: true
 "update_household":
 { Args: { "p_address": string,"p_expected_version": number,"p_household_id": string,"p_name": string,"p_notes": string,"p_wedding": string }; Returns: undefined
                            },
+"update_inclusion_item":
+{ Args: { "p_expected_version": number,"p_item": string,"p_label": string,"p_note"?: string,"p_quantity"?: number,"p_wedding": string }; Returns: number
+                           },
 "update_invitation":
 { Args: { "p_deadline"?: string,"p_expected_version": number,"p_expires_at": string,"p_invitation_id": string,"p_plus_one_quota": number,"p_wedding": string }; Returns: undefined
                            },
@@ -2184,13 +2361,13 @@ isOneToOne: true
 { Args: { "p_expected_version": number,"p_preferences": Json,"p_wedding": string }; Returns: number
                            },
 "update_planning_preferences_and_weights":
-{ Args: { "p_cost_value": number,"p_expected_version": number,"p_flexibility": number,"p_guest_experience": number,"p_layout": number,"p_location": number,"p_preferences": Json,"p_service": number,"p_vibe": number,"p_wedding": string }; Returns: number
+{ Args: { "p_airport_minutes"?: number,"p_cost_value": number,"p_expected_version": number,"p_flexibility": number,"p_guest_experience": number,"p_layout": number,"p_location": number,"p_preferences": Json,"p_service": number,"p_vibe": number,"p_wedding": string }; Returns: number
                            },
 "update_proposal":
 { Args: { "p_expected_version": number,"p_notes"?: string,"p_proposal": string,"p_received_on"?: string,"p_source_url"?: string,"p_title": string,"p_valid_until"?: string,"p_wedding": string }; Returns: number
                            },
 "update_proposal_line":
-{ Args: { "p_amount_minor"?: number,"p_certainty"?: string,"p_cost_mode": string,"p_description": string,"p_evidence"?: string,"p_expected_version": number,"p_included_in_line_id"?: string,"p_line": string,"p_max_qty"?: number,"p_min_qty"?: number,"p_percent_base"?: boolean,"p_quantity"?: number,"p_rate_bp"?: number,"p_required"?: boolean,"p_wedding": string }; Returns: number
+{ Args: { "p_amount_minor"?: number,"p_certainty"?: string,"p_cost_mode": string,"p_description": string,"p_evidence"?: string,"p_expected_version": number,"p_included_in_line_id"?: string,"p_line": string,"p_max_qty"?: number,"p_min_qty"?: number,"p_need"?: string,"p_percent_base"?: boolean,"p_quantity"?: number,"p_rate_bp"?: number,"p_required"?: boolean,"p_wedding": string }; Returns: number
                            },
 "update_seating_element":
 { Args: { "p_element": string,"p_expected_version": number,"p_h": number,"p_label": string,"p_w": number,"p_wedding": string,"p_x": number,"p_y": number }; Returns: undefined
@@ -2221,6 +2398,9 @@ isOneToOne: true
                            },
 "update_wedding_settings":
 { Args: { "p_base_currency": string,"p_date"?: string,"p_expected_version": number,"p_location"?: string,"p_name": string,"p_partner_one_name"?: string,"p_partner_two_name"?: string,"p_target_budget_minor"?: number,"p_target_guest_count"?: number,"p_timezone": string,"p_wedding": string }; Returns: number
+                           },
+"void_commitment":
+{ Args: { "p_commitment": string,"p_expected_version": number,"p_reason": string,"p_wedding": string }; Returns: undefined
                            },
 "void_invoice":
 { Args: { "p_invoice": string,"p_reason": string,"p_wedding": string }; Returns: undefined

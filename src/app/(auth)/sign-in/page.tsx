@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AuthForm } from "@/components/auth/auth-form";
 import { AuthFrame, UnconfiguredNotice } from "@/components/auth/auth-frame";
+import { DevLoginPanel } from "@/components/auth/dev-login-panel";
+import { DEV_ACCOUNTS, isDevLoginEnabled } from "@/lib/dev-accounts";
 import { signIn } from "@/server/auth/actions";
 import { safeNextPath } from "@/server/auth/redirects";
 import { readSupabaseConfig } from "@/server/supabase/config";
@@ -17,6 +19,16 @@ export default async function SignInPage({
   const configured = readSupabaseConfig() !== null;
   return (
     <AuthFrame title="Welcome back" intro="Sign in to your wedding workspace.">
+      {configured && isDevLoginEnabled() && (
+        <DevLoginPanel
+          accounts={DEV_ACCOUNTS.map(({ key, label, description }) => ({
+            key,
+            label,
+            description,
+          }))}
+          next={next}
+        />
+      )}
       {configured ? (
         <AuthForm
           action={signIn}

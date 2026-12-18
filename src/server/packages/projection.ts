@@ -19,6 +19,7 @@ import { todayInZone } from "@/domain/dates/date-only";
 import { staleReasons } from "@/domain/comparison/staleness";
 import { buildSeatingPlan, snapshotState } from "@/domain/seating/plan";
 import { loadBudget, loadItemCounts } from "@/server/budget/queries";
+import { cancelledBookings } from "@/server/budget/view";
 import { loadCandidates } from "@/server/candidates/queries";
 import { loadComparison, loadComparisons } from "@/server/comparisons/queries";
 import { loadBoard, loadBoards } from "@/server/design/queries";
@@ -134,6 +135,8 @@ export async function loadProjection(
               kind: p.kind,
               amountMinor: p.amountMinor,
             })),
+          // Same as the budget page: what cancelled bookings keep, unconfirmed amounts kept apart.
+          cancelled: cancelledBookings(ledger, budgetData.items),
         })
       : null;
 

@@ -89,27 +89,25 @@ export function replyStateHash(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
-/**
- * The messages "prepare" would create for one event right now, from a single read of the replies.
- * Null when the event isn't in this workspace.
- */
-export async function planEventMessages(
+type PlanInput = Parameters<typeof planConfirmations>[0];
+
+async function loadPlanInput(
   workspaceId: string,
   eventId: string,
-  kind: GuestMessageKind,
+  withSubmissions: boolean,
   wedding: { name: string; timezone: string },
   now: Date,
-): Promise<PlannedMessage[] | null> {
+): Promise<PlanInput | null> {
   const [data, guestData, submissions] = await Promise.all([
     loadEventData(workspaceId),
     loadGuests(workspaceId),
-    kind === "rsvp_confirmation" ? loadInvitationSubmissions(workspaceId) : null,
+    withSubmissions ? loadInvitationSubmissions(workspaceId) : null,
   ]);
   const event = data.events.find((e) => e.id === eventId);
   if (!event) return null;
   const zone = effectiveEventZone(event.timeZone, wedding.timezone);
   const meals = new Map(data.mealOptions.map((m) => [m.id, m.name]));
-  const input = {
+  return {
     ctx: {
       weddingName: wedding.name,
       eventName: event.name,
@@ -124,5 +122,66 @@ export async function planEventMessages(
     hash: replyStateHash,
     now,
   };
+}
+
+/**
+ * The messages "prepare" would create for one event right now, from a single read of the replies.
+ * Null when the event isn't in this workspace.
+ */
+export async function planEventMessages(
+  workspaceId: string,
+  eventId: string,
+  kind: GuestMessageKind,
+  wedding: { name: string; timezone: string },
+  now: Date,
+): Promise<PlannedMessage[] | null> {
+  const input = await loadPlanInput(
+    workspaceId,
+    eventId,
+    kind === "rsvp_confirmation",
+    wedding,
+    now,
+  );
+  if (!input) return null;
   return kind === "rsvp_confirmation" ? planConfirmations(input) : planReminders(input);
+}
+
+/**
+ * Who each "Prepare" would reach now (RD-05C), before already-prepared emails are skipped, and how
+ * many active people on the event's working invitations have no email address. Read-only.
+ */
+export async function eventRecipients(
+  workspaceId: string,
+  eventId: string,
+  wedding: { name: string; timezone: string },
+  now: Date,
+): Promise<{
+  invited: number;
+  confirmations: number;
+  reminders: number;
+  withoutEmail: number;
+} | null> {
+  const input = await loadPlanInput(workspaceId, eventId, true, wedding, now);
+  if (!input) return null;
+  const working = new Set(
+    input.invitations
+      .filter((i) => i.revokedAt === null && new Date(i.expiresAt).getTime() > now.getTime())
+      .map((i) => i.id),
+  );
+  const guests = new Map(input.guests.map((g) => [g.id, g]));
+  const noAddress = new Set<string>();
+  const invited = new Set<string>();
+  for (const m of input.members) {
+    if (!m.active || !working.has(m.invitationId)) continue;
+    invited.add(m.guestId);
+    const g = guests.get(m.guestId);
+    if (g && !g.archived && !g.email) noAddress.add(g.id);
+  }
+  const withoutEmail = noAddress.size;
+  return {
+    invited: invited.size,
+    confirmations: planConfirmations(input).length,
+    reminders: planReminders(input).length,
+    withoutEmail,
+  };
 }

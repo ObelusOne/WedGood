@@ -107,12 +107,16 @@ export async function publishSite(
   if (!ids.success) return fail(RELOAD, {}, values);
   const denied = await authorize(ids.data.workspaceId, true);
   if (denied) return denied;
+  // The page asks for two confirmations, audience then content; the server needs both.
+  const missing: Record<string, string> = {};
+  if (form.get("confirmAudience") !== "yes") {
+    missing.confirmAudience = "Please confirm you've checked who can see each part.";
+  }
   if (form.get("confirm") !== "yes") {
-    return fail(
-      "Please confirm that you want this page to be public.",
-      { confirm: "Required." },
-      values,
-    );
+    missing.confirm = "Please confirm that you want this page to be public.";
+  }
+  if (Object.keys(missing).length > 0) {
+    return fail("Please confirm both reviews before publishing.", missing, values);
   }
   const slug = validateSlug(String(form.get("slug") ?? ""));
   if (!slug.ok) return fail("Please check the web address.", { slug: slug.error }, values);
@@ -143,6 +147,11 @@ export async function unpublishSite(
   if (!ids.success) return fail(RELOAD);
   const denied = await authorize(ids.data.workspaceId);
   if (denied) return denied;
+  if (form.get("confirm") !== "yes") {
+    return fail("Please confirm that you want to take the website down.", {
+      confirm: "Please confirm that guests will no longer be able to open the website.",
+    });
+  }
   const supabase = await createUserClient();
   const { error } = await supabase.rpc("unpublish_site", {
     p_wedding: ids.data.workspaceId,

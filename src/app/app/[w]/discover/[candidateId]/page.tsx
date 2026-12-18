@@ -1,45 +1,70 @@
-import { ArrowUpRight, Compass, MapPin } from "lucide-react";
+import { MapPin } from "lucide-react";
 import { BreadcrumbTrail } from "@/components/shell/breadcrumb-trail";
 import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
+import { cn } from "@/lib/cn";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
-import { buttonClasses } from "@/components/ui/button";
 import { RichNoteContent } from "@/components/ui/rich-note-content";
 import { CollectionPhoto } from "@/components/ui/collection-photo";
 import { categoryOptions } from "@/domain/collections/categories";
 import { createAdminClient, unscannedDownloadsAllowed } from "@/server/supabase/admin";
+import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { resolveTab, SectionTabs, type SectionTab } from "@/components/ui/section-tabs";
 import { TrayButton } from "@/components/ui/tray";
 import { ProposalForm } from "@/features/quotes/proposal-form";
 import { createProposal } from "@/server/proposals/actions";
-import { stageLabel, stageTone } from "@/domain/proposals/stages";
+import { canChoose, canHold, stageLabel, stageTone } from "@/domain/proposals/stages";
+import { normalizeProposal } from "@/domain/proposals/normalize";
+import { formatMinor } from "@/domain/money/money";
+import { plainNote } from "@/domain/notes/rich-notes";
 import { QuoteDetail } from "@/features/quotes/quote-detail";
-import { QuoteList } from "@/features/quotes/quote-list";
+import { loadPreferredQuotes } from "@/server/comparisons/queries";
+import { QuoteList, quoteHref } from "@/features/quotes/quote-list";
 import { StageSelect } from "@/features/quotes/quote-actions";
 import { loadLedger } from "@/server/ledger/queries";
 import { loadProposalsForCandidate } from "@/server/proposals/queries";
 import { categoryLabel } from "@/domain/candidates/categories";
-import { shortDate } from "@/features/plan/format";
+import { dueLabel, shortDate } from "@/features/plan/format";
 import { minorToMajorInput } from "@/domain/wedding/settings";
 import { DiscoveryFiles } from "@/features/discover/discovery-files";
-import { CandidateForm } from "@/features/discover/candidate-form";
+import { CandidateForm, type CandidateFormPart } from "@/features/discover/candidate-form";
 import { ArchiveSpaceForm, SpaceForm } from "@/features/discover/space-forms";
-import { priceLabel } from "@/features/discover/format";
-import { CommentsSection } from "@/features/comments/comments-section";
+import { displayLocation, priceLabel } from "@/features/discover/format";
+import { CommentsSection, formatCommentDate } from "@/features/comments/comments-section";
 import { RelatedTasks, relatedTasksLabel } from "@/features/plan/related-tasks";
+import { candidateListReturn, cleanBack } from "@/domain/candidates/list-return";
+import { planReturn } from "@/domain/tasks/return-path";
+import { recordSections, resolveSection, sectionHref } from "@/domain/candidates/record-sections";
+import { recordAlerts, recordNextAction } from "@/domain/candidates/record-header";
+import { RecordSectionsNav } from "@/features/discover/record-sections-nav";
+import { RecordMenu } from "@/features/discover/record-menu";
 import { loadTasks } from "@/server/plan/queries";
+import { loadComments } from "@/server/comments/queries";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
-import { archiveCandidate, updateCandidate } from "@/server/candidates/actions";
+import { updateCandidate } from "@/server/candidates/actions";
 import {
+  loadAvailableDates,
   loadCandidate,
   loadVenueCategories,
   loadVenueScoreboard,
 } from "@/server/candidates/queries";
 import { availabilityLabel, displayHost } from "@/domain/candidates/input";
-import { addressSourceText, formatAddressLine, reviewReasonText } from "@/domain/places/address";
+import { groupByMonth } from "@/domain/candidates/available-dates";
+import { formatDateOnly, parseDateOnly, todayInZone } from "@/domain/dates/date-only";
+import { AvailabilityBadge } from "@/features/discover/availability-badge";
+import {
+  AvailabilitySelect,
+  AvailableDatesForm,
+  RemoveDateButton,
+} from "@/features/discover/availability-forms";
+import {
+  formatAddressLine,
+  formatTownLine,
+  hasAnyPlace,
+  reviewReasonText,
+} from "@/domain/places/address";
 import { placeFormDefaults, savedPlaceInfo } from "@/features/discover/place-defaults";
 import { loadRegions } from "@/server/places/regions";
 import {
@@ -50,12 +75,23 @@ import {
   weightedScore,
 } from "@/domain/venues/scorecard";
 import { VenueScoresForm } from "@/features/venues/scorecard-forms";
-import type { BadgeTone } from "@/components/ui/badge";
-import { loadEventLocations, loadSpacesForVenue } from "@/server/events/location";
+import { loadEventLocations, loadSpacesForVenue, loadVenueChoices } from "@/server/events/location";
+import { ChooseForm, HoldForm } from "@/features/discover/choice-forms";
+import { loadCandidates } from "@/server/candidates/queries";
 import { loadEventVendorData } from "@/server/events/vendors";
 import { WorksAt } from "@/features/events/works-at";
 import { loadEventLabels } from "@/server/timeline/queries";
 import { loadWeddingSettings } from "@/server/workspace/queries";
+import {
+  buildIncludedRows,
+  currentQuoteId,
+  summarizeIncluded,
+} from "@/domain/inclusions/inclusions";
+import { IncludedTab } from "@/features/inclusions/included-tab";
+import { loadCoverage, loadInclusions } from "@/server/inclusions/queries";
+import { warningText, warningsFor } from "@/domain/inclusions/coverage";
+import { checkItems, itemSuggestions, shortfallText } from "@/domain/inclusions/shortfall";
+import { loadEventFigures } from "@/server/inclusions/figures";
 
 export const metadata: Metadata = { title: "Venue or vendor" };
 
@@ -68,10 +104,16 @@ export default async function CandidatePage({
   searchParams,
 }: {
   params: Promise<{ w: string; candidateId: string }>;
-  searchParams: Promise<{ tab?: string | string[]; quote?: string | string[] }>;
+  searchParams: Promise<{
+    tab?: string | string[];
+    quote?: string | string[];
+    back?: string | string[];
+  }>;
 }) {
   const { w, candidateId } = await params;
-  const { tab: tabParam, quote: quoteParam } = await searchParams;
+  const { tab: tabParam, quote: quoteParam, back: backParam } = await searchParams;
+  // The list this record was opened from, kept across its sections (RD-04A).
+  const back = cleanBack(typeof backParam === "string" ? backParam : undefined);
   const access = await requireWorkspace(w);
   if (!UUID.test(candidateId)) notFound();
   const base = `/app/${access.wedding.id}`;
@@ -89,6 +131,9 @@ export default async function CandidatePage({
     eventVendors,
     todos,
     regions,
+    availableDates,
+    notes,
+    included,
   ] = await Promise.all([
     loadCandidate(access.wedding.id, candidateId),
     loadWeddingSettings(access.wedding.id),
@@ -100,6 +145,9 @@ export default async function CandidatePage({
     loadEventVendorData(access.wedding.id),
     loadTasks(access.wedding.id, about),
     loadRegions(access.wedding.id),
+    loadAvailableDates(access.wedding.id, candidateId),
+    loadComments(access.wedding.id, "candidate", candidateId.toLowerCase()),
+    loadInclusions(access.wedding.id, candidateId),
   ]);
   if (!c) notFound();
   const weights = settings.venueScoreWeights;
@@ -124,6 +172,10 @@ export default async function CandidatePage({
   const booking = ledger.commitments.find(
     (x) => x.candidateId === candidateId && x.status === "active",
   );
+  // A cancelled vendor still links to its booking, where payments and refunds go (FLOW-6).
+  const cancelledBooking = booking
+    ? undefined
+    : ledger.commitments.find((x) => x.candidateId === candidateId && x.status === "cancelled");
   const canBook =
     hasCapability(access, "budget.manage") &&
     canManage &&
@@ -134,238 +186,705 @@ export default async function CandidatePage({
   const price = priceLabel(c.priceMinor, c.priceBasis, c.priceCurrency);
   /** Their own site; the page details were read from stands in when none is saved. */
   const website = c.contactWebsite ?? c.sourceUrl;
+  /** The header names the town, not the street (the full address is on Details). */
+  const town =
+    formatTownLine(place.fields) ??
+    (!hasAnyPlace(place.fields) && c.location ? displayLocation(c.location) : null);
 
   const venue = c.kind === "venue";
+  const noun = venue ? "venue" : "vendor";
   const category = c.venueCategory ?? categoryLabel(c.category);
   const canChangeStage = canManage && c.stage !== "booked" && c.stage !== "cancelled";
-  const hasPlanningActions = canChangeStage || booking || canBook;
-  const tabs: SectionTab[] = [
-    { id: "details", label: "Details" },
-    ...(venue ? [{ id: "scorecard", label: "Scorecard" }] : []),
-    { id: "quotes", label: "Quotes" },
-    ...(canManageFiles ? [{ id: "files", label: "Files" }] : []),
-    venue ? { id: "spaces", label: "Spaces" } : { id: "events", label: "Events" },
-    { id: "todos", label: relatedTasksLabel(todos) },
-    { id: "comments", label: "Comments" },
+
+  // Choosing (VEN-1): which events a venue is for, who else is chosen, and the other open options
+  // of the same kind that could be marked Passed. Loaded only for someone who can choose.
+  const choosing = canManage && canChoose(c.stage);
+  const [choices, everyone] = choosing
+    ? await Promise.all([loadVenueChoices(access.wedding.id), loadCandidates(access.wedding.id)])
+    : [new Map<string, { venueId: string; name: string }>(), []];
+  const chooseEvents = eventLabels.map((e) => {
+    const other = choices.get(e.id);
+    return {
+      id: e.id,
+      name: e.name,
+      chosenElsewhere: other && other.venueId !== c.id ? other.name : null,
+    };
+  });
+  const sameKind = everyone.filter(
+    (o) => o.id !== c.id && o.kind === c.kind && (venue || o.category === c.category),
+  );
+  const passable = sameKind
+    // A chosen one is left to the "Replace it" choice (back to Considering), not passed here.
+    .filter((o) => !["booked", "cancelled", "declined", "chosen"].includes(o.stage))
+    .map((o) => ({ id: o.id, name: o.name }));
+  const otherChosenVenues = venue
+    ? sameKind.filter((o) => o.stage === "chosen").map((o) => o.name)
+    : [];
+  const chosenFor = eventLabels.filter((e) => c.chosenEventIds.includes(e.id));
+  const chooseForm = (
+    <ChooseForm
+      workspaceId={access.wedding.id}
+      candidateId={c.id}
+      version={c.version}
+      name={c.name}
+      kind={c.kind}
+      alreadyChosen={c.stage === "chosen"}
+      events={venue ? chooseEvents : []}
+      chosenEventIds={c.chosenEventIds}
+      otherChosenVenues={otherChosenVenues}
+      others={c.stage === "chosen" ? [] : passable}
+      canAddTask={hasCapability(access, "plan.edit")}
+    />
+  );
+  // What's included (VEN-2): prices come from the record's current quote, coverage is confirmed
+  // only once the record is booked.
+  const priceQuoteId = currentQuoteId(quotes, booking?.proposalId ?? null);
+  const priceQuote = quotes.find((q) => q.id === priceQuoteId) ?? null;
+  const includedRows = buildIncludedRows({
+    inclusions: included.inclusions,
+    items: included.items,
+    quote: priceQuote,
+    booked: c.stage === "booked",
+    guestCount: settings.targetGuestCount,
+  });
+  const includedCount = summarizeIncluded(includedRows).set;
+  const sections = recordSections({
+    kind: c.kind,
+    files: canManageFiles,
+    includedCount,
+    noteCount: notes.length,
+    todosLabel: relatedTasksLabel(todos),
+  });
+  const tab = resolveSection(tabParam, c.kind, sections);
+  // Warnings that name this record (must use theirs, two bookings on one need). Read only on the tab.
+  const includedWarnings =
+    tab === "included" && (c.stage === "chosen" || c.stage === "booked")
+      ? warningsFor(
+          (
+            await loadCoverage(
+              access.wedding.id,
+              everyone.length > 0 ? everyone : await loadCandidates(access.wedding.id),
+            )
+          ).coverage,
+          c.id,
+        ).map(warningText)
+      : [];
+  // Rental items against the plan (VEN-2): the events this record is for, else every event.
+  const figures = tab === "included" ? await loadEventFigures(access) : [];
+  const forEvents = new Set(
+    venue
+      ? [...heldHere.map((e) => e.id), ...c.chosenEventIds]
+      : (eventVendors.byVendor.get(c.id) ?? []),
+  );
+  const relevantFigures =
+    forEvents.size > 0 ? figures.filter((f) => forEvents.has(f.eventId)) : figures;
+  const itemChecks = checkItems(included.items, relevantFigures);
+  const suggestions = itemSuggestions(includedRows, relevantFigures);
+  const allIncludedWarnings = [
+    ...includedWarnings,
+    ...itemChecks.filter((x) => x.short > 0).map((x) => shortfallText(x, c.name)),
   ];
-  const tab = resolveTab(tabParam, tabs);
+  const recordPath = `${base}/discover/${c.id}`;
+  const tabHref = (id: string) => sectionHref(recordPath, id, back);
   // The Quotes tab lists quotes beside the open one. A quote named in the URL opens on its own on a
   // phone; without one, the first quote shows beside the list on wider screens only.
   const wantedQuote = Array.isArray(quoteParam) ? quoteParam[0] : quoteParam;
   const chosenQuote = quotes.find((q) => q.id === wantedQuote) ?? null;
   const openQuote = chosenQuote ?? quotes[0] ?? null;
-  const quotesHref = `${base}/discover/${c.id}?tab=quotes`;
+  const quotesHref = tabHref("quotes");
+  // Quotes that are the preferred quote in a live comparison: a preference, not chosen or booked.
+  const preferred =
+    tab === "quotes"
+      ? await loadPreferredQuotes(
+          access.wedding.id,
+          quotes.map((q) => q.id),
+        )
+      : null;
+
+  // Overview: what is known, what is next, and what is still missing.
+  const today = todayInZone(settings.timezone);
+  const nextTodo =
+    todos
+      .filter((t) => t.status === "open")
+      .sort((a, b) => (a.dueDate ?? "9999-12-31").localeCompare(b.dueDate ?? "9999-12-31"))[0] ??
+    null;
+  const latestQuote = quotes.find((q) => q.status === "open") ?? quotes[0] ?? null;
+  const latestNote = notes.reduce<(typeof notes)[number] | null>(
+    (latest, n) => (latest === null || n.createdAt > latest.createdAt ? n : latest),
+    null,
+  );
+  const weddingDateFree =
+    settings.date !== null && availableDates.length > 0
+      ? availableDates.includes(settings.date)
+      : null;
+  const missing = canManage
+    ? [
+        !price && { label: "Add a price", href: tabHref("details") },
+        venue &&
+          c.maxGuests === null &&
+          c.seatedCapacity === null && {
+            label: "Add how many guests it holds",
+            href: tabHref("spaces"),
+          },
+        availableDates.length === 0 && {
+          label: "Add the dates they have free",
+          href: tabHref("availability"),
+        },
+        !c.generalEmail &&
+          !c.contactEmail && { label: "Add a contact email", href: tabHref("details") },
+        quotes.length === 0 && {
+          label: "Add a quote",
+          href: `${tabHref("quotes")}&addQuote=1`,
+        },
+        venue && score.rated === 0 && { label: "Rate this venue", href: tabHref("scorecard") },
+      ].filter((x): x is { label: string; href: string } => Boolean(x))
+    : [];
+
+  // The head of the record, kept on every section (RD-04A): identity, stage, warnings, next step.
+  const overview = tab === "overview";
+  const listReturn = candidateListReturn(back ?? undefined, c.kind, c.id);
+  const alerts = recordAlerts({
+    kind: c.kind,
+    stage: c.stage,
+    today,
+    heldUntil: c.heldUntil,
+    targetGuestCount: settings.targetGuestCount,
+    seatedCapacity: c.seatedCapacity,
+    maxGuests: c.maxGuests,
+    weddingDateFree,
+    weddingDate: settings.date,
+    checkLocation: place.reviewReason !== null,
+  });
+  const next = recordNextAction({
+    stage: c.stage,
+    canManage,
+    canBook,
+    activeBookingId: booking?.id ?? null,
+    cancelledBookingId: cancelledBooking?.id ?? null,
+    quoteCount: quotes.length,
+  });
+  /** The header offers it, so the Planning card doesn't repeat it. */
+  const nextIs = (kind: NonNullable<typeof next>["kind"]) => next?.kind === kind;
+
+  /** One tray per section: only that part of the form shows; the rest is kept as saved. */
+  const editTray = (parts: readonly CandidateFormPart[], what: string, title: string) =>
+    canManage ? (
+      <TrayButton label="Edit" ariaLabel={`Edit ${what}`} variant="outline" size="sm" title={title}>
+        {parts.includes("price") &&
+          c.priceCurrency !== null &&
+          c.priceCurrency !== settings.baseCurrency && (
+            <p className="text-body-md text-ink-muted">
+              This price was entered in {c.priceCurrency}, but your wedding now uses{" "}
+              {settings.baseCurrency}. Saving a new amount records it in {settings.baseCurrency}.
+            </p>
+          )}
+        {candidateForm(parts)}
+      </TrayButton>
+    ) : null;
+  const candidateForm = (parts: readonly CandidateFormPart[]) => (
+    <CandidateForm
+      action={updateCandidate}
+      kind={c.kind}
+      currency={c.priceMinor !== null ? currency : settings.baseCurrency}
+      submitLabel="Save changes"
+      pendingLabel="Saving…"
+      show={parts}
+      defaults={{
+        name: c.name,
+        category: c.category === "venue" ? "" : c.category,
+        venueCategory: c.venueCategory ?? "",
+        sourceUrl: c.sourceUrl ?? "",
+        sourceCheckedOn: c.sourceCheckedOn ?? "",
+        place: placeFormDefaults(place),
+        pricingDisplay: c.pricingDisplay ?? "",
+        price: minorToMajorInput(c.priceMinor, currency),
+        priceBasis: c.priceBasis ?? "",
+        notes: c.notes ?? "",
+        seatedCapacity: c.seatedCapacity?.toString() ?? "",
+        ceremonyCapacity: c.ceremonyCapacity?.toString() ?? "",
+        generalEmail: c.generalEmail ?? "",
+        contactName: c.contactName ?? "",
+        contactEmail: c.contactEmail ?? "",
+        contactWebsite: c.contactWebsite ?? "",
+        maxGuests: c.maxGuests?.toString() ?? "",
+        airportMinutes: c.airportMinutes?.toString() ?? "",
+        availability: c.availability ?? "",
+      }}
+      regions={regions}
+      savedPlace={savedPlaceInfo(place)}
+      lookupWorkspaceId={access.wedding.id}
+      savedPhoto={c.photoId ? { url: photo ?? null } : null}
+      venueCategories={venueCategories}
+      hidden={{
+        workspaceId: access.wedding.id,
+        candidateId: c.id,
+        version: String(c.version),
+      }}
+    />
+  );
+
+  /** Category, then the town (never the street; the full address is under Details). */
+  const townLine = (
+    <p className="flex items-start gap-2 text-body-md wrap-anywhere text-ink-muted">
+      {town && <MapPin aria-hidden="true" className="mt-0.5 size-5 shrink-0" />}
+      <span className="min-w-0">
+        {category}
+        {town && (
+          <>
+            {" · "}
+            <span data-testid="header-town">
+              <span className="sr-only">Location: </span>
+              {town}
+            </span>
+          </>
+        )}
+      </span>
+    </p>
+  );
+  const badges = (
+    <ul className="flex flex-wrap gap-2" aria-label="Status" data-testid="record-status">
+      <li>
+        <Badge tone={stageTone(c.stage)}>{stageLabel(c.stage)}</Badge>
+      </li>
+      {alerts.map((a) => (
+        <li key={a.key} data-testid={`alert-${a.key}`}>
+          <Badge tone={a.tone} sentence>
+            {a.text}
+          </Badge>
+        </li>
+      ))}
+      {overview && c.isFavorite && (
+        <li>
+          <Badge tone="confirmed">Favorite</Badge>
+        </li>
+      )}
+      {overview && c.availability && (
+        <li>
+          <AvailabilityBadge value={c.availability} />
+        </li>
+      )}
+    </ul>
+  );
+  const nextAction =
+    next === null || (next.kind === "add-quote" && tab === "quotes") ? null : next.kind ===
+      "choose" ? (
+      <TrayButton
+        label={next.label}
+        variant="primary"
+        size="sm"
+        title={`Choose ${c.name}`}
+        openOnParam="choose"
+      >
+        {chooseForm}
+      </TrayButton>
+    ) : (
+      <ButtonLink
+        href={
+          next.kind === "booking" || next.kind === "cancelled-booking"
+            ? `${base}/plan/budget/bookings/${next.bookingId}`
+            : next.kind === "record-booking"
+              ? `${base}/discover/${c.id}/book`
+              : `${tabHref("quotes")}&addQuote=1`
+        }
+        variant="primary"
+        size="sm"
+      >
+        {next.label}
+      </ButtonLink>
+    );
+  const actionRow = (
+    <div className="flex flex-wrap items-center gap-2" data-testid="record-actions">
+      {nextAction}
+      <RecordMenu
+        name={c.name}
+        noun={noun}
+        editForm={canManage ? candidateForm(["website", "basics"]) : null}
+        website={website}
+        todoHref={hasCapability(access, "plan.edit") ? `${tabHref("todos")}&addTodo=1` : null}
+        remove={
+          canManage
+            ? { workspaceId: access.wedding.id, candidateId: c.id, version: c.version }
+            : null
+        }
+      />
+    </div>
+  );
 
   return (
     <div className="max-w-5xl space-y-5 md:space-y-6">
+      {/* The shell leaves this page's trail to it, so the list crumb can return to the same view. */}
       <BreadcrumbTrail
         basePath={base}
         crumbs={[
           { path: "", label: "Home" },
-          { path: "vendors", label: "Vendors" },
-          { path: `discover/${c.kind}s`, label: venue ? "Venues" : "Vendor list" },
+          // Opened from the Checklist, Needs attention or Shared with you (RD-03C, RD-07C): that
+          // list is the way back.
+          ...(planReturn(back) ? [] : [{ path: "vendors", label: "Vendors" }]),
+          { path: listReturn.path, label: listReturn.label },
           { path: `discover/${c.id}`, label: c.name },
         ]}
       />
-      <Card
-        className={
-          photo
-            ? "grid items-center gap-5 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:gap-8"
-            : ""
-        }
-      >
-        <header className="min-w-0 space-y-4">
-          <div className="space-y-2">
-            <p className="text-label-lg font-semibold wrap-anywhere text-ink-muted">{category}</p>
-            <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-              {c.name}
-            </h1>
-            {c.location && (
-              <p className="flex items-start gap-2 text-body-md wrap-anywhere text-ink-muted">
-                <MapPin aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-                <span className="min-w-0">
-                  <span className="sr-only">Location: </span>
-                  {c.location}
-                </span>
-              </p>
-            )}
-            {region && (
-              <p className="flex items-start gap-2 text-body-md wrap-anywhere text-ink-muted">
-                <Compass aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-                <span className="min-w-0">
-                  <span className="sr-only">Region: </span>
-                  {region.name}
-                </span>
-              </p>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Badge tone={stageTone(c.stage)}>{stageLabel(c.stage)}</Badge>
-            {c.isFavorite && <Badge tone="confirmed">Favorite</Badge>}
-            {place.reviewReason && <Badge tone="pending">Check location</Badge>}
-            {venue && c.availability && (
-              <Badge tone={AVAILABILITY_TONE[c.availability]}>
-                {availabilityLabel(c.availability)}
-              </Badge>
-            )}
-          </div>
-          {venue && (
-            <dl className="grid grid-cols-3 gap-2 rounded-card border border-border-hairline bg-surface-muted p-3 text-center">
-              <Fact label="Score">
-                {score.tenths === null ? (
-                  "–"
-                ) : (
-                  <>
-                    {formatTenths(score.tenths)}
-                    <span className="text-body-sm font-normal text-ink-muted"> / 5</span>
-                  </>
-                )}
-              </Fact>
-              <Fact label="Rank">
-                {rank ? (
-                  <>
-                    #{rank.rank}
-                    <span className="text-body-sm font-normal text-ink-muted"> of {rank.of}</span>
-                  </>
-                ) : (
-                  "–"
-                )}
-              </Fact>
-              <Fact label="Max guests">{c.maxGuests ?? "–"}</Fact>
-            </dl>
+      {overview ? (
+        // On a phone the head is not a card, so a long name still leaves the next step above the
+        // bottom bar; from 768px it sits in a card beside the photo.
+        <div
+          className={cn(
+            "md:rounded-card md:border md:border-border-hairline md:bg-surface md:p-6 md:shadow-ambient-sm",
+            photo &&
+              "grid items-center gap-5 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:gap-8",
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            {canManage && (
-              <TrayButton
-                label={venue ? "Edit venue" : "Edit vendor"}
-                variant="primary"
-                size="sm"
-                title={`Edit ${c.name}`}
-              >
-                {c.priceCurrency !== null && c.priceCurrency !== settings.baseCurrency && (
-                  <p className="text-body-md text-ink-muted">
-                    This price was entered in {c.priceCurrency}, but your wedding now uses{" "}
-                    {settings.baseCurrency}. Saving a new amount records it in{" "}
-                    {settings.baseCurrency}.
+        >
+          <header className="min-w-0 space-y-3 md:space-y-4" data-testid="record-header">
+            <div className="space-y-1 md:space-y-2">
+              <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
+                {c.name}
+              </h1>
+              {townLine}
+            </div>
+            {badges}
+            {actionRow}
+            {c.photoId && !photo && (
+              <p className="text-body-sm text-ink-muted">
+                Photo saved. Previews are turned off on this server.
+              </p>
+            )}
+          </header>
+          {photo && (
+            <CollectionPhoto src={photo} fit="contain" className="aspect-video rounded-control" />
+          )}
+        </div>
+      ) : (
+        <header
+          className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-2"
+          data-testid="record-header"
+        >
+          <div className="min-w-0 flex-1 basis-72 space-y-2">
+            <div className="min-w-0">
+              <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
+                {c.name}
+              </h1>
+              <p className="text-body-sm wrap-anywhere text-ink-muted">
+                {category}
+                {town && (
+                  <>
+                    {" · "}
+                    <span data-testid="header-town">
+                      <span className="sr-only">Location: </span>
+                      {town}
+                    </span>
+                  </>
+                )}
+              </p>
+            </div>
+            {badges}
+          </div>
+          {actionRow}
+        </header>
+      )}
+
+      <RecordSectionsNav recordPath={recordPath} groups={sections} active={tab} back={back} />
+
+      {tab === "overview" && (
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          <div className="min-w-0 space-y-5">
+            <Card as="section" aria-labelledby="glance-heading" className="min-w-0 space-y-4">
+              <h2 id="glance-heading" className="scroll-mt-20 font-serif text-headline-sm">
+                At a glance
+              </h2>
+              <dl className="grid gap-4 text-body-md sm:grid-cols-2">
+                <Item label="Price">
+                  {price ?? "Not entered yet"}
+                  {c.pricingDisplay && (
+                    <span className="block text-body-sm">
+                      {plainNote(c.pricingDisplay).slice(0, 120)}
+                    </span>
+                  )}
+                </Item>
+                {venue && (
+                  <Item label="Guests">
+                    {c.maxGuests !== null ? `Up to ${c.maxGuests}` : "Not entered yet"}
+                    {c.seatedCapacity !== null && (
+                      <span className="block text-body-sm">Seats {c.seatedCapacity}</span>
+                    )}
+                  </Item>
+                )}
+                <Item label="Availability">
+                  {availabilityLabel(c.availability)}
+                  {availableDates.length > 0 && (
+                    <span className="block text-body-sm">
+                      {availableDates.length} free {availableDates.length === 1 ? "date" : "dates"}{" "}
+                      saved
+                    </span>
+                  )}
+                  {weddingDateFree !== null && settings.date && (
+                    <span className="block text-body-sm font-semibold" data-testid="date-match">
+                      {weddingDateFree
+                        ? `Your date, ${shortDate(settings.date)}, is one of them`
+                        : `Your date, ${shortDate(settings.date)}, isn't one of them`}
+                    </span>
+                  )}
+                </Item>
+                {venue && (
+                  <Item label="Score">
+                    {score.tenths === null
+                      ? score.rated === 0
+                        ? "Not rated yet"
+                        : `Provisional, ${score.rated} of ${score.counted} rated`
+                      : `${formatTenths(score.tenths)} out of 5`}
+                    {rank && (
+                      <span className="block text-body-sm">
+                        Ranked {rank.rank} of {rank.of}
+                      </span>
+                    )}
+                  </Item>
+                )}
+              </dl>
+            </Card>
+            <Card as="section" aria-labelledby="latest-heading" className="min-w-0 space-y-4">
+              <h2 id="latest-heading" className="scroll-mt-20 font-serif text-headline-sm">
+                Latest
+              </h2>
+              <dl className="grid gap-4 text-body-md">
+                <Item label="Quote">
+                  {latestQuote ? (
+                    <>
+                      <Link href={quoteHref(base, c.id, latestQuote.id)} className={link}>
+                        {latestQuote.title}
+                      </Link>
+                      <span className="block text-body-sm">
+                        {latestQuote.lines.length === 0
+                          ? "No costs entered yet"
+                          : (() => {
+                              const n = normalizeProposal(
+                                latestQuote.lines,
+                                settings.targetGuestCount,
+                              );
+                              return `${formatMinor(n.requiredKnownMinor, latestQuote.currency)} ${n.complete ? "known total" : `known so far · ${n.unknownRequiredCount} unknown`}`;
+                            })()}
+                      </span>
+                    </>
+                  ) : (
+                    "No quotes yet"
+                  )}
+                </Item>
+                <Item label="Next to-do">
+                  {nextTodo ? (
+                    <>
+                      <Link href={tabHref("todos")} className={link}>
+                        {nextTodo.title}
+                      </Link>
+                      <span className="block text-body-sm">
+                        {dueLabel(nextTodo.dueDate, today)}
+                      </span>
+                    </>
+                  ) : (
+                    "Nothing open"
+                  )}
+                </Item>
+                <Item label="Notes">
+                  {latestNote ? (
+                    <>
+                      <span className="block text-body-sm">
+                        {latestNote.authorName} · {formatCommentDate(latestNote.createdAt)}
+                      </span>
+                      <span className="line-clamp-3 block text-ink">
+                        {plainNote(latestNote.body)}
+                      </span>
+                      <Link href={tabHref("notes")} className={link}>
+                        All notes
+                      </Link>
+                    </>
+                  ) : c.notes ? (
+                    <>
+                      <span className="line-clamp-3 block text-ink">{plainNote(c.notes)}</span>
+                      <Link href={tabHref("notes")} className={link}>
+                        Open notes
+                      </Link>
+                    </>
+                  ) : (
+                    "No notes yet"
+                  )}
+                </Item>
+              </dl>
+            </Card>
+          </div>
+          <div className="min-w-0 space-y-5">
+            <Card as="section" aria-labelledby="stage-heading" className="min-w-0 space-y-3">
+              <h2 id="stage-heading" className="font-serif text-headline-sm">
+                Planning
+              </h2>
+              <div className="flex flex-col items-start gap-1">
+                {canChangeStage ? (
+                  <StageSelect
+                    workspaceId={access.wedding.id}
+                    candidateId={c.id}
+                    version={c.version}
+                    stage={c.stage}
+                  />
+                ) : (
+                  <p className="text-body-md">
+                    <span className="font-semibold">Status: </span>
+                    {stageLabel(c.stage)}
                   </p>
                 )}
-                <CandidateForm
-                  action={updateCandidate}
-                  kind={c.kind}
-                  currency={c.priceMinor !== null ? currency : settings.baseCurrency}
-                  submitLabel="Save changes"
-                  pendingLabel="Saving…"
-                  defaults={{
-                    name: c.name,
-                    category: c.category === "venue" ? "" : c.category,
-                    venueCategory: c.venueCategory ?? "",
-                    sourceUrl: c.sourceUrl ?? "",
-                    sourceCheckedOn: c.sourceCheckedOn ?? "",
-                    place: placeFormDefaults(place),
-                    pricingDisplay: c.pricingDisplay ?? "",
-                    price: minorToMajorInput(c.priceMinor, currency),
-                    priceBasis: c.priceBasis ?? "",
-                    notes: c.notes ?? "",
-                    seatedCapacity: c.seatedCapacity?.toString() ?? "",
-                    ceremonyCapacity: c.ceremonyCapacity?.toString() ?? "",
-                    generalEmail: c.generalEmail ?? "",
-                    contactName: c.contactName ?? "",
-                    contactEmail: c.contactEmail ?? "",
-                    contactWebsite: c.contactWebsite ?? "",
-                    maxGuests: c.maxGuests?.toString() ?? "",
-                    availability: c.availability ?? "",
-                    availabilityNote: c.availabilityNote ?? "",
-                  }}
-                  regions={regions}
-                  savedPlace={savedPlaceInfo(place)}
-                  lookupWorkspaceId={access.wedding.id}
-                  savedPhoto={c.photoId ? { url: photo ?? null } : null}
-                  venueCategories={venueCategories}
-                  remove={{ action: archiveCandidate }}
-                  hidden={{
-                    workspaceId: access.wedding.id,
-                    candidateId: c.id,
-                    version: String(c.version),
-                  }}
-                />
-              </TrayButton>
-            )}
-            {website && (
-              <a
-                href={website}
-                target="_blank"
-                rel="noopener noreferrer nofollow"
-                className={buttonClasses({ variant: "quiet", size: "sm" })}
+                {c.stage === "chosen" && (
+                  <div className="space-y-1 text-body-md" data-testid="chosen-summary">
+                    <p>
+                      {venue && chosenFor.length > 0 ? (
+                        <>
+                          <span className="font-semibold">Chosen for: </span>
+                          {chosenFor.map((e) => e.name).join(", ")}
+                        </>
+                      ) : (
+                        <span className="font-semibold">Chosen</span>
+                      )}
+                      <span className="block text-body-sm text-ink-muted">
+                        Not booked yet. Record the booking once you’ve signed.
+                      </span>
+                    </p>
+                    {canBook && !booking && !nextIs("record-booking") && (
+                      <ButtonLink
+                        href={`${base}/discover/${c.id}/book`}
+                        variant="primary"
+                        size="sm"
+                        className="mt-1"
+                      >
+                        Record the booking
+                      </ButtonLink>
+                    )}
+                    {venue &&
+                      chosenFor
+                        .filter((e) => locations.get(e.id)?.venue.id !== c.id)
+                        .map((e) => (
+                          <Link key={e.id} href={`${base}/plan/events/${e.id}`} className={link}>
+                            Make it the place for {e.name}
+                          </Link>
+                        ))}
+                    {choosing && venue && eventLabels.length > 1 && (
+                      <TrayButton
+                        label="Change events"
+                        variant="outline"
+                        size="sm"
+                        title={`Events ${c.name} is chosen for`}
+                      >
+                        {chooseForm}
+                      </TrayButton>
+                    )}
+                  </div>
+                )}
+                {choosing && c.stage !== "chosen" && !nextIs("choose") && (
+                  <TrayButton
+                    label="Mark as chosen"
+                    variant="outline"
+                    size="sm"
+                    title={`Choose ${c.name}`}
+                    openOnParam="choose"
+                  >
+                    {chooseForm}
+                  </TrayButton>
+                )}
+                {canManage && canHold(c.stage) ? (
+                  <HoldForm
+                    workspaceId={access.wedding.id}
+                    candidateId={c.id}
+                    version={c.version}
+                    heldUntil={c.heldUntil}
+                  />
+                ) : c.heldUntil ? (
+                  <p className="text-body-md">
+                    <span className="font-semibold">Holding your date until: </span>
+                    {formatDateOnly(parseDateOnly(c.heldUntil))}
+                  </p>
+                ) : null}
+                {canManage ? (
+                  <AvailabilitySelect
+                    workspaceId={access.wedding.id}
+                    candidateId={c.id}
+                    version={c.version}
+                    availability={c.availability}
+                  />
+                ) : (
+                  <p className="text-body-md">
+                    <span className="font-semibold">Availability: </span>
+                    {availabilityLabel(c.availability)}
+                  </p>
+                )}
+                {venue && heldHere.length > 0 && (
+                  <p className="text-body-md" data-testid="place-for">
+                    <span className="font-semibold">The place for: </span>
+                    {heldHere.map((e, i) => (
+                      <span key={e.id}>
+                        {i > 0 && ", "}
+                        <Link href={`${base}/plan/events/${e.id}`} className={link}>
+                          {e.name}
+                        </Link>
+                      </span>
+                    ))}
+                  </p>
+                )}
+                {booking ? (
+                  nextIs("booking") ? null : (
+                    <Link href={`${base}/plan/budget/bookings/${booking.id}`} className={link}>
+                      See the booking and payments
+                    </Link>
+                  )
+                ) : cancelledBooking ? (
+                  nextIs("cancelled-booking") ? null : (
+                    <Link
+                      href={`${base}/plan/budget/bookings/${cancelledBooking.id}`}
+                      className={link}
+                    >
+                      See the cancelled booking
+                    </Link>
+                  )
+                ) : canBook && c.stage !== "chosen" ? (
+                  <Link href={`${base}/discover/${c.id}/book`} className={link}>
+                    Record a booking
+                  </Link>
+                ) : null}
+              </div>
+            </Card>
+            {missing.length > 0 && (
+              <Card
+                as="section"
+                aria-labelledby="missing-heading"
+                className="min-w-0 space-y-2"
+                data-testid="still-to-add"
               >
-                Visit website <ArrowUpRight aria-hidden="true" className="size-4" />
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
+                <h2 id="missing-heading" className="font-serif text-headline-sm">
+                  Still to add
+                </h2>
+                <ul className="space-y-0.5">
+                  {missing.map((m) => (
+                    <li key={m.label}>
+                      <Link href={m.href} className={link}>
+                        {m.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
             )}
           </div>
-          {c.photoId && !photo && (
-            <p className="text-body-sm text-ink-muted">
-              Photo saved. Previews are turned off on this server.
-            </p>
-          )}
-        </header>
-        {photo && (
-          <CollectionPhoto src={photo} fit="contain" className="aspect-video rounded-control" />
-        )}
-      </Card>
-
-      <SectionTabs
-        label="Record sections"
-        basePath={`${base}/discover/${c.id}`}
-        tabs={tabs}
-        active={tab}
-      />
+        </div>
+      )}
 
       {tab === "details" && (
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <div className="min-w-0 space-y-5">
-            <Card as="section" aria-labelledby="details-heading" className="min-w-0 space-y-5">
-              <h2 id="details-heading" className="scroll-mt-20 font-serif text-headline-sm">
-                Details
-              </h2>
+            <Card as="section" aria-labelledby="place-heading" className="min-w-0 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 id="place-heading" className="scroll-mt-20 font-serif text-headline-sm">
+                  Where it is
+                </h2>
+                {editTray(["place"], "where it is", "Where it is")}
+              </div>
               <dl className="grid gap-4 text-body-md sm:grid-cols-2">
-                {venue && (
-                  <Item label="Max guests">
-                    {c.maxGuests ?? "Not entered yet"}
-                    {(c.seatedCapacity !== null || c.ceremonyCapacity !== null) && (
-                      <span className="block text-body-sm">
-                        {[
-                          c.seatedCapacity !== null ? `Seats ${c.seatedCapacity}` : null,
-                          c.ceremonyCapacity !== null ? `Ceremony ${c.ceremonyCapacity}` : null,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                    )}
-                  </Item>
-                )}
-                {venue && (
-                  <Item label="Availability">
-                    {availabilityLabel(c.availability)}
-                    {c.availabilityNote && (
-                      <span className="block text-body-sm">{c.availabilityNote}</span>
-                    )}
-                  </Item>
-                )}
-                <Item label="Location">
+                <Item label="Address">
                   <span data-testid="place-address">
                     {formatAddressLine(place.fields) ?? c.location ?? "Not entered yet"}
                   </span>
                   {place.admin2 && <span className="block text-body-sm">{place.admin2}</span>}
-                  {place.source && (
-                    <span className="block text-body-sm">{addressSourceText(place.source)}</span>
-                  )}
-                  {place.original &&
-                    place.original !== (formatAddressLine(place.fields) ?? c.location) && (
-                      <span className="block text-body-sm">
-                        As written{place.sourceUrl ? ` on ${displayHost(place.sourceUrl)}` : ""}: “
-                        {place.original}”
-                      </span>
-                    )}
                   {place.placeId?.startsWith("geonames:") && (
                     <span className="block text-body-sm">Place data © GeoNames (CC BY 4.0)</span>
                   )}
@@ -378,49 +897,53 @@ export default async function CandidatePage({
                 <Item label="Region">
                   <span data-testid="place-region">{region ? region.name : "None"}</span>
                 </Item>
-                <Item label="Price">
-                  {price ?? "Not entered yet"}
-                  {c.pricingDisplay && (
-                    <RichNoteContent value={c.pricingDisplay} className="mt-1" />
-                  )}
-                </Item>
-                <Item label="Source page">
-                  {c.sourceUrl ? (
-                    <a
-                      href={c.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer nofollow"
-                      className="font-semibold text-action-emphasis underline underline-offset-4"
-                    >
-                      {displayHost(c.sourceUrl)}
-                      <span className="sr-only"> (opens in a new tab)</span>
-                    </a>
-                  ) : (
-                    "Not entered yet"
-                  )}
-                  {c.sourceUrl && (
-                    <span className="block text-body-sm">
-                      Last checked{" "}
-                      {c.sourceCheckedOn ? shortDate(c.sourceCheckedOn) : "not recorded"}
-                    </span>
-                  )}
-                </Item>
+                {venue && (
+                  <Item label="Airport travel">
+                    {c.airportMinutes !== null ? `${c.airportMinutes} minutes` : "Not entered yet"}
+                    {c.airportMinutes !== null &&
+                      settings.planningPreferences.airportMinutes !== undefined && (
+                        <span className="block text-body-sm">
+                          {c.airportMinutes <= settings.planningPreferences.airportMinutes
+                            ? `Within your ${settings.planningPreferences.airportMinutes}-minute limit`
+                            : `Over your ${settings.planningPreferences.airportMinutes}-minute limit`}
+                        </span>
+                      )}
+                  </Item>
+                )}
               </dl>
-              {c.notes && (
-                <div className="space-y-2 border-t border-border-hairline pt-4">
-                  <h3 className="text-label-lg font-semibold">Notes</h3>
-                  <div className="text-body-md wrap-anywhere text-ink-muted">
-                    <RichNoteContent value={c.notes} />
-                  </div>
-                </div>
-              )}
+            </Card>
+            <Card as="section" aria-labelledby="price-heading" className="min-w-0 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 id="price-heading" className="scroll-mt-20 font-serif text-headline-sm">
+                  Price
+                </h2>
+                {editTray(["price"], "the price", "Price you were quoted")}
+              </div>
+              <div className="text-body-md">
+                <p className={price ? "font-semibold" : "text-ink-muted"}>
+                  {price ?? "Not entered yet"}
+                </p>
+                {c.pricingDisplay && (
+                  <RichNoteContent value={c.pricingDisplay} className="mt-1 text-ink-muted" />
+                )}
+                <p className="mt-2 text-body-sm text-ink-muted">
+                  What they told you, before any quote. Line-by-line costs go under{" "}
+                  <Link href={quotesHref} className="font-semibold text-action-emphasis underline">
+                    Quotes
+                  </Link>
+                  .
+                </p>
+              </div>
             </Card>
           </div>
           <div className="min-w-0 space-y-5">
             <Card as="section" aria-labelledby="contact-heading" className="min-w-0 space-y-4">
-              <h2 id="contact-heading" className="font-serif text-headline-sm">
-                Contact
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 id="contact-heading" className="font-serif text-headline-sm">
+                  Contact
+                </h2>
+                {editTray(["contact"], "contact details", "Contact")}
+              </div>
               <dl className="grid gap-4 text-body-md">
                 <Item label="Website">
                   {c.contactWebsite ? (
@@ -444,36 +967,365 @@ export default async function CandidatePage({
                 <Item label="Contact email">
                   {c.contactEmail ? <EmailLink email={c.contactEmail} /> : "Not entered yet"}
                 </Item>
+                <Item label="Details read from">
+                  {c.sourceUrl ? (
+                    <a
+                      href={c.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow"
+                      className="font-semibold wrap-anywhere text-action-emphasis underline underline-offset-4"
+                    >
+                      {displayHost(c.sourceUrl)}
+                      <span className="sr-only"> (opens in a new tab)</span>
+                    </a>
+                  ) : (
+                    "Not entered yet"
+                  )}
+                  {c.sourceUrl && (
+                    <span className="block text-body-sm">
+                      Last checked{" "}
+                      {c.sourceCheckedOn ? shortDate(c.sourceCheckedOn) : "not recorded"}
+                    </span>
+                  )}
+                </Item>
               </dl>
             </Card>
-            {hasPlanningActions && (
-              <Card as="section" aria-labelledby="stage-heading" className="min-w-0 space-y-3">
-                <h2 id="stage-heading" className="font-serif text-headline-sm">
-                  Planning
-                </h2>
-                <div className="flex flex-col items-start gap-1">
-                  {canChangeStage && (
-                    <StageSelect
-                      workspaceId={access.wedding.id}
-                      candidateId={c.id}
-                      version={c.version}
-                      stage={c.stage}
-                    />
-                  )}
-                  {booking ? (
-                    <Link href={`${base}/plan/budget/bookings/${booking.id}`} className={link}>
-                      See the booking and payments
-                    </Link>
-                  ) : canBook ? (
-                    <Link href={`${base}/discover/${c.id}/book`} className={link}>
-                      Record a booking
-                    </Link>
-                  ) : null}
-                </div>
-              </Card>
-            )}
           </div>
         </div>
+      )}
+
+      {tab === "spaces" && venue && (
+        <div className="space-y-5">
+          <Card
+            as="section"
+            aria-labelledby="guests-heading"
+            className="min-w-0 space-y-4"
+            data-testid="guests"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="guests-heading" className="scroll-mt-20 font-serif text-headline-sm">
+                Guests
+              </h2>
+              {editTray(["guests"], "guest numbers", "Guests")}
+            </div>
+            <dl className="grid gap-4 text-body-md sm:grid-cols-3">
+              <Item label="Max guests">{c.maxGuests ?? "Not entered yet"}</Item>
+              <Item label="Seated capacity">{c.seatedCapacity ?? "Not entered yet"}</Item>
+              <Item label="Ceremony capacity">{c.ceremonyCapacity ?? "Not entered yet"}</Item>
+            </dl>
+            {settings.targetGuestCount !== null && c.seatedCapacity !== null && (
+              <p className="text-body-md text-ink-muted">
+                {c.seatedCapacity >= settings.targetGuestCount
+                  ? `Seats your ${settings.targetGuestCount} guests.`
+                  : `Seats ${settings.targetGuestCount - c.seatedCapacity} fewer than your ${settings.targetGuestCount} guests.`}
+              </p>
+            )}
+          </Card>
+          <Card
+            as="section"
+            aria-labelledby="spaces-heading"
+            className="min-w-0 space-y-3"
+            data-testid="spaces"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="spaces-heading" className="scroll-mt-20 font-serif text-headline-sm">
+                Spaces
+              </h2>
+              {canManage && (
+                <TrayButton
+                  label="Add a space"
+                  variant="outline"
+                  size="sm"
+                  title={`Add a space at ${c.name}`}
+                  description="A room or area an event could use. Capacities are only what you were told."
+                >
+                  <SpaceForm workspaceId={access.wedding.id} venueId={c.id} />
+                </TrayButton>
+              )}
+            </div>
+            {spaces.length === 0 ? (
+              <p className="text-body-md text-ink-muted">No spaces added yet.</p>
+            ) : (
+              <ul className="space-y-3">
+                {spaces.map((sp) => (
+                  <li
+                    key={sp.id}
+                    className="flex flex-wrap items-start justify-between gap-3 rounded-card border border-border-hairline p-4"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <p className="font-semibold break-words">{sp.name}</p>
+                      <p className="text-body-md text-ink-muted">
+                        {[
+                          sp.seatedCapacity !== null ? `Seats ${sp.seatedCapacity}` : null,
+                          sp.standingCapacity !== null ? `Standing ${sp.standingCapacity}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || "Capacity not entered yet"}
+                      </p>
+                      {sp.notes && (
+                        <div className="text-body-md text-ink-muted">
+                          <RichNoteContent value={sp.notes} />
+                        </div>
+                      )}
+                    </div>
+                    {canManage && (
+                      <TrayButton
+                        label="Edit"
+                        ariaLabel={`Edit ${sp.name}`}
+                        variant="outline"
+                        size="sm"
+                        title={`Edit ${sp.name}`}
+                      >
+                        <SpaceForm
+                          workspaceId={access.wedding.id}
+                          venueId={c.id}
+                          space={{ id: sp.id, version: sp.version }}
+                          defaults={{
+                            name: sp.name,
+                            seatedCapacity: sp.seatedCapacity?.toString() ?? "",
+                            standingCapacity: sp.standingCapacity?.toString() ?? "",
+                            notes: sp.notes ?? "",
+                          }}
+                        />
+                        <div className="border-t border-border-hairline pt-4">
+                          <ArchiveSpaceForm
+                            workspaceId={access.wedding.id}
+                            spaceId={sp.id}
+                            version={sp.version}
+                          />
+                        </div>
+                      </TrayButton>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {heldHere.length > 0 && (
+              <p className="text-body-md text-ink-muted" data-testid="held-here">
+                Events here:{" "}
+                {heldHere.map((e, i) => (
+                  <span key={e.id}>
+                    {i > 0 && ", "}
+                    <Link href={`${base}/plan/events/${e.id}`} className={link}>
+                      {e.name}
+                    </Link>
+                  </span>
+                ))}
+              </p>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {tab === "events" && !venue && (
+        <Card id="events" className="scroll-mt-20">
+          <WorksAt
+            workspaceId={access.wedding.id}
+            vendorId={c.id}
+            vendorName={c.name}
+            events={eventLabels}
+            linkedEventIds={eventVendors.byVendor.get(c.id) ?? []}
+            canManage={canManage}
+            headingId="works-at-heading"
+          />
+        </Card>
+      )}
+
+      {tab === "availability" && (
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
+          <Card
+            as="section"
+            aria-labelledby="availability-heading"
+            className="min-w-0 space-y-4"
+            data-testid="availability-status"
+          >
+            <h2 id="availability-heading" className="scroll-mt-20 font-serif text-headline-sm">
+              Availability
+            </h2>
+            {canManage ? (
+              <AvailabilitySelect
+                workspaceId={access.wedding.id}
+                candidateId={c.id}
+                version={c.version}
+                availability={c.availability}
+                hint="What you were told. It shows on your list, where you can sort by it, and isn't a hold on any date."
+              />
+            ) : (
+              <p className="text-body-md">
+                <span className="sr-only">Availability: </span>
+                {availabilityLabel(c.availability)}
+              </p>
+            )}
+          </Card>
+          <Card
+            as="section"
+            aria-labelledby="available-dates-heading"
+            className="min-w-0 space-y-5"
+            data-testid="available-dates"
+          >
+            <div className="space-y-1">
+              <h2
+                id="available-dates-heading"
+                tabIndex={-1}
+                className="scroll-mt-20 font-serif text-headline-sm outline-none"
+              >
+                Available dates
+              </h2>
+              <p className="text-body-md text-ink-muted">
+                {availableDates.length === 0
+                  ? `Dates ${c.name} has said it's free. Nothing is held for you.`
+                  : `${availableDates.length} ${availableDates.length === 1 ? "date" : "dates"} ${c.name} has said it's free. Nothing is held for you.`}
+              </p>
+            </div>
+            {canManage && <AvailableDatesForm workspaceId={access.wedding.id} candidateId={c.id} />}
+            {availableDates.length === 0 ? (
+              <p className="text-body-md text-ink-muted">No available dates added yet.</p>
+            ) : (
+              <div className="space-y-4">
+                {groupByMonth(availableDates).map((group) => (
+                  <section key={group.key} aria-label={group.label} className="space-y-2">
+                    <h3 className="text-label-lg font-semibold">{group.label}</h3>
+                    <ul className="flex flex-wrap gap-2">
+                      {group.dates.map((d) => {
+                        const date = parseDateOnly(d);
+                        const full = formatDateOnly(date, "en-US", { dateStyle: "full" });
+                        return (
+                          <li
+                            key={d}
+                            className="inline-flex items-center rounded-full border border-border-hairline bg-surface-muted pl-3 text-body-md"
+                          >
+                            <time dateTime={d}>
+                              {formatDateOnly(date, "en-US", {
+                                weekday: "short",
+                                month: "short",
+                                day: "numeric",
+                              })}
+                            </time>
+                            {canManage ? (
+                              <RemoveDateButton
+                                workspaceId={access.wedding.id}
+                                candidateId={c.id}
+                                date={d}
+                                label={full}
+                              />
+                            ) : (
+                              <span className="pr-3" />
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {tab === "included" && (
+        <IncludedTab
+          workspaceId={access.wedding.id}
+          candidateId={c.id}
+          name={c.name}
+          rows={includedRows}
+          quote={priceQuote}
+          quoteHref={priceQuote ? `${quotesHref}&quote=${priceQuote.id}` : null}
+          quotesHref={quotesHref}
+          detailsHref={`${base}/settings/event`}
+          booked={c.stage === "booked"}
+          currency={priceQuote?.currency ?? settings.baseCurrency}
+          guestCount={settings.targetGuestCount}
+          canManage={canManage}
+          warnings={allIncludedWarnings}
+          itemChecks={itemChecks}
+          suggestions={suggestions}
+          hasWebsite={website !== null}
+        />
+      )}
+
+      {tab === "quotes" && (
+        <section aria-labelledby="quotes-heading" className="min-w-0 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <h2 id="quotes-heading" className="scroll-mt-20 font-serif text-headline-sm">
+                Quotes
+              </h2>
+              <p className="text-body-md text-ink-muted">
+                {quotes.length === 0
+                  ? `Record what ${c.name} quoted you, cost by cost.`
+                  : `${quotes.length} ${quotes.length === 1 ? "quote" : "quotes"} from ${c.name}. Totals show only what's known.`}
+              </p>
+            </div>
+            {canManage && (
+              <TrayButton
+                label="Add a quote"
+                variant={quotes.length === 0 ? "primary" : "outline"}
+                size="sm"
+                title={`Add a quote from ${c.name}`}
+                openOnParam="addQuote"
+                description="Start with the basics, then add each cost. This only records what you were told. It doesn't book anything."
+              >
+                <ProposalForm
+                  action={createProposal}
+                  acceptFiles={canManageFiles && createAdminClient() !== null}
+                  submitLabel="Save and add costs"
+                  pendingLabel="Saving…"
+                  defaults={{ title: "", receivedOn: "", validUntil: "", sourceUrl: "", notes: "" }}
+                  hidden={{
+                    workspaceId: access.wedding.id,
+                    candidateId: c.id,
+                    idempotencyKey: randomUUID(),
+                  }}
+                />
+              </TrayButton>
+            )}
+          </div>
+          {quotes.length === 0 || !openQuote ? (
+            <Card className="space-y-2 text-center">
+              <p className="font-serif text-headline-sm">No quotes added yet.</p>
+              <p className="mx-auto max-w-prose text-body-md text-ink-muted">
+                When {c.name} sends prices, add them here line by line. Anything you don&apos;t know
+                yet stays marked as unknown, never zero, so you can compare honestly later.
+              </p>
+            </Card>
+          ) : (
+            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] lg:gap-6">
+              <div className={chosenQuote ? "hidden min-w-0 lg:block" : "min-w-0"}>
+                <QuoteList
+                  label={`Quotes from ${c.name}`}
+                  quotes={quotes}
+                  base={base}
+                  candidateId={c.id}
+                  guestCount={settings.targetGuestCount}
+                  selectedId={openQuote.id}
+                  preferredIds={new Set(preferred?.keys() ?? [])}
+                />
+              </div>
+              <div className={chosenQuote ? "min-w-0" : "hidden min-w-0 lg:block"}>
+                <QuoteDetail
+                  key={openQuote.id}
+                  workspaceId={access.wedding.id}
+                  candidateId={c.id}
+                  quote={openQuote}
+                  guestCount={settings.targetGuestCount}
+                  canManage={canManage}
+                  canManageFiles={canManageFiles}
+                  bookHref={
+                    canBook && openQuote.status === "open"
+                      ? `${base}/discover/${c.id}/book?proposal=${openQuote.id}`
+                      : null
+                  }
+                  listHref={quotesHref}
+                  preferredIn={(preferred?.get(openQuote.id) ?? []).map((p) => ({
+                    title: p.title,
+                    href: `${base}/discover/compare/${p.comparisonId}`,
+                  }))}
+                />
+              </div>
+            </div>
+          )}
+        </section>
       )}
 
       {tab === "scorecard" && venue && (
@@ -553,7 +1405,7 @@ export default async function CandidatePage({
               <>
                 {" "}
                 <Link
-                  href={`${base}/vendors?weights=1`}
+                  href={`${base}/settings/planning-preferences?weights=1`}
                   className="font-semibold text-action-emphasis underline underline-offset-4"
                 >
                   Change the weights
@@ -562,85 +1414,6 @@ export default async function CandidatePage({
             )}
           </p>
         </Card>
-      )}
-
-      {tab === "quotes" && (
-        <section aria-labelledby="quotes-heading" className="min-w-0 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0 space-y-1">
-              <h2 id="quotes-heading" className="scroll-mt-20 font-serif text-headline-sm">
-                Quotes
-              </h2>
-              <p className="text-body-md text-ink-muted">
-                {quotes.length === 0
-                  ? `Record what ${c.name} quoted you, cost by cost.`
-                  : `${quotes.length} ${quotes.length === 1 ? "quote" : "quotes"} from ${c.name}. Totals show only what's known.`}
-              </p>
-            </div>
-            {canManage && (
-              <TrayButton
-                label="Add a quote"
-                variant={quotes.length === 0 ? "primary" : "outline"}
-                size="sm"
-                title={`Add a quote from ${c.name}`}
-                openOnParam="addQuote"
-                description="Start with the basics, then add each cost. This only records what you were told. It doesn't book anything."
-              >
-                <ProposalForm
-                  action={createProposal}
-                  acceptFiles={canManageFiles && createAdminClient() !== null}
-                  submitLabel="Save and add costs"
-                  pendingLabel="Saving…"
-                  defaults={{ title: "", receivedOn: "", validUntil: "", sourceUrl: "", notes: "" }}
-                  hidden={{
-                    workspaceId: access.wedding.id,
-                    candidateId: c.id,
-                    idempotencyKey: randomUUID(),
-                  }}
-                />
-              </TrayButton>
-            )}
-          </div>
-          {quotes.length === 0 || !openQuote ? (
-            <Card className="space-y-2 text-center">
-              <p className="font-serif text-headline-sm">No quotes added yet.</p>
-              <p className="mx-auto max-w-prose text-body-md text-ink-muted">
-                When {c.name} sends prices, add them here line by line. Anything you don&apos;t know
-                yet stays marked as unknown, never zero, so you can compare honestly later.
-              </p>
-            </Card>
-          ) : (
-            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] lg:gap-6">
-              <div className={chosenQuote ? "hidden min-w-0 lg:block" : "min-w-0"}>
-                <QuoteList
-                  label={`Quotes from ${c.name}`}
-                  quotes={quotes}
-                  base={base}
-                  candidateId={c.id}
-                  guestCount={settings.targetGuestCount}
-                  selectedId={openQuote.id}
-                />
-              </div>
-              <div className={chosenQuote ? "min-w-0" : "hidden min-w-0 lg:block"}>
-                <QuoteDetail
-                  key={openQuote.id}
-                  workspaceId={access.wedding.id}
-                  candidateId={c.id}
-                  quote={openQuote}
-                  guestCount={settings.targetGuestCount}
-                  canManage={canManage}
-                  canManageFiles={canManageFiles}
-                  bookHref={
-                    canBook && openQuote.status === "open"
-                      ? `${base}/discover/${c.id}/book?proposal=${openQuote.id}`
-                      : null
-                  }
-                  listHref={quotesHref}
-                />
-              </div>
-            </div>
-          )}
-        </section>
       )}
 
       {tab === "files" && canManageFiles && (
@@ -652,116 +1425,6 @@ export default async function CandidatePage({
           />
         </Card>
       )}
-      {tab === "spaces" && venue && (
-        <Card
-          as="section"
-          aria-labelledby="spaces-heading"
-          className="min-w-0 space-y-3"
-          data-testid="spaces"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="spaces-heading" className="scroll-mt-20 font-serif text-headline-sm">
-              Spaces
-            </h2>
-            {canManage && (
-              <TrayButton
-                label="Add a space"
-                variant="outline"
-                size="sm"
-                title={`Add a space at ${c.name}`}
-                description="A room or area an event could use. Capacities are only what you were told."
-              >
-                <SpaceForm workspaceId={access.wedding.id} venueId={c.id} />
-              </TrayButton>
-            )}
-          </div>
-          {spaces.length === 0 ? (
-            <p className="text-body-md text-ink-muted">No spaces added yet.</p>
-          ) : (
-            <ul className="space-y-3">
-              {spaces.map((sp) => (
-                <li
-                  key={sp.id}
-                  className="flex flex-wrap items-start justify-between gap-3 rounded-card border border-border-hairline p-4"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <p className="font-semibold break-words">{sp.name}</p>
-                    <p className="text-body-md text-ink-muted">
-                      {[
-                        sp.seatedCapacity !== null ? `Seats ${sp.seatedCapacity}` : null,
-                        sp.standingCapacity !== null ? `Standing ${sp.standingCapacity}` : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ") || "Capacity not entered yet"}
-                    </p>
-                    {sp.notes && (
-                      <div className="text-body-md text-ink-muted">
-                        <RichNoteContent value={sp.notes} />
-                      </div>
-                    )}
-                  </div>
-                  {canManage && (
-                    <TrayButton
-                      label="Edit"
-                      ariaLabel={`Edit ${sp.name}`}
-                      variant="outline"
-                      size="sm"
-                      title={`Edit ${sp.name}`}
-                    >
-                      <SpaceForm
-                        workspaceId={access.wedding.id}
-                        venueId={c.id}
-                        space={{ id: sp.id, version: sp.version }}
-                        defaults={{
-                          name: sp.name,
-                          seatedCapacity: sp.seatedCapacity?.toString() ?? "",
-                          standingCapacity: sp.standingCapacity?.toString() ?? "",
-                          notes: sp.notes ?? "",
-                        }}
-                      />
-                      <div className="border-t border-border-hairline pt-4">
-                        <ArchiveSpaceForm
-                          workspaceId={access.wedding.id}
-                          spaceId={sp.id}
-                          version={sp.version}
-                        />
-                      </div>
-                    </TrayButton>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {heldHere.length > 0 && (
-            <p className="text-body-md text-ink-muted" data-testid="held-here">
-              Events here:{" "}
-              {heldHere.map((e, i) => (
-                <span key={e.id}>
-                  {i > 0 && ", "}
-                  <Link href={`${base}/plan/events/${e.id}`} className={link}>
-                    {e.name}
-                  </Link>
-                </span>
-              ))}
-            </p>
-          )}
-        </Card>
-      )}
-
-      {tab === "events" && !venue && (
-        <Card id="events" className="scroll-mt-20">
-          <WorksAt
-            workspaceId={access.wedding.id}
-            vendorId={c.id}
-            vendorName={c.name}
-            events={eventLabels}
-            linkedEventIds={eventVendors.byVendor.get(c.id) ?? []}
-            canManage={canManage}
-            headingId="works-at-heading"
-          />
-        </Card>
-      )}
-
       {tab === "todos" && (
         <Card id="todos" className="scroll-mt-20">
           <RelatedTasks
@@ -774,31 +1437,44 @@ export default async function CandidatePage({
         </Card>
       )}
 
-      {tab === "comments" && (
-        <Card id="comments" className="scroll-mt-20">
-          <CommentsSection
-            workspaceId={access.wedding.id}
-            role={access.membership.role}
-            kind="candidate"
-            subjectId={c.id}
-          />
-        </Card>
+      {tab === "notes" && (
+        <div className="space-y-5">
+          <Card
+            as="section"
+            aria-labelledby="pinned-heading"
+            className="min-w-0 space-y-3"
+            data-testid="pinned-note"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="pinned-heading" className="scroll-mt-20 font-serif text-headline-sm">
+                Pinned note
+              </h2>
+              {editTray(["notes"], "the pinned note", "Pinned note")}
+            </div>
+            {c.notes ? (
+              <div className="text-body-md wrap-anywhere">
+                <RichNoteContent value={c.notes} />
+              </div>
+            ) : (
+              <p className="text-body-md text-ink-muted">
+                Nothing pinned. Keep the things that stay true about this {noun} here, and add dated
+                notes below as you go.
+              </p>
+            )}
+          </Card>
+          <Card id="notes" className="scroll-mt-20">
+            <CommentsSection
+              workspaceId={access.wedding.id}
+              role={access.membership.role}
+              kind="candidate"
+              subjectId={c.id}
+              title="Notes"
+              noun="note"
+              empty="No notes yet. Add what you learn as you go, such as a call, a tour or an email. Everyone planning with you can read and add to them."
+            />
+          </Card>
+        </div>
       )}
-    </div>
-  );
-}
-
-const AVAILABILITY_TONE: Record<"available" | "limited" | "unavailable", BadgeTone> = {
-  available: "confirmed",
-  limited: "pending",
-  unavailable: "neutral",
-};
-
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col-reverse gap-0.5">
-      <dt className="text-label-md font-semibold text-ink-muted uppercase">{label}</dt>
-      <dd className="font-serif text-headline-sm leading-tight wrap-anywhere">{children}</dd>
     </div>
   );
 }

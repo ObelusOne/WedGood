@@ -1,6 +1,7 @@
 import { isDateOnly } from "@/domain/dates/date-only";
 import { parseSourceUrl } from "@/domain/candidates/input";
 import { parseMajorToMinor } from "@/domain/wedding/settings";
+import { isNeedKey, type NeedKey } from "@/domain/inclusions/needs";
 import type { Certainty, CostMode } from "./normalize";
 
 export const MAX_TITLE = 160;
@@ -82,7 +83,8 @@ export type LineField =
   | "requirement"
   | "certainty"
   | "includedIn"
-  | "evidence";
+  | "evidence"
+  | "need";
 export type RawLineInput = Partial<Record<LineField, string | null | undefined>>;
 export type LineInput = {
   description: string;
@@ -97,6 +99,8 @@ export type LineInput = {
   certainty: Certainty;
   includedInLineId: string | null;
   evidence: string | null;
+  /** The need this cost covers (VEN-2), or null. */
+  need: NeedKey | null;
 };
 export type LineParseResult =
   { ok: true; value: LineInput } | { ok: false; errors: Partial<Record<LineField, string>> };
@@ -190,6 +194,11 @@ export function parseLineInput(currency: string, raw: RawLineInput): LineParseRe
   if (evidence.length > MAX_EVIDENCE)
     errors.evidence = `Keep this under ${MAX_EVIDENCE} characters.`;
 
+  const needText = t(raw.need);
+  let need: NeedKey | null = null;
+  if (isNeedKey(needText)) need = needText;
+  else if (needText !== "") errors.need = "Choose what this covers, or leave it blank.";
+
   if (Object.keys(errors).length > 0 || !costMode) return { ok: false, errors };
   return {
     ok: true,
@@ -206,6 +215,7 @@ export function parseLineInput(currency: string, raw: RawLineInput): LineParseRe
       certainty: certaintyText as Certainty,
       includedInLineId,
       evidence: evidence === "" ? null : evidence,
+      need,
     },
   };
 }

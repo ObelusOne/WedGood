@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildDemand } from "@/domain/events/demand";
-import { parseDateOnly } from "@/domain/dates/date-only";
+import { addDays, parseDateOnly } from "@/domain/dates/date-only";
 import {
   applyDismissals,
   attentionSummary,
@@ -10,6 +10,8 @@ import {
   itemKey,
   type AttentionInput,
   type EventFacts,
+  type PendingFacts,
+  type ScheduledPaymentFacts,
 } from "./attention";
 
 const TODAY = parseDateOnly("2027-06-01");
@@ -57,6 +59,7 @@ function input(over: Partial<AttentionInput> = {}): AttentionInput {
     venues: [],
     vendors: [],
     invoices: [],
+    pending: [],
     eventCount: 1,
     ...over,
   };
@@ -392,5 +395,125 @@ describe("item drawer fields (UX-12)", () => {
     expect(released?.fix).toContain("finalize it again");
     const invoice = items.find((i) => i.kind === "invoice_due");
     expect(invoice?.fix).toContain("does not move any money");
+  });
+});
+
+describe("computeAttention: holds and choices (VEN-1)", () => {
+  const pending = (over: Partial<PendingFacts> = {}): PendingFacts => ({
+    id: "v1",
+    name: "Hill House",
+    kind: "venue",
+    heldUntil: null,
+    chosenOn: null,
+    ...over,
+  });
+  const at = (days: number) => addDays(TODAY, days);
+
+  it("raises a hold ending within seven days, not one further out", () => {
+    expect(kinds(computeAttention(input({ pending: [pending({ heldUntil: at(7) })] })))).toEqual([
+      "hold_ending",
+    ]);
+    expect(computeAttention(input({ pending: [pending({ heldUntil: at(8) })] }))).toEqual([]);
+  });
+
+  it("words the hold by days and makes an ended hold an action", () => {
+    const [today] = computeAttention(input({ pending: [pending({ heldUntil: at(0) })] }));
+    expect(today?.title).toBe("The hold at Hill House ends today");
+    expect(today?.severity).toBe("check");
+    const [soon] = computeAttention(input({ pending: [pending({ heldUntil: at(1) })] }));
+    expect(soon?.title).toBe("The hold at Hill House ends in 1 day");
+    const [ended] = computeAttention(input({ pending: [pending({ heldUntil: at(-2) })] }));
+    expect(ended?.title).toBe("The hold at Hill House ended 2 days ago");
+    expect(ended?.severity).toBe("action");
+    expect(ended?.path).toBe("discover/v1");
+    expect(ended?.fingerprint).toBe(at(-2));
+  });
+
+  it("raises a choice left unbooked for 21 days, not 20", () => {
+    expect(computeAttention(input({ pending: [pending({ chosenOn: at(-20) })] }))).toEqual([]);
+    const [item] = computeAttention(input({ pending: [pending({ chosenOn: at(-21) })] }));
+    expect(item?.kind).toBe("chosen_unbooked");
+    expect(item?.title).toBe("Hill House was chosen 21 days ago and isn't booked");
+    expect(item?.cta).toBe("Open the venue");
+  });
+
+  it("shows hold and choice items even with no events and to members without guest access", () => {
+    const items = computeAttention(
+      input({
+        canSeeGuestItems: false,
+        eventCount: 0,
+        pending: [pending({ kind: "vendor", heldUntil: at(3), chosenOn: at(-30) })],
+      }),
+    );
+    expect(kinds(items).sort()).toEqual(["chosen_unbooked", "hold_ending"]);
+    expect(items.find((i) => i.kind === "hold_ending")?.cta).toBe("Open the vendor");
+  });
+});
+
+describe("computeAttention: scheduled payments (FLOW-3)", () => {
+  const at = (days: number) => addDays(TODAY, days);
+  const pay = (over: Partial<ScheduledPaymentFacts> = {}): ScheduledPaymentFacts => ({
+    id: "row1",
+    commitmentId: "c1",
+    bookingTitle: "Garden House",
+    currency: "USD",
+    dueOn: at(3),
+    label: "Deposit",
+    outstandingMinor: 250_000,
+    ...over,
+  });
+
+  it("raises an uncovered payment due within a week, and not one further out or covered", () => {
+    const [item] = computeAttention(input({ scheduledPayments: [pay()] }));
+    expect(item).toMatchObject({
+      kind: "payment_due",
+      subjectId: "row1",
+      severity: "check",
+      title: "Deposit for Garden House is due in 3 days",
+      path: "plan/budget/bookings/c1",
+      cta: "Open the booking",
+      fingerprint: `${at(3)}|250000`,
+    });
+    expect(item?.detail).toContain("$2,500.00 still to pay");
+    expect(item?.fix).toContain("does not move any money");
+    expect(computeAttention(input({ scheduledPayments: [pay({ dueOn: at(8) })] }))).toEqual([]);
+    expect(computeAttention(input({ scheduledPayments: [pay({ outstandingMinor: 0 })] }))).toEqual(
+      [],
+    );
+  });
+
+  it("makes an overdue payment an action and words an unlabelled one plainly", () => {
+    const [late] = computeAttention(
+      input({ scheduledPayments: [pay({ dueOn: at(-2), label: null })] }),
+    );
+    expect(late?.severity).toBe("action");
+    expect(late?.title).toBe("A payment for Garden House is 2 days overdue");
+  });
+
+  it("raises an invoice and a scheduled payment for the same booking and day once", () => {
+    const invoice = {
+      id: "inv1",
+      commitmentId: "c1",
+      number: "7",
+      bookingTitle: "Garden House",
+      currency: "USD",
+      dueOn: at(3),
+      unpaidMinor: 250_000,
+    };
+    const items = computeAttention(input({ invoices: [invoice], scheduledPayments: [pay()] }));
+    expect(kinds(items)).toEqual(["invoice_due"]);
+    // Another booking's payment that day still shows.
+    const other = computeAttention(
+      input({ invoices: [invoice], scheduledPayments: [pay({ commitmentId: "c2", id: "row2" })] }),
+    );
+    expect(kinds(other).sort()).toEqual(["invoice_due", "payment_due"]);
+  });
+
+  it("a changed amount or date brings a dismissed payment back", () => {
+    const [item] = computeAttention(input({ scheduledPayments: [pay()] }));
+    const changed = computeAttention(
+      input({ scheduledPayments: [pay({ outstandingMinor: 100_000 })] }),
+    );
+    expect(changed[0]?.fingerprint).not.toBe(item?.fingerprint);
   });
 });

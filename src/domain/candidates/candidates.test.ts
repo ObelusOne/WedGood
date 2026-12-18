@@ -77,6 +77,19 @@ describe("parseCandidateInput", () => {
     expect(vendor.ok && vendor.value.venueCategory).toBeNull();
   });
 
+  it("reads a venue's airport travel time; blank is unknown, bad input is refused, vendors ignore it", () => {
+    const parse = (kind: "venue" | "vendor", airportMinutes: string) =>
+      parseCandidateInput(kind, "USD", { name: "Garden", category: "florist", airportMinutes });
+    expect(parse("venue", " 45 ")).toMatchObject({ ok: true, value: { airportMinutes: 45 } });
+    expect(parse("venue", "")).toMatchObject({ ok: true, value: { airportMinutes: null } });
+    expect(parse("venue", "0")).toMatchObject({ ok: true, value: { airportMinutes: 0 } });
+    for (const bad of ["-1", "1.5", "abc", "1441"]) {
+      const r = parse("venue", bad);
+      expect(r.ok ? {} : r.errors).toHaveProperty("airportMinutes");
+    }
+    expect(parse("vendor", "45")).toMatchObject({ ok: true, value: { airportMinutes: null } });
+  });
+
   it("requires only a name; blanks stay unknown, never zero", () => {
     const r = parseCandidateInput("venue", "USD", { name: "Garden House" });
     expect(r).toMatchObject({

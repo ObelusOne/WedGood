@@ -15,6 +15,8 @@ export type FilterableCandidate = {
   priceBasis: PriceBasis | null;
   priceCurrency: string | null;
   seatedCapacity: number | null;
+  /** Minutes from the nearest major airport (venues); null or absent when unknown. */
+  airportMinutes?: number | null | undefined;
   isFavorite: boolean;
 };
 

@@ -16,7 +16,7 @@ import type { BudgetItem } from "@/domain/budget/summary";
 export type CateringCommitment = {
   id: string;
   candidateId: string | null;
-  status: "active" | "superseded" | "cancelled";
+  status: "active" | "superseded" | "cancelled" | "voided";
 };
 
 export type CateringAllocation = { commitmentId: string; budgetItemId: string; active: boolean };

@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
+import { CalendarDays, ChevronDown, Users } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { TrayButton } from "@/components/ui/tray";
 import { forEvent } from "@/domain/attention/attention";
-import { formatEventDate } from "@/domain/events/event";
-import { capacityFit, effectiveCapacity } from "@/domain/events/location";
+import { formatEventDateMedium, formatEventDateShort } from "@/domain/events/event";
+import { eventConflicts, eventDetailsSummary } from "@/domain/events/event-workspace";
+import { CAPACITY_SOURCE_LABELS, capacityFit, effectiveCapacity } from "@/domain/events/location";
 import { buildReplyStrip, replyByLabel } from "@/domain/home/reply-strip";
 import { listTimeZones } from "@/domain/wedding/settings";
 import { AttentionList } from "@/features/attention/attention-list";
@@ -29,9 +31,10 @@ import { loadWeddingSettings } from "@/server/workspace/queries";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * The event page: a header card with the event's key facts, then its sections as tabs. Each section
- * is a child route, so switching tabs swaps only the panel below and the header stays in place.
- * Server actions revalidate the whole workspace layout, so the header's counts follow any change.
+ * The event workspace (RD-05E): a compact header that keeps the event, its date and time, replies,
+ * the planning number and any conflict in view, with the rest folded into Event details; then the
+ * event and tool switcher, then the open tool. Each tool is a child route, so switching swaps only
+ * the panel below. Server actions revalidate the whole workspace layout, so the header follows.
  */
 export default async function EventLayout({
   children,
@@ -45,7 +48,6 @@ export default async function EventLayout({
   if (!UUID.test(eventId)) notFound();
   const wid = access.wedding.id;
   const base = `/app/${wid}`;
-  const eventPath = `${base}/plan/events/${eventId}`;
   const canManage = hasCapability(access, "guests.manage");
 
   const about = { kind: "event", id: eventId.toLowerCase() } as const;
@@ -71,7 +73,7 @@ export default async function EventLayout({
   if (!label) notFound();
   const record = records.find((e) => e.id === eventId) ?? null;
   const counts = demand.byEvent.get(eventId) ?? null;
-  const date = formatEventDate(label.localDate);
+  const date = formatEventDateMedium(label.localDate);
   const tz = label.effectiveTimeZone;
 
   // The time frame is read from the agenda: its first start to its last end, in the event's zone.
@@ -122,17 +124,30 @@ export default async function EventLayout({
     .filter(Boolean)
     .join(" · ");
 
-  const facts: { term: string; detail: ReactNode; testId: string }[] = [
-    { term: "Date", detail: date ?? "Not set yet", testId: "fact-date" },
-    {
-      term: "Time",
-      detail: timeFrame ?? <span className="text-ink-muted">Set by the agenda</span>,
-      testId: "fact-time",
-    },
+  // Kept in view: date and time, replies and the planning number, and anything in conflict. The
+  // rest (where, planned attendance, to-dos) folds into Event details with a short summary.
+  const conflicts = eventConflicts({
+    fit,
+    staleVenue: place?.venue.archived === true,
+    staleSpace: place?.space?.archived === true,
+  });
+  const detailsSummary = eventDetailsSummary({
+    venue: place?.venue.name ?? null,
+    space: place?.space?.name ?? null,
+    tentative: place !== null && !place.venue.booked,
+    openTodos,
+  });
+
+  const details: { term: string; detail: ReactNode; testId: string }[] = [
     {
       term: "Venue",
       detail: place ? (
-        [place.venue.name, place.space?.name].filter(Boolean).join(" · ")
+        <>
+          {[place.venue.name, place.space?.name].filter(Boolean).join(" · ")}
+          {!place.venue.booked && (
+            <span className="block text-body-sm text-ink-muted">Tentative, not booked yet</span>
+          )}
+        </>
       ) : (
         <span className="text-ink-muted">Not chosen yet</span>
       ),
@@ -152,57 +167,15 @@ export default async function EventLayout({
           },
         ]
       : []),
-    ...(counts
+    ...(capacity !== null
       ? [
           {
-            term: "RSVPs",
-            detail:
-              counts.invited === 0 ? (
-                <span className="text-ink-muted">No one invited yet</span>
-              ) : (
-                <>
-                  {counts.yes} attending · {counts.waiting} waiting · {counts.no} not attending
-                  <span className="block text-body-sm text-ink-muted">
-                    of {counts.invited} invited
-                    {replyBy && (
-                      <>
-                        {" "}
-                        · {replyByLabel(replyBy)}{" "}
-                        <ZonedDate iso={replyBy.nextReplyBy!} timeZone={tz} month="short" />
-                      </>
-                    )}
-                  </span>
-                </>
-              ),
-            testId: "fact-rsvps",
-          },
-          {
-            term: "Planning for",
-            detail: (
-              <>
-                {counts.planningNumber} {counts.planningNumber === 1 ? "person" : "people"}
-                {capacity !== null && (
-                  <span className="mt-1 flex flex-wrap items-center gap-2 text-body-sm text-ink-muted">
-                    room for {capacity.value}
-                    {planning !== null && (
-                      <Badge tone={fit.state === "short" ? "pending" : "confirmed"}>
-                        {fit.state === "short" ? "Short" : "Fits"}
-                      </Badge>
-                    )}
-                  </span>
-                )}
-              </>
-            ),
-            testId: "fact-planning",
+            term: "Room for",
+            detail: `${capacity.value} (${CAPACITY_SOURCE_LABELS[capacity.source]})`,
+            testId: "fact-capacity",
           },
         ]
-      : [
-          {
-            term: "RSVPs",
-            detail: <span className="text-ink-muted">Totals not shared with you</span>,
-            testId: "fact-rsvps",
-          },
-        ]),
+      : []),
   ];
 
   const tabs =
@@ -211,14 +184,14 @@ export default async function EventLayout({
       : EVENT_TABS;
 
   return (
-    <div className="max-w-5xl space-y-5" data-testid="event-page">
-      <Card as="div" className="space-y-5" data-testid="event-header">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 space-y-1">
+    <div className="max-w-5xl space-y-4" data-testid="event-page">
+      <Card as="div" className="space-y-3" data-testid="event-header">
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+          <div className="min-w-0">
             <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
               {label.name}
             </h1>
-            {subtitle && <p className="text-body-lg text-ink-muted">{subtitle}</p>}
+            {subtitle && <p className="text-body-md text-ink-muted">{subtitle}</p>}
           </div>
           {record && (
             <TrayButton
@@ -256,14 +229,75 @@ export default async function EventLayout({
           )}
         </div>
 
-        <dl className="grid grid-cols-1 gap-x-6 gap-y-4 min-[400px]:grid-cols-2 lg:grid-cols-3">
-          {facts.map((f) => (
-            <div key={f.term} className="min-w-0" data-testid={f.testId}>
-              <dt className="text-label-md font-semibold text-ink-muted uppercase">{f.term}</dt>
-              <dd className="text-body-md wrap-anywhere">{f.detail}</dd>
-            </div>
-          ))}
-        </dl>
+        <ul className="space-y-1.5 text-body-md" aria-label="At a glance">
+          <li className="flex items-start gap-2">
+            <CalendarDays aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink-muted" />
+            <span className="min-w-0 wrap-anywhere">
+              <span className="sr-only">When: </span>
+              <span data-testid="fact-date">{date ?? "Date not set yet"}</span>
+              {" · "}
+              <span data-testid="fact-time">
+                {timeFrame ?? <span className="text-ink-muted">Time set by the agenda</span>}
+              </span>
+            </span>
+          </li>
+          <li className="flex items-start gap-2">
+            <Users aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink-muted" />
+            <span className="min-w-0 wrap-anywhere">
+              <span className="sr-only">Replies: </span>
+              {!counts ? (
+                <span data-testid="fact-rsvps" className="text-ink-muted">
+                  Totals not shared with you
+                </span>
+              ) : counts.invited === 0 ? (
+                <span data-testid="fact-rsvps" className="text-ink-muted">
+                  No one invited yet
+                </span>
+              ) : (
+                <span data-testid="fact-rsvps">
+                  {counts.yes} attending · {counts.waiting} waiting · {counts.no} not attending
+                  <span className="text-ink-muted">
+                    {" "}
+                    of {counts.invited} invited
+                    {replyBy && (
+                      <>
+                        {" "}
+                        · {replyByLabel(replyBy)}{" "}
+                        <ZonedDate iso={replyBy.nextReplyBy!} timeZone={tz} month="short" />
+                      </>
+                    )}
+                  </span>
+                </span>
+              )}
+              {counts && (
+                <span data-testid="fact-planning" className="mt-0.5 block">
+                  Planning for {counts.planningNumber}{" "}
+                  {counts.planningNumber === 1 ? "person" : "people"}
+                  {capacity !== null && (
+                    <span className="text-ink-muted">, room for {capacity.value}</span>
+                  )}
+                  {capacity !== null && planning !== null && fit.state === "fits" && (
+                    <Badge tone="confirmed" className="ml-2 py-0 align-[1px]">
+                      Fits
+                    </Badge>
+                  )}
+                </span>
+              )}
+            </span>
+          </li>
+        </ul>
+
+        {conflicts.length > 0 && (
+          <ul className="flex flex-wrap gap-2" aria-label="Conflicts" data-testid="event-conflicts">
+            {conflicts.map((c) => (
+              <li key={c}>
+                <Badge tone="pending" sentence>
+                  {c}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        )}
 
         {eventAttention.length > 0 && (
           <details
@@ -285,32 +319,55 @@ export default async function EventLayout({
             </div>
           </details>
         )}
+
         <details
           className="rounded-control border border-border-hairline px-4"
-          data-testid="event-todos"
+          data-testid="event-details"
         >
-          <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold">
-            {openTodos > 0 && <Badge tone="neutral">{openTodos}</Badge>}
-            {openTodos === 0
-              ? "To-dos for this event"
-              : openTodos === 1
-                ? "To-do for this event"
-                : "To-dos for this event"}
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 py-2 [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0">
+              <span className="font-semibold">Event details</span>
+              <span className="text-body-sm text-ink-muted"> · {detailsSummary}</span>
+            </span>
+            <ChevronDown aria-hidden="true" className="size-5 shrink-0" />
           </summary>
-          <div className="pb-4">
-            <RelatedTasks
-              access={access}
-              about={about}
-              name={label.name}
-              group="Events"
-              showHeading={false}
-              tasks={todos}
-            />
+          <div className="space-y-4 pb-4">
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-3 min-[400px]:grid-cols-2 lg:grid-cols-3">
+              {details.map((f) => (
+                <div key={f.term} className="min-w-0" data-testid={f.testId}>
+                  <dt className="text-label-md font-semibold text-ink-muted uppercase">{f.term}</dt>
+                  <dd className="text-body-md wrap-anywhere">{f.detail}</dd>
+                </div>
+              ))}
+            </dl>
+            <section aria-labelledby="event-todos-heading" data-testid="event-todos">
+              <h2 id="event-todos-heading" className="mb-2 text-label-lg font-semibold">
+                {openTodos === 1 ? "To-do for this event" : "To-dos for this event"}
+              </h2>
+              <RelatedTasks
+                access={access}
+                about={about}
+                name={label.name}
+                group="Events"
+                showHeading={false}
+                tasks={todos}
+              />
+            </section>
           </div>
         </details>
       </Card>
 
-      <EventTabNav eventPath={eventPath} eventName={label.name} tabs={tabs} />
+      <EventTabNav
+        base={base}
+        eventId={eventId}
+        eventName={label.name}
+        tabs={tabs}
+        events={labels.map((e) => ({
+          id: e.id,
+          name: e.name,
+          date: formatEventDateShort(e.localDate),
+        }))}
+      />
 
       <div data-testid="event-panel">{children}</div>
     </div>

@@ -155,7 +155,9 @@ function partText(value: unknown, max: number): string | null {
 /** One schema.org address (a PostalAddress or plain text) as parts and a line of text. */
 function readAddress(address: unknown, kind: AddressKind): ExtractedAddress | null {
   if (typeof address === "string") {
-    const text = toPlainText(address, LIMITS.address);
+    // A plain-text address often puts each line on its own row ("Street\nCity, ST, ZIP\nCountry").
+    // Rows become commas so the parts can still be read; one line stays as it is.
+    const text = toPlainText(address.replace(/\s*[\r\n]+\s*/g, ", "), LIMITS.address);
     return text ? { parts: {}, text, kind, mailing: PO_BOX.test(text) } : null;
   }
   if (address === null || typeof address !== "object") return null;

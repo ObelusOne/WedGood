@@ -17,6 +17,7 @@ import {
   parseStoredDocument,
   type PackageDocument,
 } from "@/domain/packages/document";
+import { changedParts, changedSentence } from "@/domain/packages/review";
 import { buildDocument } from "@/domain/packages/sections";
 import { createUserClient } from "@/server/supabase/server";
 import { documentDigest } from "./digest";
@@ -117,6 +118,17 @@ export async function loadPackage(workspaceId: string, id: string): Promise<Pack
 
 export type Freshness = "current" | "stale" | "unknown";
 
+const requestOf = (p: PackageSummary): PackageRequest => ({
+  title: p.title,
+  preset: p.preset,
+  recipient: p.recipient,
+  sections: p.sections,
+  options: p.options,
+  formats: p.formats,
+  paper: p.paper,
+  orientation: p.orientation,
+});
+
 /**
  * Re-derives each package's document from the live plan and compares digests. The result is only
  * a statement about the plan now; the stored snapshot and its files never change. Packages that
@@ -143,20 +155,31 @@ export async function packageFreshness(
       out.set(p.id, "unknown");
       continue;
     }
-    const req: PackageRequest = {
-      title: p.title,
-      preset: p.preset,
-      recipient: p.recipient,
-      sections: p.sections,
-      options: p.options,
-      formats: p.formats,
-      paper: p.paper,
-      orientation: p.orientation,
-    };
     out.set(
       p.id,
-      documentDigest(buildDocument(req, projection)) === p.digest ? "current" : "stale",
+      documentDigest(buildDocument(requestOf(p), projection)) === p.digest ? "current" : "stale",
     );
   }
   return out;
+}
+
+/**
+ * Says what moved since a copy was made, by comparing its stored document with the same request
+ * built from today's plan. Returns null when it can't tell (another template version, an
+ * unreadable snapshot or a plan that can't be read now). The sentence is a statement about the
+ * plan now; the stored snapshot and its files never change.
+ */
+export async function packageChanges(
+  workspaceId: string,
+  pkg: PackageDetail,
+): Promise<{ sentence: string; sections: string[] } | null> {
+  if (!pkg.document || pkg.templateVersion !== TEMPLATE_VERSION) return null;
+  try {
+    const projection = await loadProjection(workspaceId, pkg.sections);
+    const parts = changedParts(pkg.document, buildDocument(requestOf(pkg), projection));
+    const sentence = changedSentence(parts);
+    return sentence ? { sentence, sections: parts.sections.map((s) => s.title) } : null;
+  } catch {
+    return null;
+  }
 }

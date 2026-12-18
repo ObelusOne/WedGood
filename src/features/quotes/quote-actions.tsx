@@ -31,9 +31,9 @@ function Feedback({ state }: { state: ProposalActionState }) {
 }
 
 /**
- * The stage as a dropdown that saves when a new stage is picked. Saving waits a moment after
+ * The status as a dropdown that saves when a new status is picked. Saving waits a moment after
  * the last change, so arrowing through the options with a keyboard saves once, not per step.
- * Every movable stage can be picked again, so a slip is undone the same way.
+ * Every movable status can be picked again, so a slip is undone the same way.
  */
 export function StageSelect({
   workspaceId,
@@ -56,7 +56,7 @@ export function StageSelect({
       <input type="hidden" name="candidateId" value={candidateId} />
       <input type="hidden" name="version" value={version} />
       <SelectField
-        label="Stage"
+        label="Status"
         name="stage"
         defaultValue={stage}
         key={`${stage}-${version}`}

@@ -9,6 +9,7 @@ import {
   GRANT_AREAS,
   GRANT_LABELS,
   GRANT_REQUIRES,
+  ROLE_DESCRIPTIONS,
   ROLE_LABELS,
   normalizeAreas,
   type GrantArea,
@@ -57,6 +58,9 @@ export function InviteForm({
   const [state, action, pending] = useTrayActionState(inviteCollaborator, idle);
   const [copied, setCopied] = useState(false);
   const invitable = roles.filter((r) => r !== "owner");
+  const [role, setRole] = useState<MembershipRole>(
+    invitable.includes("partner") ? "partner" : (invitable[0] ?? "viewer"),
+  );
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="workspaceId" value={workspaceId} />
@@ -76,7 +80,9 @@ export function InviteForm({
           id="invite-role"
           name="role"
           className={selectClass}
-          defaultValue={invitable.includes("partner") ? "partner" : "viewer"}
+          value={role}
+          onChange={(e) => setRole(e.currentTarget.value as MembershipRole)}
+          aria-describedby="invite-role-description"
         >
           {invitable.map((r) => (
             <option key={r} value={r}>
@@ -84,6 +90,9 @@ export function InviteForm({
             </option>
           ))}
         </select>
+        <p id="invite-role-description" className="text-body-sm text-ink-muted">
+          {ROLE_DESCRIPTIONS[role]}
+        </p>
       </div>
       <Message state={state} />
       {state.status === "ok" && state.inviteUrl && (
@@ -207,8 +216,14 @@ export function RoleForm({
               ))}
             </select>
           </div>
-          <Button type="submit" variant="secondary" size="sm" disabled={pending}>
-            Save
+          <Button
+            type="submit"
+            variant="secondary"
+            size="sm"
+            disabled={pending}
+            aria-label={`Save role for ${memberLabel}`}
+          >
+            Save role
           </Button>
         </div>
       )}

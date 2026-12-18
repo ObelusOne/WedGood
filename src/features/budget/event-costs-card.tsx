@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
 import type { BudgetItem, ItemFigure } from "@/domain/budget/summary";
+import { formatMinor } from "@/domain/money/money";
 import {
   itemAmountLabel,
   itemBasisLabel,
@@ -58,15 +60,27 @@ export function EventCostsCard({
             const tracking = itemTrackingNote(item, figure, ctx);
             const drift = itemDriftNote(item, figure, ctx);
             return (
-              <li key={item.id} className="space-y-1 py-3 first:pt-0 last:pb-0">
+              <li
+                key={item.id}
+                className="space-y-0.5 py-2 first:pt-0 last:pb-0"
+                data-testid="event-budget-cost"
+              >
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-                  <p className="text-body-lg break-words">{item.name}</p>
-                  <p className="text-body-lg font-semibold">
-                    {booked ? "Booked" : itemAmountLabel(item, figure, ctx.currency)}
+                  <p className="text-body-md font-semibold wrap-anywhere">{item.name}</p>
+                  <p className="text-body-md font-semibold tabular-nums">
+                    {booked && figure.committedMinor !== null
+                      ? formatMinor(figure.committedMinor, ctx.currency)
+                      : itemAmountLabel(item, figure, ctx.currency)}
                   </p>
                 </div>
-                <p className="text-body-sm text-ink-muted">{categoryName}</p>
-                <p className="text-body-sm text-ink-muted">{itemBasisLabel(item, figure, ctx)}</p>
+                <p className="text-body-sm text-ink-muted">
+                  {booked && (
+                    <>
+                      <Badge tone="confirmed">Booked</Badge>{" "}
+                    </>
+                  )}
+                  {categoryName} · {itemBasisLabel(item, figure, ctx)}
+                </p>
                 {tracking && <p className="text-body-sm text-ink-muted">{tracking}</p>}
                 {drift && <p className="text-body-sm text-ink-muted">{drift}</p>}
               </li>

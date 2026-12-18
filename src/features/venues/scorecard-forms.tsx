@@ -131,7 +131,7 @@ export function VenueScoresForm({
 
 /**
  * The seven weight inputs with a live total, for embedding in a larger form (the Planning
- * preferences tray). Inputs are controlled, so the total stays in step as people type.
+ * preferences page). Inputs are controlled, so the total stays in step as people type.
  */
 export function VenueWeightsFields({
   weights,
@@ -150,7 +150,7 @@ export function VenueWeightsFields({
   const isDefault = SCORE_KEYS.every((k) => values[k] === String(DEFAULT_WEIGHTS[k]));
   return (
     <div className="space-y-4">
-      <p className="text-body-sm text-ink-muted">
+      <p className="text-body-md text-ink-muted">
         How much each category counts toward a venue&apos;s weighted score and rank. Whole
         percentages that add up to 100; set one to 0 to leave it out.
       </p>

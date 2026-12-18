@@ -14,7 +14,6 @@ import {
   addItem,
   archiveBoard,
   createBoard,
-  moveItem,
   removeItem,
   setFavorite,
   updateBoard,
@@ -26,6 +25,18 @@ import {
 const idle: DesignActionState = { status: "idle" };
 
 export type VendorChoice = { id: string; label: string };
+
+/** What the item edit form needs to show and save one board item. */
+export type EditableItem = {
+  id: string;
+  kind: ItemKind;
+  version: number;
+  title: string;
+  note: string;
+  url: string;
+  candidateId: string;
+  rights: Rights | null;
+};
 
 function Feedback({ state }: { state: DesignActionState }) {
   return (
@@ -450,70 +461,13 @@ export function FavoriteButton({
   );
 }
 
-export function MoveButtons({
-  workspaceId,
-  itemId,
-  title,
-  first,
-  last,
-}: {
-  workspaceId: string;
-  itemId: string;
-  title: string;
-  first: boolean;
-  last: boolean;
-}) {
-  const [state, formAction, pending] = useTrayActionState(moveItem, idle);
-  return (
-    <form action={formAction} className="inline-flex flex-wrap items-center gap-2">
-      <Hidden values={{ workspaceId, itemId }} />
-      <Button
-        type="submit"
-        name="direction"
-        value="earlier"
-        variant="quiet"
-        size="sm"
-        disabled={pending || first}
-        aria-label={`Move earlier: ${title}`}
-      >
-        Move earlier
-      </Button>
-      <Button
-        type="submit"
-        name="direction"
-        value="later"
-        variant="quiet"
-        size="sm"
-        disabled={pending || last}
-        aria-label={`Move later: ${title}`}
-      >
-        Move later
-      </Button>
-      {state.status === "error" && (
-        <span role="alert" className="text-body-sm text-danger">
-          {state.message}
-        </span>
-      )}
-    </form>
-  );
-}
-
 export function EditItemForm({
   workspaceId,
   item,
   vendors,
 }: {
   workspaceId: string;
-  item: {
-    id: string;
-    kind: ItemKind;
-    version: number;
-    title: string;
-    note: string;
-    url: string;
-    candidateId: string;
-    rights: Rights | null;
-  };
+  item: EditableItem;
   vendors: readonly VendorChoice[];
 }) {
   const [state, formAction, pending] = useTrayActionState(updateItem, idle);

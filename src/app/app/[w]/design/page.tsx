@@ -2,14 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
 import { Badge } from "@/components/ui/badge";
-import { buttonClasses } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { CollectionPhoto } from "@/components/ui/collection-photo";
 import { Palette } from "lucide-react";
 import { CollectionView, IconTile } from "@/components/ui/collection-view";
 import { ViewToggle } from "@/components/ui/view-toggle";
-import { isListView } from "@/domain/display/view";
-import { SelectField } from "@/components/ui/select-field";
+import { SelectFilter } from "@/components/ui/select-filter";
 import { TrayButton } from "@/components/ui/tray";
 import { categoryOptions } from "@/domain/collections/categories";
 import { NewBoardForm } from "@/features/design/design-forms";
@@ -53,32 +51,29 @@ export default async function DesignIndexPage({
         }
       />
 
-      {categories.length > 0 && (
-        <form
-          action={base}
-          method="get"
-          className="flex flex-wrap items-end gap-3"
-          aria-label="Filter mood boards"
-        >
-          <div className="min-w-0 max-w-64 flex-1 basis-40">
-            <SelectField label="Category" name="category" defaultValue={selected ?? ""}>
+      {(categories.length > 0 || boards.length > 0) && (
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          {categories.length > 0 ? (
+            <SelectFilter
+              path={base}
+              query={query}
+              name="category"
+              label="Category"
+              value={selected ?? ""}
+            >
               <option value="">All categories</option>
               {categories.map(({ key, label }) => (
                 <option key={key} value={key}>
                   {label}
                 </option>
               ))}
-            </SelectField>
-          </div>
-          {isListView(query.layout) && <input type="hidden" name="layout" value={query.layout} />}
-          <button type="submit" className={buttonClasses({ variant: "outline" })}>
-            Apply
-          </button>
-        </form>
-      )}
-      {boards.length > 0 && (
-        <div className="flex justify-end">
-          <ViewToggle label="Mood boards view" path={base} query={query} view={view} />
+            </SelectFilter>
+          ) : (
+            <span />
+          )}
+          {boards.length > 0 && (
+            <ViewToggle label="Mood boards view" path={base} query={query} view={view} />
+          )}
         </div>
       )}
 

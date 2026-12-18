@@ -8,10 +8,15 @@ import { formatDateOnly, todayInZone } from "@/domain/dates/date-only";
 import { formatMinor } from "@/domain/money/money";
 import { PaymentForm } from "@/features/ledger/ledger-forms";
 import { netPaid, payableCosts, viewCommitment } from "@/features/ledger/view";
+import { cancellationOutcome } from "@/domain/ledger/cancellation";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
-import { loadBudget } from "@/server/budget/queries";
+import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { moneyStanding } from "@/domain/budget/standing";
+import { paymentsDue } from "@/domain/ledger/payments-due";
+import { NextPayment, StandingFigures } from "@/features/budget/money-standing";
+import { scheduledPayments, unconfirmedCancellationHref } from "@/features/ledger/view";
+import { loadBudgetInputs, summarizeBudgetInputs } from "@/server/budget/view";
 import { loadCandidatesByIds } from "@/server/candidates/queries";
-import { loadLedger } from "@/server/ledger/queries";
 import { loadWeddingSettings } from "@/server/workspace/queries";
 import { pageView } from "@/server/display/view";
 
@@ -31,12 +36,12 @@ export default async function BookingsPage({
   const wid = access.wedding.id;
   const base = `/app/${wid}`;
   const canEdit = hasCapability(access, "budget.manage");
-  const [settings, budget, ledger, view] = await Promise.all([
+  const [settings, inputs, view] = await Promise.all([
     loadWeddingSettings(wid),
-    loadBudget(wid),
-    loadLedger(wid),
+    loadBudgetInputs(wid),
     pageView(wid, query, "list"),
   ]);
+  const { budget, ledger } = inputs;
   const cur = settings.baseCurrency;
   const money = (n: number) => formatMinor(n, cur);
   const today = todayInZone(settings.timezone);
@@ -49,51 +54,57 @@ export default async function BookingsPage({
   const nameOf = (id: string | null) => candidates.find((c) => c.id === id)?.name ?? null;
   const direct = ledger.payments.filter((p) => p.budgetItemId !== null);
   const itemName = (id: string | null) => budget.items.find((i) => i.id === id)?.name ?? "A cost";
-  const directNet = netPaid(direct);
   const costs = payableCosts(budget.items, budget.categories, ledger);
 
   const committed = views.reduce((s, v) => s + v.commitment.amountMinor, 0);
   const paid = views.reduce((s, v) => s + v.netPaidMinor, 0);
   const owed = views.reduce((s, v) => s + v.outstandingMinor, 0);
-  const overdue = views.reduce((s, v) => s + v.schedule.overdueMinor, 0);
+  // The page figures come from the same summary as Money and Budget, so the three agree (RD-06C).
+  const standing = moneyStanding(summarizeBudgetInputs(inputs, settings), money);
+  const due = paymentsDue(scheduledPayments(ledger, today));
+  // Cancelled bookings keep what's owed and their payments (FLOW-6); mistakes count nowhere.
+  const cancelled = ledger.commitments
+    .filter((c) => c.status === "cancelled")
+    .map((c) => {
+      const net = netPaid(ledger.payments.filter((p) => p.commitmentId === c.id));
+      return {
+        commitment: c,
+        net,
+        outcome: cancellationOutcome({
+          contractMinor: c.amountMinor,
+          paidMinor: net,
+          owedMinor: c.cancelOwedMinor,
+        }),
+      };
+    });
+  const mistakes = ledger.commitments.filter((c) => c.status === "voided");
+  const candidatesAll = await loadCandidatesByIds(
+    wid,
+    [...cancelled.map((c) => c.commitment), ...mistakes].flatMap((c) =>
+      c.candidateId ? [c.candidateId] : [],
+    ),
+  );
+  const closedName = (id: string | null) => candidatesAll.find((c) => c.id === id)?.name ?? null;
 
   return (
     <div className="space-y-6">
-      <header className="workspace-page-summary space-y-2">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Bookings and payments
-        </h1>
-        <p className="text-body-lg text-ink-muted">
-          What you&apos;ve signed, what you&apos;ve paid, and what&apos;s still owed. Payments here
-          are records you enter; the app never moves money. Amounts are in {cur}.
-        </p>
-        <p>
-          <Link href={`${base}/plan/budget`} className={link}>
-            Back to your budget
-          </Link>
-        </p>
-      </header>
+      <WorkspacePageHeading
+        title="Bookings and payments"
+        description={`What you've signed, paid and still owe, in ${cur}. Payments are records you enter; the app never moves money.`}
+      />
 
-      <Card>
-        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-          <Figure label="Committed" value={money(committed)} note="Active signed bookings only." />
-          <Figure
-            label="Paid so far"
-            value={money(paid + directNet)}
-            note="Payments minus refunds."
-          />
-          <Figure
-            label="Still owed on bookings"
-            value={money(owed)}
-            note="Per booking, never below zero."
-          />
-          <Figure
-            label="Past due on schedules"
-            value={money(overdue)}
-            note="The part of past due dates not yet covered by payments."
-          />
-        </dl>
-      </Card>
+      <NextPayment
+        due={due}
+        money={money}
+        bookingHref={(id) => `${base}/plan/budget/bookings/${id}`}
+      />
+
+      <StandingFigures
+        standing={standing}
+        only={["paid", "outstanding"]}
+        links={{ cancellations: unconfirmedCancellationHref(ledger, base) ?? undefined }}
+        testId="bookings-standing"
+      />
 
       <section aria-labelledby="bookings" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -112,11 +123,14 @@ export default async function BookingsPage({
         {views.length === 0 ? (
           <Card>
             <p className="text-body-md text-ink-muted">
-              Nothing booked yet. Open a venue or vendor from{" "}
-              <Link href={`${base}/discover`} className={link}>
-                All saved
+              {cancelled.length > 0
+                ? "No active bookings. Cancelled bookings are listed below. "
+                : "Nothing booked yet. "}
+              Once you&apos;ve signed with someone, open them from{" "}
+              <Link href={`${base}/vendors`} className={link}>
+                My team
               </Link>{" "}
-              and choose “Record a booking” once you&apos;ve signed.
+              and choose “Record the booking”.
             </p>
           </Card>
         ) : (
@@ -180,6 +194,67 @@ export default async function BookingsPage({
         )}
       </section>
 
+      {cancelled.length > 0 && (
+        <section aria-labelledby="cancelled" className="space-y-3">
+          <h2 id="cancelled" className="font-serif text-headline-sm">
+            Cancelled bookings
+          </h2>
+          <Card>
+            <ul className="divide-y divide-border-hairline">
+              {cancelled.map(({ commitment: c, net, outcome }) => (
+                <li key={c.id} className="space-y-1 py-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                    <Link href={`${base}/plan/budget/bookings/${c.id}`} className={link}>
+                      {c.title}
+                    </Link>
+                    {outcome.known ? (
+                      <span className="font-semibold">Keeps {money(outcome.keptMinor)}</span>
+                    ) : (
+                      <span className="font-semibold">Cancellation amount not confirmed</span>
+                    )}
+                  </div>
+                  <p className="text-body-sm text-ink-muted">
+                    {[
+                      closedName(c.candidateId),
+                      outcome.known ? null : `${money(outcome.unconfirmedMinor)} held in forecast`,
+                      `${money(net)} paid`,
+                      outcome.expectedBackMinor > 0
+                        ? `${money(outcome.expectedBackMinor)} expected back`
+                        : outcome.stillToPayMinor > 0
+                          ? `${money(outcome.stillToPayMinor)} still to pay`
+                          : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </section>
+      )}
+
+      {mistakes.length > 0 && (
+        <details className="rounded-card border border-border-hairline px-4 py-2">
+          <summary className="min-h-11 cursor-pointer py-2 text-label-lg font-semibold text-action-emphasis">
+            Entered by mistake ({mistakes.length})
+          </summary>
+          <p className="text-body-sm text-ink-muted">These don&apos;t count anywhere.</p>
+          <ul className="divide-y divide-border-hairline">
+            {mistakes.map((c) => (
+              <li key={c.id} className="py-2">
+                <Link href={`${base}/plan/budget/bookings/${c.id}`} className={link}>
+                  {c.title}
+                </Link>
+                {c.closeReason && (
+                  <span className="text-body-sm text-ink-muted"> · {c.closeReason}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       {(direct.length > 0 || (canEdit && costs.length > 0)) && (
         <section aria-labelledby="direct" className="space-y-4">
           <h2 id="direct" className="font-serif text-headline-sm">
@@ -227,16 +302,6 @@ export default async function BookingsPage({
           )}
         </section>
       )}
-    </div>
-  );
-}
-
-function Figure({ label, value, note }: { label: string; value: string; note?: string }) {
-  return (
-    <div className="space-y-1">
-      <dt className="text-label-lg text-ink-muted">{label}</dt>
-      <dd className="font-serif text-headline-sm">{value}</dd>
-      {note && <dd className="text-body-sm text-ink-muted">{note}</dd>}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import {
   fieldsFromParts,
   fillBlanks,
   formatAddressLine,
+  formatTownLine,
   placeSummary,
   samePlace,
 } from "./address";
@@ -143,5 +144,34 @@ describe("helpers", () => {
     expect(subdivisionFromText("US", "in")).toBeNull();
     expect(subdivisionFromText("JP", "26")?.name).toBe("Kyoto");
     expect(subdivisionFromText("CA", "Québec")?.code).toBe("CA-QC");
+  });
+});
+
+describe("formatTownLine", () => {
+  it("keeps the town, state and country and drops the street and postal code", () => {
+    expect(
+      formatTownLine({
+        street: "26270 Dolores Street",
+        locality: "Carmel",
+        postalCode: "93923",
+        countryCode: "US",
+        subdivisionCode: "US-CA",
+      }),
+    ).toBe("Carmel, CA, United States");
+  });
+
+  it("uses the subdivision name outside the U.S. and skips what is unknown", () => {
+    expect(formatTownLine(fieldsFromLine("Florence, Tuscany, Italy"))).toMatch(
+      /^Florence, .*Italy$/,
+    );
+    expect(
+      formatTownLine({
+        street: "1 Main St",
+        locality: null,
+        postalCode: "12345",
+        countryCode: null,
+        subdivisionCode: null,
+      }),
+    ).toBeNull();
   });
 });

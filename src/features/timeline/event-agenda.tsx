@@ -4,9 +4,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
+import { ButtonLink } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { findResourceConflicts, itemToFormValues } from "@/domain/timeline/timeline";
+import { agendaPosition } from "@/domain/timeline/now";
 import { instantToLocal } from "@/domain/timeline/zoned";
+import { NowStrip } from "@/features/timeline/now-strip";
 import { AgendaItemForm, DeleteAgendaItemForm } from "@/features/timeline/agenda-forms";
 import { dayLabel, kindLabel, rangeLabel, zoneName } from "@/features/timeline/format";
 import { hasCapability, type WorkspaceAccess } from "@/server/auth/workspace-guard";
@@ -61,6 +64,9 @@ export async function EventAgenda({
   const atThisEvent = vendorData.vendors.filter((v) =>
     (vendorData.byEvent.get(eventId) ?? []).includes(v.id),
   );
+  const now = new Date();
+  const position = agendaPosition(items, now);
+  const underway = new Set(position.kind === "during" ? position.current.map((i) => i.id) : []);
   const conflicts = findResourceConflicts(items);
   const conflictFor = (id: string) =>
     conflicts
@@ -84,30 +90,32 @@ export async function EventAgenda({
   const defaultDate = event.localDate ?? settings.date ?? "";
 
   const zoneLine: ReactNode = (
-    <p className="text-body-lg text-ink-muted">
+    <p className="text-body-md text-ink-muted">
       {kindLabel(event.kind)} agenda · times are local to {tz.replaceAll("_", " ")} (
       {zoneName(tz, zoneAt)}){event.timeZone ? ", this event's own zone" : ""}.
     </p>
   );
   const toolLinks: ReactNode = (
-    <p className="flex flex-wrap gap-x-6">
-      <Link href={`${base}/plan/day-of`} className={`${link} inline-flex min-h-11 items-center`}>
-        {variant === "page" ? "All events" : "Wedding day timeline"}
-      </Link>
+    <p className="flex flex-wrap items-center gap-x-6 gap-y-1">
+      {checkInEnabled() && (
+        <ButtonLink
+          href={`${base}/plan/day-of/${event.id}/check-in`}
+          variant="primary"
+          size="sm"
+          className="min-h-11"
+        >
+          Check-in on the day
+        </ButtonLink>
+      )}
       <Link
         href={`${base}/plan/day-of/${event.id}/handoff`}
         className={`${link} inline-flex min-h-11 items-center`}
       >
         Printable coordinator handoff
       </Link>
-      {checkInEnabled() && (
-        <Link
-          href={`${base}/plan/day-of/${event.id}/check-in`}
-          className={`${link} inline-flex min-h-11 items-center`}
-        >
-          Check-in on the day
-        </Link>
-      )}
+      <Link href={`${base}/plan/day-of`} className={`${link} inline-flex min-h-11 items-center`}>
+        {variant === "page" ? "All events" : "Wedding day timeline"}
+      </Link>
     </p>
   );
   const vendorsLine: ReactNode = atThisEvent.length > 0 && (
@@ -133,15 +141,17 @@ export async function EventAgenda({
           <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
             {event.name}
           </h1>
-          {zoneLine}
+          <NowStrip items={items} timeZone={tz} now={now} />
           {toolLinks}
+          {zoneLine}
           {vendorsLine}
         </header>
       ) : (
         <header className="space-y-2">
           <h2 className="font-serif text-headline-sm">Agenda</h2>
-          {zoneLine}
+          <NowStrip items={items} timeZone={tz} now={now} />
           {toolLinks}
+          {zoneLine}
         </header>
       )}
 
@@ -180,6 +190,7 @@ export async function EventAgenda({
                       </p>
                     </div>
                     {item.status === "cancelled" && <Badge tone="neutral">Cancelled</Badge>}
+                    {underway.has(item.id) && <Badge tone="confirmed">Happening now</Badge>}
                     <dl className="space-y-1 text-body-md [overflow-wrap:anywhere]">
                       {item.location && (
                         <div>

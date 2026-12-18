@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   applicableSteps,
   buildSubmission,
+  carryDraft,
   cleanDetails,
   DETAILS_MAX,
   draftFromFacts,
+  firstUnfinishedStep,
   initialStep,
   nextStep,
   plusOnePlaces,
@@ -16,6 +18,7 @@ import {
   SAVED_ANSWERS,
   SAVED_NOTES,
   skippedNotes,
+  staleMessage,
   validateStep,
   type RsvpDraft,
   type RsvpFacts,
@@ -514,5 +517,124 @@ describe("the couple's own questions (UX-11)", () => {
     const lines = reviewLines(f, d);
     expect(lines[0]!.answers).toBe("Need the shuttle: No · Song request: Hey Jude");
     expect(lines[1]!.answers).toBe(SAVED_ANSWERS);
+  });
+});
+
+describe("keeping the draft after a refused Send (RD-05D)", () => {
+  const question = (key: string, label: string) => ({
+    key,
+    type: "yes_no" as const,
+    label,
+    help: null,
+    required: true,
+    options: [],
+  });
+
+  it("keeps every answer when nobody else changed anything (the couple only edited questions)", () => {
+    const before = facts({
+      askDetails: true,
+      form: { versionId: "f1", version: 1, questions: [question("q_shuttle1", "Shuttle?")] },
+    });
+    const draft: RsvpDraft = {
+      ...withAnswers(
+        before,
+        {
+          a: { status: "accepted", mealOptionId: "fish" },
+          b: { status: "declined", mealOptionId: null },
+        },
+        { bringing: true, name: "Cy" },
+      ),
+      details: { a: { dietary: "No nuts", accessibility: "" } },
+      custom: { a: { q_shuttle1: "yes" }, [NEW_PLUS_ONE]: { q_shuttle1: "no" } },
+    };
+    const after = facts({
+      askDetails: true,
+      form: {
+        versionId: "f2",
+        version: 2,
+        questions: [question("q_shuttle1", "Shuttle?"), question("q_parking1", "Parking?")],
+      },
+    });
+    const { draft: kept, replaced } = carryDraft(before, after, draft);
+    expect(replaced).toEqual([]);
+    expect(kept.answers).toEqual(draft.answers);
+    expect(kept.details).toEqual(draft.details);
+    expect(kept.plusOne.name).toBe("Cy");
+    expect(kept.custom).toEqual({ a: { q_shuttle1: "yes" }, [NEW_PLUS_ONE]: { q_shuttle1: "no" } });
+    // The new required question is what's missing, so the guest lands there.
+    expect(firstUnfinishedStep(after, kept)).toEqual({
+      step: "questions",
+      problem: {
+        field: "questions",
+        message: 'Answer "Parking?" for Ada.',
+        target: "a:q_parking1",
+      },
+    });
+  });
+
+  it("shows the latest for a person changed elsewhere and names them only when the draft differed", () => {
+    const draft = withAnswers(facts(), {
+      a: { status: "accepted", mealOptionId: "fish" },
+      b: { status: "accepted", mealOptionId: null },
+    });
+    const after = facts({
+      members: [
+        { ...ada, status: "declined" },
+        { ...bo, status: "accepted" },
+      ],
+    });
+    const { draft: kept, replaced } = carryDraft(facts(), after, draft);
+    expect(kept.answers.a).toEqual({ status: "declined", mealOptionId: null });
+    expect(kept.answers.b).toEqual({ status: "accepted", mealOptionId: null });
+    expect(replaced).toEqual(["Ada"]);
+    expect(staleMessage(replaced)).toBe(
+      "This invitation was updated since you opened it. The latest saved answer is shown for Ada. Your other answers are still here. Please check them and send again.",
+    );
+    expect(staleMessage([])).toMatch(/Your answers are still here/);
+  });
+
+  it("drops a guest being added once someone else added one, and a meal no longer offered", () => {
+    const draft = withAnswers(
+      facts(),
+      { a: { status: "accepted", mealOptionId: "veg" } },
+      { bringing: true, name: "Cy", mealOptionId: "fish" },
+    );
+    const after = facts({
+      plusOneRemaining: 0,
+      mealOptions: [{ id: "fish", name: "Fish" }],
+      members: [
+        ada,
+        bo,
+        { id: "c", name: "Cy", isPlusOne: true, status: "accepted", mealOptionId: null },
+      ],
+    });
+    const { draft: kept, replaced } = carryDraft(facts(), after, draft);
+    expect(kept.answers.a).toEqual({ status: "accepted", mealOptionId: null });
+    expect(kept.plusOne.bringing).toBe(false);
+    expect(buildSubmission(after, kept).plusOne).toBeNull();
+    expect(replaced).toEqual(["Cy"]);
+  });
+
+  it("names someone the guest answered for who is no longer on the invitation", () => {
+    const draft = withAnswers(facts(), { b: { status: "accepted", mealOptionId: null } });
+    const { draft: kept, replaced } = carryDraft(facts(), facts({ members: [ada] }), draft);
+    expect(replaced).toEqual(["Bo"]);
+    expect(buildSubmission(facts({ members: [ada] }), kept).responses).toEqual([]);
+  });
+
+  it("keeps the stay unless a saved stay moved or the hotel is gone", () => {
+    const hotels = [{ id: "h1", name: "Inn", bookBy: null }];
+    const before = facts({ hotels });
+    const draft = {
+      ...withAnswers(before, { a: { status: "accepted", mealOptionId: null } }),
+      stay: "hotel:h1",
+    };
+    expect(carryDraft(before, before, draft).draft.stay).toBe("hotel:h1");
+    expect(carryDraft(before, facts({ hotels: [] }), draft).draft.stay).toBe("");
+    const moved = facts({
+      hotels,
+      members: [{ ...ada, stay: { kind: "elsewhere", hotelId: null } }, bo],
+    });
+    expect(carryDraft(before, moved, draft).draft.stay).toBe("elsewhere");
   });
 });

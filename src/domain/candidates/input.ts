@@ -1,4 +1,5 @@
 import { parseCollectionCategory } from "@/domain/collections/categories";
+import { parseAirportTravelMinutes } from "@/domain/wedding/airport";
 import { isDateOnly } from "@/domain/dates/date-only";
 import { parsePlaceInput, type PlaceField } from "@/domain/places/input";
 import type { PlaceInput } from "@/domain/places/resolve";
@@ -16,7 +17,6 @@ export const MAX_URL = 2000;
 export const MAX_CAPACITY = 100000;
 export const MAX_EMAIL = 254;
 export const MAX_CONTACT_NAME = 120;
-export const MAX_AVAILABILITY_NOTE = 300;
 
 export const AVAILABILITY_OPTIONS = [
   { value: "available", label: "Available" },
@@ -27,6 +27,17 @@ export type Availability = (typeof AVAILABILITY_OPTIONS)[number]["value"];
 
 export function availabilityLabel(value: Availability | null): string {
   return AVAILABILITY_OPTIONS.find((o) => o.value === value)?.label ?? "Not checked yet";
+}
+
+/** Most open first; "not checked yet" has no rank and sorts last either way. */
+export function availabilityRank(value: Availability | null): number | null {
+  const i = AVAILABILITY_OPTIONS.findIndex((o) => o.value === value);
+  return i === -1 ? null : i;
+}
+
+/** The status from a form value or database text; anything else is "not checked yet". */
+export function parseAvailability(raw: string | null | undefined): Availability | null {
+  return AVAILABILITY_OPTIONS.find((o) => o.value === (raw ?? "").trim())?.value ?? null;
 }
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -57,8 +68,8 @@ export type CandidateField =
   | "contactEmail"
   | "contactWebsite"
   | "maxGuests"
-  | "availability"
-  | "availabilityNote";
+  | "airportMinutes"
+  | "availability";
 
 export type RawCandidateInput = Partial<Record<CandidateField, string | null | undefined>>;
 
@@ -83,8 +94,10 @@ export type CandidateInput = {
   /** Their own website, shown under Contact. Not the page details were read from. */
   contactWebsite: string | null;
   maxGuests: number | null;
+  /** Minutes from the nearest major airport (venues only); unknown is null, never zero. */
+  airportMinutes: number | null;
+  /** Venues and vendors alike; null is "not checked yet", never a guess. */
   availability: Availability | null;
-  availabilityNote: string | null;
 };
 
 export type CandidateParseResult =
@@ -223,25 +236,23 @@ export function parseCandidateInput(
     errors.contactName = `Use ${MAX_CONTACT_NAME} characters or fewer.`;
 
   let maxGuests: number | null = null;
-  let availability: Availability | null = null;
-  let availabilityNote: string | null = null;
+  let airportMinutes: number | null = null;
   if (kind === "venue") {
     const max = parseCapacity(raw.maxGuests ?? "");
     if (max === undefined) errors.maxGuests = "Enter a whole number, or leave it blank.";
     else maxGuests = max;
 
-    const a = text(raw.availability);
-    if (a !== "") {
-      const option = AVAILABILITY_OPTIONS.find((o) => o.value === a);
-      if (option) availability = option.value;
-      else errors.availability = "Choose one of the options.";
-    }
-    const note = text(raw.availabilityNote).replace(/\s+/g, " ");
-    if (note.length > MAX_AVAILABILITY_NOTE)
-      errors.availabilityNote = `Use ${MAX_AVAILABILITY_NOTE} characters or fewer.`;
-    else if (note !== "" && a === "")
-      errors.availabilityNote = "Choose an availability status to go with this note.";
-    else availabilityNote = note === "" ? null : note;
+    const airport = parseAirportTravelMinutes(text(raw.airportMinutes));
+    if (!airport.ok) errors.airportMinutes = airport.error;
+    else airportMinutes = airport.minutes;
+  }
+
+  let availability: Availability | null = null;
+  const a = text(raw.availability);
+  if (a !== "") {
+    const option = AVAILABILITY_OPTIONS.find((o) => o.value === a);
+    if (option) availability = option.value;
+    else errors.availability = "Choose one of the options.";
   }
 
   if (Object.keys(errors).length > 0 || !place.ok) return { ok: false, errors };
@@ -265,8 +276,8 @@ export function parseCandidateInput(
       contactEmail: contactEmail ?? null,
       contactWebsite,
       maxGuests,
+      airportMinutes,
       availability,
-      availabilityNote,
     },
   };
 }

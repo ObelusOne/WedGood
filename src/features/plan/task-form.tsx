@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { RichNoteField } from "@/components/ui/rich-note-field";
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -7,6 +8,7 @@ import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useTrayClose } from "@/components/ui/tray";
 import { useToast } from "@/components/ui/toast";
+import { plainNote } from "@/domain/notes/rich-notes";
 import { LINK_GROUPS, type LinkOption } from "@/domain/tasks/links";
 import { revealElement } from "@/lib/reveal";
 import { undoTaskCreation, type PlanActionState } from "@/server/plan/actions";
@@ -22,7 +24,11 @@ export type TaskFormDefaults = {
 
 type Action = (state: PlanActionState, form: FormData) => Promise<PlanActionState>;
 
-/** Create (quick add) and edit share one form; edits carry the task id and last-seen version. */
+/**
+ * Create (quick add) and edit share one form; edits carry the task id and last-seen version. The
+ * short edit (RD-03C) puts the name first, then date, owner and what it is about; notes sit under a
+ * summary that says whether there are any, and open when the server flags them.
+ */
 export function TaskForm({
   action,
   defaults,
@@ -94,6 +100,13 @@ export function TaskForm({
   const echoed = state.status === "error" ? state.values : undefined;
   const errors = state.status === "error" ? state.fieldErrors : {};
   const v = (k: keyof TaskFormDefaults) => echoed?.[k] ?? defaults[k];
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [seenState, setSeenState] = useState(state);
+  if (seenState !== state) {
+    setSeenState(state);
+    if (errors.notes) setNotesOpen(true);
+  }
+  const notesText = plainNote(v("notes")).replace(/\s+/g, " ").trim().slice(0, 80);
 
   return (
     <form action={formAction} className="space-y-5" noValidate>
@@ -134,13 +147,40 @@ export function TaskForm({
       </div>
       <LinkField options={links} defaultValue={v("link")} error={errors.link} />
       {!compact && (
-        <RichNoteField
-          label="Notes"
-          name="notes"
-          maxLength={2000}
-          defaultValue={v("notes")}
-          error={errors.notes}
-        />
+        <details
+          open={notesOpen}
+          onToggle={(event) => setNotesOpen(event.currentTarget.open)}
+          className="group rounded-card border border-border-hairline"
+        >
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0 flex-1">
+              <span className="block text-label-lg font-semibold">Notes</span>
+              <span
+                data-testid="task-notes-summary"
+                className={
+                  errors.notes
+                    ? "block text-body-sm font-semibold text-danger"
+                    : "block truncate text-body-sm text-ink-muted"
+                }
+              >
+                {errors.notes ? "Needs attention" : notesText || "None yet. Optional."}
+              </span>
+            </span>
+            <ChevronDown
+              aria-hidden="true"
+              className="size-5 shrink-0 text-ink-muted transition-transform group-open:rotate-180 motion-reduce:transition-none"
+            />
+          </summary>
+          <div className="px-4 pb-4">
+            <RichNoteField
+              label="Notes"
+              name="notes"
+              maxLength={2000}
+              defaultValue={v("notes")}
+              error={errors.notes}
+            />
+          </div>
+        </details>
       )}
       <div aria-live="polite" className="min-h-6">
         {state.status === "error" && (

@@ -4,12 +4,11 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
 import { publicationState, publicPath, suggestSlug } from "@/domain/website/site";
 import { GUEST_THEME_LABELS } from "@/domain/display/theme";
-import {
-  GuestThemeForm,
-  PublishForm,
-  SiteForm,
-  UnpublishForm,
-} from "@/features/website/website-forms";
+import { GuestThemeForm, PublishForm, UnpublishForm } from "@/features/website/website-forms";
+import { AudienceReviewView, ContentReviewView } from "@/features/website/publication-review";
+import { SiteEditor } from "@/features/website/site-editor";
+import { SiteWorkspace } from "@/features/website/site-workspace";
+import { isSectionId, reviewPublication } from "@/domain/website/review";
 import { loadGuestTheme } from "@/server/theme/guest-theme";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadEventData } from "@/server/events/queries";
@@ -29,8 +28,16 @@ const STATE_LABEL = {
   unpublished: ["Unpublished, not public", "neutral"],
 } as const;
 
-export default async function WebsitePage({ params }: { params: Promise<{ w: string }> }) {
+export default async function WebsitePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ w: string }>;
+  searchParams: Promise<{ section?: string | string[] }>;
+}) {
   const access = await requireWorkspace((await params).w);
+  const wanted = (await searchParams).section;
+  const initialSection = isSectionId(wanted) ? wanted : "basics";
   const wid = access.wedding.id;
   const base = `/app/${wid}`;
 
@@ -87,6 +94,20 @@ export default async function WebsitePage({ params }: { params: Promise<{ w: str
     draft.date !== undefined && access.wedding.date !== null && draft.date !== access.wedding.date;
   const [label, tone] = STATE_LABEL[state];
   const version = site?.version ?? 0;
+  const review = reviewPublication(draft, events, {
+    hotelsMarked: lodging ? shownHotels : null,
+    weddingDate: access.wedding.date,
+  });
+  const canPublish = hasCapability(access, "site.publish");
+
+  const appearance = canPublish ? (
+    <GuestThemeForm workspaceId={wid} theme={guestTheme} />
+  ) : (
+    <p className="text-body-md" data-testid="guest-theme-reserved">
+      Guest pages are shown in: <strong>{GUEST_THEME_LABELS[guestTheme]}</strong>. Only the owner
+      and partner can change this.
+    </p>
+  );
 
   return (
     <div className="max-w-3xl space-y-8">
@@ -95,8 +116,7 @@ export default async function WebsitePage({ params }: { params: Promise<{ w: str
           Guest website
         </h1>
         <p className="text-body-lg text-ink-muted">
-          A simple page for your guests. It stays private until you publish it, and it only ever
-          shows what you write here.
+          Private until you publish. Guests only see what you write here.
         </p>
         <p className="flex flex-wrap items-center gap-3" aria-live="polite">
           <Badge tone={tone}>{label}</Badge>
@@ -111,98 +131,84 @@ export default async function WebsitePage({ params }: { params: Promise<{ w: str
         </p>
       </header>
 
-      <Card as="section" aria-labelledby="site-edit" className="space-y-4">
-        <CardTitle id="site-edit">Write the page</CardTitle>
-        {dateDiffers && (
-          <p role="status" className="text-body-md">
-            The date on this page differs from the one in{" "}
-            <Link href={`${base}/settings/event`} className={link}>
-              Wedding details
-            </Link>
-            . Update it here if guests should see the new date.
-          </p>
-        )}
-        {hotelsStale && (
-          <p role="status" className="text-body-md">
-            Hotel details changed in Lodging since you last published. Publish again to update the
-            public page.
-          </p>
-        )}
-        <SiteForm
-          workspaceId={wid}
-          version={version}
-          draft={draft}
-          events={events}
-          lodging={lodging ? { shown: shownHotels } : null}
-        />
-      </Card>
-
-      <Card as="section" aria-labelledby="site-theme" className="space-y-4">
-        <div className="space-y-1">
-          <CardTitle id="site-theme">Appearance for guests</CardTitle>
-          <p className="text-body-md text-ink-muted">
-            How your website and RSVP links look to guests. This applies straight away, without
-            publishing again, and doesn&apos;t change how the app looks to you.
-          </p>
-        </div>
-        {hasCapability(access, "site.publish") ? (
-          <GuestThemeForm workspaceId={wid} theme={guestTheme} />
-        ) : (
-          <p className="text-body-md" data-testid="guest-theme-reserved">
-            Guest pages are shown in: <strong>{GUEST_THEME_LABELS[guestTheme]}</strong>. Only the
-            owner and partner can change this.
-          </p>
-        )}
-      </Card>
-
-      {site ? (
-        <>
-          <Card as="section" aria-labelledby="site-preview" className="space-y-3">
-            <CardTitle id="site-preview">Preview</CardTitle>
-            <p className="text-body-md text-ink-muted">
-              See the saved draft exactly as guests would, including events shared with invited
-              guests only. Only signed-in owners and partners can open the preview.
-            </p>
-            <Link
-              href={`${base}/website/preview`}
-              className={`${link} inline-flex min-h-11 items-center`}
-            >
-              Preview the saved draft
-            </Link>
-          </Card>
-
-          <Card as="section" aria-labelledby="site-publish" className="space-y-4">
-            <CardTitle id="site-publish">{site.published ? "Publication" : "Publish"}</CardTitle>
-            {state === "published-with-changes" && (
-              <p className="text-body-md">
-                Your public page still shows the version you last published. Publish again to share
-                your latest saved draft.
-              </p>
-            )}
-            {hasCapability(access, "site.publish") ? (
-              <PublishForm
-                workspaceId={wid}
-                version={version}
-                suggestedSlug={suggestSlug(draft.title)}
-                currentSlug={site.slug}
-                republish={site.published}
-              />
-            ) : (
-              <p className="text-body-md text-ink-muted" data-testid="publish-reserved">
-                Only the owner and partner can publish the website. Save your draft and ask them to
-                publish it.
-              </p>
-            )}
-            {site.published && <UnpublishForm workspaceId={wid} version={version} />}
-          </Card>
-        </>
-      ) : (
-        <Card>
-          <p className="text-body-md">
-            Save your first draft to unlock the preview and publishing.
-          </p>
+      <SiteWorkspace>
+        <Card as="section" aria-labelledby="site-edit" className="space-y-4">
+          <CardTitle id="site-edit">Write the page</CardTitle>
+          <SiteEditor
+            workspaceId={wid}
+            version={version}
+            draft={draft}
+            events={events}
+            lodging={lodging ? { shown: shownHotels } : null}
+            previewHref={site ? `${base}/website/preview` : null}
+            saved={site !== null}
+            dateNotice={dateDiffers ? { href: `${base}/settings/event` } : null}
+            initialSection={initialSection}
+            appearance={appearance}
+          />
         </Card>
-      )}
+
+        {site ? (
+          <>
+            <Card as="section" aria-labelledby="site-publish" className="space-y-5">
+              <div className="space-y-1">
+                <CardTitle id="site-publish">
+                  {site.published ? "Publication" : "Publish"}
+                </CardTitle>
+                <p className="text-body-md text-ink-muted">
+                  Publishing copies the saved draft to the public page. Review who will see what,
+                  then what it says.
+                </p>
+              </div>
+              {hotelsStale && (
+                <p role="status" className="text-body-md">
+                  Hotel details changed in Lodging since you last published. Publish again to update
+                  the public page.
+                </p>
+              )}
+              {state === "published-with-changes" && (
+                <p className="text-body-md">
+                  Your public page still shows the version you last published. Publish again to
+                  share your latest saved draft.
+                </p>
+              )}
+              {canPublish ? (
+                <PublishForm
+                  workspaceId={wid}
+                  version={version}
+                  suggestedSlug={suggestSlug(draft.title)}
+                  currentSlug={site.slug}
+                  republish={site.published}
+                  audience={<AudienceReviewView review={review.audience} />}
+                  content={<ContentReviewView review={review} />}
+                />
+              ) : (
+                <>
+                  <AudienceReviewView review={review.audience} />
+                  <ContentReviewView review={review} />
+                  <p className="text-body-md text-ink-muted" data-testid="publish-reserved">
+                    Only the owner and partner can publish the website. Save your draft and ask them
+                    to publish it.
+                  </p>
+                </>
+              )}
+            </Card>
+
+            {site.published && (
+              <Card as="section" aria-labelledby="site-unpublish" className="space-y-3">
+                <CardTitle id="site-unpublish">Take the website down</CardTitle>
+                <UnpublishForm workspaceId={wid} version={version} />
+              </Card>
+            )}
+          </>
+        ) : (
+          <Card>
+            <p className="text-body-md">
+              Save your first draft to unlock the preview and publishing.
+            </p>
+          </Card>
+        )}
+      </SiteWorkspace>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import {
   guessMapping,
   nameKey,
   normalizeAgeGroup,
+  planImportHouseholds,
   rowsToCommit,
   splitTags,
   validateGuest,
@@ -149,5 +150,27 @@ describe("buildPreview", () => {
       [],
     );
     expect(rowsToCommit(p, true).map((g) => g.fullName)).toEqual(["Ok"]);
+  });
+});
+
+describe("planImportHouseholds", () => {
+  it("joins existing households ignoring case and creates the rest once", () => {
+    const plan = planImportHouseholds(
+      ["the examples", "Rivera family", null, "RIVERA FAMILY", "The Examples", null],
+      ["The Examples", "Chen household"],
+    );
+    expect(plan).toEqual({
+      joining: [{ name: "The Examples", people: 2 }],
+      creating: [{ name: "Rivera family", people: 2 }],
+      withoutHousehold: 2,
+    });
+  });
+
+  it("nothing to import plans nothing", () => {
+    expect(planImportHouseholds([], ["The Examples"])).toEqual({
+      joining: [],
+      creating: [],
+      withoutHousehold: 0,
+    });
   });
 });

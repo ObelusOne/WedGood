@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, useTrayComplete } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
@@ -61,19 +61,26 @@ export function UploadForm({
   defaultLink,
   accept,
   fixedLink,
+  defaultKind,
 }: {
   workspaceId: string;
   accept: string;
+  /** The kind preselected; defaults to a quote for a fixed target, else a contract. */
+  defaultKind?: string;
 } & (
   | { options: readonly LinkOption[]; defaultLink: string; fixedLink?: never }
   | { fixedLink: string; options?: never; defaultLink?: never }
 )) {
   const [created, setCreated] = useState(0);
   const [keyBase] = useState(() => crypto.randomUUID());
+  const complete = useTrayComplete();
   const [state, formAction, pending] = useActionState(
     async (prev: DocumentActionState, form: FormData) => {
       const next = await uploadDocument(prev, form);
-      if (next.status === "ok") setCreated((n) => n + 1);
+      if (next.status === "ok") {
+        setCreated((n) => n + 1);
+        complete?.(next.message);
+      }
       return next;
     },
     idle,
@@ -104,10 +111,10 @@ export function UploadForm({
         error={errors.title}
       />
       <SelectField
-        key={`kind:${v("kind", fixedLink ? "proposal" : "contract")}`}
+        key={`kind:${v("kind", defaultKind ?? (fixedLink ? "proposal" : "contract"))}`}
         label="What kind of document?"
         name="kind"
-        defaultValue={v("kind", fixedLink ? "proposal" : "contract")}
+        defaultValue={v("kind", defaultKind ?? (fixedLink ? "proposal" : "contract"))}
         error={errors.kind}
       >
         {DOCUMENT_KINDS.map((k) => (
@@ -134,7 +141,7 @@ export function UploadForm({
       <Button type="submit" disabled={pending}>
         {pending ? "Uploading…" : "Upload document"}
       </Button>
-      <Feedback state={state} />
+      <Feedback state={complete ? (state.status === "ok" ? idle : state) : state} />
     </form>
   );
 }

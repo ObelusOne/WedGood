@@ -1,11 +1,6 @@
-import type { Metadata } from "next";
-import { getNavGroup } from "@/components/shell/nav-groups";
-import { SectionOverview } from "@/components/shell/section-overview";
+import { redirect } from "next/navigation";
 
-const group = getNavGroup("discover");
-
-export const metadata: Metadata = { title: group.label };
-
+/** The sample's old Discover section is Vendors in the live menu (ADR-042, RD-03B). */
 export default function PreviewDiscoverPage() {
-  return <SectionOverview group={group} />;
+  redirect("/preview/vendors");
 }

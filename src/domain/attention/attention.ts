@@ -1,4 +1,9 @@
-import { daysBetween, parseDateOnly, type DateOnly } from "@/domain/dates/date-only";
+import {
+  daysBetween,
+  formatDateOnly,
+  parseDateOnly,
+  type DateOnly,
+} from "@/domain/dates/date-only";
 import { guaranteeDrift } from "@/domain/events/guarantee";
 import { capacityFit, fitSentence, type EffectiveCapacity } from "@/domain/events/location";
 import type { EventDemand } from "@/domain/events/demand";
@@ -25,6 +30,9 @@ export const ATTENTION_KINDS = [
   "venue_unused",
   "vendor_unassigned",
   "invoice_due",
+  "hold_ending",
+  "chosen_unbooked",
+  "payment_due",
 ] as const;
 export type AttentionKind = (typeof ATTENTION_KINDS)[number];
 
@@ -76,6 +84,11 @@ export type AttentionItem = {
   cta: string;
   /** What the condition looked like. A dismissal only hides an item with the same fingerprint. */
   fingerprint: string;
+  /**
+   * The date that makes this matter, if any: a payment's or invoice's due date, a hold's end, or
+   * the event's date. Null when nothing dates it. Home uses it to keep the earliest deadline.
+   */
+  dueOn: string | null;
   /** Set for the stored kind: the row to mark handled. */
   storedId: string | null;
 };
@@ -107,6 +120,8 @@ export type VenueFacts = { id: string; name: string; booked: boolean; usedByEven
 export type VendorFacts = { id: string; name: string; booked: boolean; worksAtEvent: boolean };
 export type InvoiceFacts = {
   id: string;
+  /** The booking it is on; a scheduled payment due the same day on that booking isn't raised twice. */
+  commitmentId?: string;
   number: string | null;
   /** The booking the invoice is on, as the couple named it. */
   bookingTitle: string;
@@ -114,6 +129,30 @@ export type InvoiceFacts = {
   dueOn: string;
   /** What the invoice still asks for after the payments that name it. Zero when paid or void. */
   unpaidMinor: number;
+};
+
+/** A row of an active booking's payment schedule, with what recorded payments haven't covered yet. */
+export type ScheduledPaymentFacts = {
+  /** The schedule row. */
+  id: string;
+  commitmentId: string;
+  bookingTitle: string;
+  currency: string;
+  dueOn: string;
+  label: string | null;
+  /** The row's amount minus what recorded payments cover, oldest due date first. */
+  outstandingMinor: number;
+};
+
+/** A venue or vendor still open: its courtesy hold, and when it was chosen if it is chosen now. */
+export type PendingFacts = {
+  id: string;
+  name: string;
+  kind: "venue" | "vendor";
+  /** Date-only; null when no hold is recorded. Only kept on open, unbooked records. */
+  heldUntil: string | null;
+  /** Date-only, in the wedding's time zone, when it became chosen; null unless chosen now. */
+  chosenOn: string | null;
 };
 
 export type AttentionInput = {
@@ -125,12 +164,20 @@ export type AttentionInput = {
   venues: readonly VenueFacts[];
   vendors: readonly VendorFacts[];
   invoices: readonly InvoiceFacts[];
+  /** Open venues and vendors with a hold or a choice (VEN-1). */
+  pending: readonly PendingFacts[];
+  /** Scheduled payments on active bookings (FLOW-3). */
+  scheduledPayments?: readonly ScheduledPaymentFacts[];
   /** How many events exist. Venue and vendor items only make sense once there is an event to attach to. */
   eventCount: number;
 };
 
 /** How many days ahead an invoice counts as "due soon". */
 export const INVOICE_SOON_DAYS = 7;
+/** How many days ahead a courtesy hold counts as "ending soon". */
+export const HOLD_SOON_DAYS = 7;
+/** How long something can stay chosen without a booking before it is raised. */
+export const CHOSEN_WAIT_DAYS = 21;
 
 /** The parts of the wedding each kind affects, for the item drawer (UX-12). */
 export const TOUCHES: Record<AttentionKind, string> = {
@@ -142,6 +189,9 @@ export const TOUCHES: Record<AttentionKind, string> = {
   venue_unused: "Events, capacity checks and the agenda",
   vendor_unassigned: "Event vendor lists and the day-of plan",
   invoice_due: "The budget and the booking's payments",
+  hold_ending: "Whether they can still keep your date",
+  chosen_unbooked: "Your team, the budget forecast and shared packets, which still say not booked",
+  payment_due: "The budget and the booking's payment schedule",
 };
 
 const guests = (n: number) => `${n} ${n === 1 ? "guest" : "guests"}`;
@@ -182,6 +232,7 @@ export function computeAttention(input: AttentionInput): AttentionItem[] {
           path,
           cta,
           fingerprint,
+          dueOn: e.localDate,
           storedId: null,
         });
 
@@ -262,6 +313,7 @@ export function computeAttention(input: AttentionInput): AttentionItem[] {
         path: `${eventPath(s.eventId)}/seating`,
         cta: "Open the seating plan",
         fingerprint: String(s.occurrences),
+        dueOn: input.events.find((e) => e.id === s.eventId)?.localDate ?? null,
         storedId: s.id,
       });
     }
@@ -284,6 +336,7 @@ export function computeAttention(input: AttentionInput): AttentionItem[] {
         path: "plan/events",
         cta: "Open events",
         fingerprint: "open",
+        dueOn: null,
         storedId: null,
       });
     }
@@ -302,6 +355,7 @@ export function computeAttention(input: AttentionInput): AttentionItem[] {
         path: `discover/${v.id}`,
         cta: "Open the vendor",
         fingerprint: "open",
+        dueOn: null,
         storedId: null,
       });
     }
@@ -333,8 +387,98 @@ export function computeAttention(input: AttentionInput): AttentionItem[] {
       path: "plan/budget",
       cta: "Open the budget",
       fingerprint: `${inv.dueOn}|${inv.unpaidMinor}`,
+      dueOn: inv.dueOn,
       storedId: null,
     });
+  }
+
+  // Scheduled payments past due, or due within a week, that recorded payments don't cover yet. An
+  // unpaid invoice due the same day on the same booking is the same request, raised once.
+  for (const pay of input.scheduledPayments ?? []) {
+    if (pay.outstandingMinor <= 0) continue;
+    const days = daysBetween(input.today, parseDateOnly(pay.dueOn));
+    if (days > INVOICE_SOON_DAYS) continue;
+    const invoiced = input.invoices.some(
+      (inv) =>
+        inv.commitmentId === pay.commitmentId && inv.dueOn === pay.dueOn && inv.unpaidMinor > 0,
+    );
+    if (invoiced) continue;
+    const owed = formatMinor(pay.outstandingMinor, pay.currency);
+    const when =
+      days < 0
+        ? `${-days} ${days === -1 ? "day" : "days"} overdue`
+        : days === 0
+          ? "due today"
+          : `due in ${days} ${days === 1 ? "day" : "days"}`;
+    out.push({
+      key: itemKey("payment_due", pay.id),
+      kind: "payment_due",
+      subjectId: pay.id,
+      eventId: null,
+      severity: days < 0 ? "action" : "check",
+      title: `${pay.label ?? "A payment"} for ${pay.bookingTitle} is ${when}`,
+      detail: `${owed} still to pay on ${formatDateOnly(parseDateOnly(pay.dueOn))}, by your payment schedule.`,
+      touches: TOUCHES.payment_due,
+      fix: "Once you have paid, record the payment on the booking. That clears this. Recording a payment does not move any money.",
+      path: `plan/budget/bookings/${pay.commitmentId}`,
+      cta: "Open the booking",
+      fingerprint: `${pay.dueOn}|${pay.outstandingMinor}`,
+      dueOn: pay.dueOn,
+      storedId: null,
+    });
+  }
+
+  for (const p of input.pending) {
+    const open = `discover/${p.id}`;
+    const cta = p.kind === "venue" ? "Open the venue" : "Open the vendor";
+    if (p.heldUntil !== null) {
+      const days = daysBetween(input.today, parseDateOnly(p.heldUntil));
+      if (days <= HOLD_SOON_DAYS) {
+        const when =
+          days < 0
+            ? `ended ${-days} ${days === -1 ? "day" : "days"} ago`
+            : days === 0
+              ? "ends today"
+              : `ends in ${days} ${days === 1 ? "day" : "days"}`;
+        out.push({
+          key: itemKey("hold_ending", p.id),
+          kind: "hold_ending",
+          subjectId: p.id,
+          eventId: null,
+          severity: days < 0 ? "action" : "check",
+          title: `The hold at ${p.name} ${when}`,
+          detail: `They are holding your date until ${formatDateOnly(parseDateOnly(p.heldUntil))}. Nothing is booked yet.`,
+          touches: TOUCHES.hold_ending,
+          fix: "Ask them to extend the hold and change the date, record the booking once it is signed, or clear the hold if you have let it go.",
+          path: open,
+          cta,
+          fingerprint: p.heldUntil,
+          dueOn: p.heldUntil,
+          storedId: null,
+        });
+      }
+    }
+    if (p.chosenOn !== null) {
+      const waited = daysBetween(parseDateOnly(p.chosenOn), input.today);
+      if (waited >= CHOSEN_WAIT_DAYS) {
+        out.push({
+          key: itemKey("chosen_unbooked", p.id),
+          kind: "chosen_unbooked",
+          subjectId: p.id,
+          eventId: null,
+          severity: "check",
+          title: `${p.name} was chosen ${waited} days ago and isn't booked`,
+          detail: "You marked it as chosen, and no booking has been recorded since.",
+          touches: TOUCHES.chosen_unbooked,
+          fix: "Record the booking once the contract is signed, or change its status if your plans have changed.",
+          path: open,
+          cta,
+          fingerprint: p.chosenOn,
+          dueOn: null,
+          storedId: null,
+        });
+      }
+    }
   }
 
   return sortAttention(out, input.events);

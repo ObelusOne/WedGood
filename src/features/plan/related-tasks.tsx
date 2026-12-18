@@ -83,6 +83,7 @@ export async function RelatedTasks({
             variant="outline"
             size="sm"
             title="Add a to-do"
+            openOnParam="addTodo"
             description={`Linked to ${name}. Leave the date blank if you're not sure yet.`}
           >
             <TaskForm

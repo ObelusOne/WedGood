@@ -1,0 +1,152 @@
+import {
+  daysBetween,
+  formatDateOnly,
+  parseDateOnly,
+  type DateOnly,
+} from "@/domain/dates/date-only";
+import { canChoose, canHold, isActiveStage, type PipelineStage } from "@/domain/proposals/stages";
+
+/**
+ * What the head of a venue or vendor record keeps in view on every section (RD-04A,
+ * docs/04-UX-FLOWS.md "Action placement": name, stage, date or hold conflict and the relevant next
+ * action). Pure, so the header and its tests read the same rules.
+ */
+
+/** How many days ahead a courtesy hold is called out as ending (the same as reminders). */
+const HOLD_SOON_DAYS = 7;
+
+export type RecordAlert = {
+  key: "hold" | "capacity" | "date" | "location";
+  tone: "pending" | "danger";
+  text: string;
+};
+
+const mediumDate = (d: string) =>
+  formatDateOnly(parseDateOnly(d), "en-US", { month: "short", day: "numeric", year: "numeric" });
+
+/**
+ * Where a courtesy hold stands today: "Held until", "Hold ends in N days", "Hold ends today" or
+ * "Hold ended". Null without a hold, or at a stage that can't hold a date. Shared by the record's
+ * header and My team, so a passed hold never reads as current anywhere.
+ */
+export function holdAlert(input: {
+  stage: PipelineStage;
+  today: DateOnly;
+  heldUntil: string | null;
+}): RecordAlert | null {
+  if (!input.heldUntil || !canHold(input.stage)) return null;
+  const days = daysBetween(input.today, parseDateOnly(input.heldUntil));
+  const on = mediumDate(input.heldUntil);
+  if (days < 0) return { key: "hold", tone: "danger", text: `Hold ended ${on}` };
+  if (days === 0) return { key: "hold", tone: "danger", text: "Hold ends today" };
+  if (days <= HOLD_SOON_DAYS)
+    return {
+      key: "hold",
+      tone: "pending",
+      text: `Hold ends in ${days} ${days === 1 ? "day" : "days"}, ${on}`,
+    };
+  return { key: "hold", tone: "pending", text: `Held until ${on}` };
+}
+
+/**
+ * Warnings about this record, most urgent first. A courtesy hold is a date they keep for you, never
+ * a booking. Capacity uses the wedding's guest target (the same number the lists' Seating check
+ * uses) and says nothing when either side is unknown. Passed and cancelled records raise nothing
+ * but a location to check.
+ */
+export function recordAlerts(input: {
+  kind: "venue" | "vendor";
+  stage: PipelineStage;
+  today: DateOnly;
+  heldUntil: string | null;
+  targetGuestCount: number | null;
+  seatedCapacity: number | null;
+  maxGuests: number | null;
+  /** True or false only when free dates are saved and the wedding has a date. */
+  weddingDateFree: boolean | null;
+  weddingDate: string | null;
+  /** The saved address needs checking. */
+  checkLocation: boolean;
+}): RecordAlert[] {
+  const alerts: RecordAlert[] = [];
+  const active = isActiveStage(input.stage);
+  const hold = holdAlert(input);
+  if (hold) alerts.push(hold);
+  const target = input.targetGuestCount;
+  if (active && input.kind === "venue" && target !== null && target > 0) {
+    if (input.seatedCapacity !== null && input.seatedCapacity < target) {
+      alerts.push({
+        key: "capacity",
+        tone: "danger",
+        text: `Seats ${input.seatedCapacity}, fewer than your ${target} guests`,
+      });
+    } else if (
+      input.seatedCapacity === null &&
+      input.maxGuests !== null &&
+      input.maxGuests < target
+    ) {
+      alerts.push({
+        key: "capacity",
+        tone: "danger",
+        text: `Holds up to ${input.maxGuests}, fewer than your ${target} guests`,
+      });
+    }
+  }
+  if (
+    active &&
+    input.stage !== "booked" &&
+    input.weddingDateFree === false &&
+    input.weddingDate !== null
+  ) {
+    alerts.push({
+      key: "date",
+      tone: "pending",
+      text: `${mediumDate(input.weddingDate)} isn't one of their free dates`,
+    });
+  }
+  if (input.checkLocation)
+    alerts.push({ key: "location", tone: "pending", text: "Check location" });
+  return alerts;
+}
+
+export type RecordNextAction =
+  | { kind: "booking"; label: string; bookingId: string }
+  | { kind: "cancelled-booking"; label: string; bookingId: string }
+  | { kind: "record-booking"; label: string }
+  | { kind: "add-quote"; label: string }
+  | { kind: "choose"; label: string };
+
+/**
+ * The one next step the head of the record offers, or none (a viewer with nothing booked, or a
+ * passed record). A recorded booking leads to its payments. Chosen leads to recording the booking
+ * once signed. Otherwise a record with no quote asks for one, and one with quotes can be chosen.
+ * Choosing is never booking, and nothing here books, pays or sends anything.
+ */
+export function recordNextAction(input: {
+  stage: PipelineStage;
+  canManage: boolean;
+  /** May record a booking here (budget and vendor access, no active booking, an open stage). */
+  canBook: boolean;
+  activeBookingId: string | null;
+  cancelledBookingId: string | null;
+  quoteCount: number;
+}): RecordNextAction | null {
+  if (input.activeBookingId)
+    return {
+      kind: "booking",
+      label: "See the booking and payments",
+      bookingId: input.activeBookingId,
+    };
+  if (input.cancelledBookingId)
+    return {
+      kind: "cancelled-booking",
+      label: "See the cancelled booking",
+      bookingId: input.cancelledBookingId,
+    };
+  if (input.stage === "chosen" && input.canBook)
+    return { kind: "record-booking", label: "Record the booking" };
+  if (!input.canManage || input.stage === "declined" || !canChoose(input.stage)) return null;
+  if (input.quoteCount === 0) return { kind: "add-quote", label: "Add a quote" };
+  if (input.stage !== "chosen") return { kind: "choose", label: "Mark as chosen" };
+  return null;
+}

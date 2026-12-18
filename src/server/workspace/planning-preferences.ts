@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { parseAirportTravelMinutes } from "@/domain/wedding/airport";
 import {
   planningPreferencesSchema,
   planningTextFields,
@@ -12,7 +13,7 @@ import { createUserClient } from "@/server/supabase/server";
 import { friendlyWorkspaceError } from "./errors";
 
 type PreferenceKey = keyof z.infer<typeof planningPreferencesSchema>;
-type FormValues = Partial<Record<PreferenceKey | ScoreKey, string>>;
+type FormValues = Partial<Record<PreferenceKey | ScoreKey | "airportEstimate", string>>;
 export type PlanningPreferencesState =
   | { status: "idle" }
   | { status: "ok"; message: string }
@@ -27,7 +28,10 @@ export type PlanningPreferencesState =
 
 const ids = z.object({ workspaceId: z.uuid(), version: z.coerce.number().int().min(1) });
 
-/** Planning preferences and venue scoring weights, saved together in one transaction. */
+/**
+ * Planning preferences, venue scoring weights and the estimated airport travel time, saved
+ * together in one transaction.
+ */
 export async function savePlanningPreferences(
   _: PlanningPreferencesState,
   form: FormData,
@@ -37,10 +41,12 @@ export async function savePlanningPreferences(
     return typeof value === "string" ? value.trim() : "";
   };
   const values: FormValues = Object.fromEntries(
-    [...planningTextFields.map(({ key }) => key), "airportMinutes", ...SCORE_KEYS].map((key) => [
-      key,
-      read(key),
-    ]),
+    [
+      ...planningTextFields.map(({ key }) => key),
+      "airportMinutes",
+      "airportEstimate",
+      ...SCORE_KEYS,
+    ].map((key) => [key, read(key)]),
   );
   const fail = (
     message: string,
@@ -53,6 +59,7 @@ export async function savePlanningPreferences(
     ...Object.fromEntries(planningTextFields.map(({ key }) => [key, values[key] || undefined])),
     airportMinutes: airport ? (/^\d{1,3}$/.test(airport) ? Number(airport) : NaN) : undefined,
   });
+  const estimate = parseAirportTravelMinutes(values.airportEstimate ?? "");
   const weights = parseWeights(values);
   const target = ids.safeParse({
     workspaceId: form.get("workspaceId"),
@@ -70,8 +77,9 @@ export async function savePlanningPreferences(
           : "Use 600 characters or fewer.";
     }
   }
+  if (!estimate.ok) errors.airportEstimate = estimate.error;
   if (!weights.ok) Object.assign(errors, weights.errors);
-  if (!preferences.success || !weights.ok) {
+  if (!preferences.success || !weights.ok || !estimate.ok) {
     const total = weights.ok ? undefined : (weights.total ?? undefined);
     return fail(total ?? "Check the highlighted preferences.", errors, total);
   }
@@ -96,6 +104,8 @@ export async function savePlanningPreferences(
     p_layout: w.layout,
     p_flexibility: w.flexibility,
     p_service: w.service,
+    // Omitted when blank, which clears the estimate.
+    ...(estimate.minutes !== null && { p_airport_minutes: estimate.minutes }),
   });
   if (error) return fail(friendlyWorkspaceError(error));
   revalidatePath(`/app/${workspaceId}`, "layout");

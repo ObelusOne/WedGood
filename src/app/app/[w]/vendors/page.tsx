@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { PhaseOverview } from "@/features/workspace/phase-overview";
+import { redirect } from "next/navigation";
+import { MyTeam } from "@/features/vendors/my-team";
 
 export const metadata: Metadata = { title: "Vendors" };
 
@@ -10,8 +11,8 @@ export default async function VendorsPage({
   params: Promise<{ w: string }>;
   searchParams: Promise<{ weights?: string | string[] }>;
 }) {
-  const { weights } = await searchParams;
-  return (
-    <PhaseOverview phase="vendors" workspaceId={(await params).w} openWeights={weights === "1"} />
-  );
+  const [{ w }, { weights }] = await Promise.all([params, searchParams]);
+  // The scoring weights used to open from here; they live in Settings now.
+  if (weights === "1") redirect(`/app/${w}/settings/planning-preferences?weights=1`);
+  return <MyTeam workspaceId={w} />;
 }

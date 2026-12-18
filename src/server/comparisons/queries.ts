@@ -182,3 +182,44 @@ export async function loadComparison(
     currentState: state.data as unknown as SourceState,
   };
 }
+
+/** A live comparison where a quote is the current preferred quote. */
+export type PreferredIn = { comparisonId: string; title: string };
+
+/**
+ * For each of the given quotes, the live comparisons where it is the current preferred quote
+ * (RD-04C). A preference only: it says nothing about chosen or booked.
+ */
+export async function loadPreferredQuotes(
+  workspaceId: string,
+  proposalIds: readonly string[],
+): Promise<Map<string, PreferredIn[]>> {
+  const out = new Map<string, PreferredIn[]>();
+  if (proposalIds.length === 0) return out;
+  const supabase = await createUserClient();
+  const d = await supabase
+    .from("decisions")
+    .select("comparison_id, chosen_proposal_id")
+    .eq("wedding_id", workspaceId)
+    .is("superseded_at", null)
+    .in("chosen_proposal_id", [...proposalIds]);
+  if (d.error) throw new Error("Could not load preferred quotes");
+  const comparisonIds = [...new Set((d.data ?? []).map((r) => r.comparison_id))];
+  if (comparisonIds.length === 0) return out;
+  const c = await supabase
+    .from("comparisons")
+    .select("id, title")
+    .eq("wedding_id", workspaceId)
+    .is("archived_at", null)
+    .in("id", comparisonIds);
+  if (c.error) throw new Error("Could not load preferred quotes");
+  const titles = new Map((c.data ?? []).map((r) => [r.id, r.title]));
+  for (const row of d.data ?? []) {
+    const title = titles.get(row.comparison_id);
+    if (title === undefined) continue;
+    const list = out.get(row.chosen_proposal_id) ?? [];
+    list.push({ comparisonId: row.comparison_id, title });
+    out.set(row.chosen_proposal_id, list);
+  }
+  return out;
+}

@@ -9,6 +9,7 @@ import { ViewToggle } from "@/components/ui/view-toggle";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadComparisons } from "@/server/comparisons/queries";
 import { pageView } from "@/server/display/view";
+import { VendorsTabs } from "@/features/vendors/vendors-tabs";
 
 export const metadata: Metadata = { title: "Compare quotes" };
 
@@ -29,6 +30,7 @@ export default async function ComparePage({
   const comparisons = await loadComparisons(access.wedding.id);
   return (
     <div className="space-y-6">
+      <VendorsTabs base={base} active="compare" />
       <WorkspacePageHeading
         title="Compare quotes"
         description="Compare two to four quotes using the same guest count."
@@ -41,8 +43,8 @@ export default async function ComparePage({
           <p className="text-body-md text-ink-muted">
             No comparisons yet. Add quotes to at least two venues or vendors first, then compare
             them here.{" "}
-            <Link href={`${base}/discover`} className={link}>
-              Go to venues &amp; vendors
+            <Link href={`${base}/discover/venues`} className={link}>
+              Go to venues
             </Link>
           </p>
         </Card>

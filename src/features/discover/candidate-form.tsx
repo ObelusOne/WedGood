@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronDown, LoaderCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { RemoveRecordButton } from "@/components/ui/remove-record-button";
 import { useTrayActionState } from "@/components/ui/tray";
@@ -54,8 +55,8 @@ export const EMPTY_CANDIDATE_DEFAULTS: CandidateFormDefaults = {
   contactEmail: "",
   contactWebsite: "",
   maxGuests: "",
+  airportMinutes: "",
   availability: "",
-  availabilityNote: "",
 };
 
 /** The photo already saved on the record, on Edit. `url` is null when previews are off. */
@@ -107,17 +108,25 @@ function Section({
 }
 
 /** The optional sections, each a collapsible panel. */
-type SectionKey = "place" | "guests" | "price" | "contact" | "notes";
+type SectionKey = "place" | "guests" | "availability" | "price" | "contact" | "notes";
+
+/**
+ * Every part of the form. A record page edits one part at a time (`show`); the parts not shown stay
+ * in the form, hidden, so the save (a full replacement, version-checked) keeps their saved values.
+ */
+export type CandidateFormPart = "website" | "basics" | SectionKey;
 const CLOSED: Record<SectionKey, boolean> = {
   place: false,
   guests: false,
+  availability: false,
   price: false,
   contact: false,
   notes: false,
 };
 const SECTION_FIELDS: Record<SectionKey, readonly string[]> = {
-  place: PLACE_FIELDS,
-  guests: ["maxGuests", "seatedCapacity", "ceremonyCapacity", "availability", "availabilityNote"],
+  place: [...PLACE_FIELDS, "airportMinutes"],
+  guests: ["maxGuests", "seatedCapacity", "ceremonyCapacity"],
+  availability: ["availability"],
   price: ["price", "priceBasis", "pricingDisplay"],
   contact: ["contactWebsite", "generalEmail", "contactName", "contactEmail"],
   notes: ["notes"],
@@ -140,6 +149,7 @@ function Accordion({
   summary,
   open,
   onToggle,
+  flat = false,
   children,
 }: {
   title: string;
@@ -147,9 +157,12 @@ function Accordion({
   summary?: string | undefined;
   open: boolean;
   onToggle: (open: boolean) => void;
+  /** The only thing a section edit shows: no panel, the tray's title names it. */
+  flat?: boolean;
   children: ReactNode;
 }) {
   const titleId = useId();
+  if (flat) return <div className="min-w-0 space-y-5">{children}</div>;
   return (
     <details
       open={open}
@@ -184,12 +197,16 @@ function summaries(d: CandidateFormDefaults, currency: string): Record<SectionKe
   const join = (parts: (string | false | null | undefined)[]) =>
     parts.filter((p): p is string => Boolean(p)).join(" · ");
   return {
-    place: join([[d.place.street, d.place.locality].filter(Boolean).join(", "), d.place.country]),
+    place: join([
+      [d.place.street, d.place.locality].filter(Boolean).join(", "),
+      d.place.country,
+      d.airportMinutes && `${d.airportMinutes} min from the airport`,
+    ]),
     guests: join([
       d.maxGuests && `Up to ${d.maxGuests} guests`,
       d.seatedCapacity && `Seats ${d.seatedCapacity}`,
-      d.availability && availabilityLabel(d.availability as never),
     ]),
+    availability: d.availability ? availabilityLabel(d.availability as never) : "",
     price: join([d.price && `${d.price} ${currency}`, d.pricingDisplay && "Pricing note"]),
     contact: join([
       d.contactWebsite && displayHost(d.contactWebsite),
@@ -215,6 +232,8 @@ export function CandidateForm({
   savedPhoto = null,
   venueCategories = [],
   remove,
+  show,
+  quick = false,
 }: {
   action: Action;
   kind: CandidateKind;
@@ -235,6 +254,10 @@ export function CandidateForm({
   venueCategories?: readonly string[];
   /** On Edit: removes the record, from a button beside Save (the form carries its id and version). */
   remove?: { action: Action };
+  /** On a record page: the parts this tray edits. The rest stay in the form, hidden and unchanged. */
+  show?: readonly CandidateFormPart[];
+  /** On Add: only the website, name (and what a vendor does) until "Add more details now". */
+  quick?: boolean;
 }) {
   const [state, formAction, pending] = useTrayActionState(action, {
     status: "idle",
@@ -280,6 +303,27 @@ export function CandidateForm({
   const [noPhotoUrl, setNoPhotoUrl] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const keepsSavedPhoto = savedPhoto !== null && !removeSaved;
+  const router = useRouter();
+  /** Quick add: the member asked to see every section. */
+  const [more, setMore] = useState(false);
+  /** Hidden parts a website fill wrote into; they are shown so the member can check them. */
+  const [revealed, setRevealed] = useState<ReadonlySet<CandidateFormPart>>(new Set());
+  const lookingRef = useRef(false);
+  const visible = (p: CandidateFormPart) =>
+    revealed.has(p) ||
+    (show ? show.includes(p) : quick ? p === "website" || p === "basics" || more : true);
+  /** Shown on its own in a section tray, without a collapsible panel. */
+  const flat = (p: CandidateFormPart) => show?.includes(p) ?? false;
+  // Always the same wrapper, only hidden or not, so a part that appears (say after Fill from website
+  // writes into it) keeps the state it was given while hidden, such as the address choices offered.
+  const part = (p: CandidateFormPart, node: ReactNode) => <div hidden={!visible(p)}>{node}</div>;
+  /** Quick add hides the optional basics (photo upload, venue category) until asked. */
+  const lean = quick && !more && !show;
+
+  // A new record opens on its own page, where the rest is filled in tab by tab.
+  useEffect(() => {
+    if (state.status === "ok" && state.href) router.push(state.href);
+  }, [state, router]);
 
   // Uploaded files preview through an object URL; release it when it is replaced.
   useEffect(() => {
@@ -335,14 +379,19 @@ export function CandidateForm({
   }
 
   /** Reads and writes the uncontrolled fields directly, so typed text is never lost. */
-  function runLookup() {
+  function runLookup(url: string = websiteText) {
     const form = formRef.current;
-    if (!form || !lookupWorkspaceId) return;
+    if (!form || !lookupWorkspaceId || lookingRef.current || url.trim() === "") return;
+    lookingRef.current = true;
+    // Reading the site opens the rest of a quick add, so what it fills in can be checked.
+    setMore(true);
     const field = (name: string) =>
       form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
     setLookupNote(null);
     startLookup(async () => {
-      const result = await lookupLink(lookupWorkspaceId, websiteText);
+      const result = await lookupLink(lookupWorkspaceId, url).finally(() => {
+        lookingRef.current = false;
+      });
       if (result.status === "error") {
         setLookupNote({ tone: "error", text: result.message });
         return;
@@ -415,15 +464,18 @@ export function CandidateForm({
         result.address.status === "ambiguous" ? " Choose the right address under Where it is." : "";
       const found = applied.filled.filter((f) => f !== "Source page" && f !== "Last checked");
       // Open every section something was filled into, so it can be checked.
+      const filledKeys = new Set<SectionKey>();
+      for (const f of found) {
+        const key = FILLED_SECTION[f];
+        if (key) filledKeys.add(key);
+      }
+      if (result.address.status === "ambiguous") filledKeys.add("place");
       setOpen((o) => {
         const next = { ...o };
-        for (const f of found) {
-          const key = FILLED_SECTION[f];
-          if (key) next[key] = true;
-        }
-        if (result.address.status === "ambiguous") next.place = true;
+        for (const key of filledKeys) next[key] = true;
         return next;
       });
+      setRevealed((r) => new Set([...r, ...filledKeys]));
       const pages =
         result.details.pagesRead === 1 ? "Read 1 page" : `Read ${result.details.pagesRead} pages`;
       setLookupNote({
@@ -437,7 +489,11 @@ export function CandidateForm({
   }
 
   const photoSection = (
-    <div className="space-y-3" data-testid="photo-field">
+    <div
+      className="space-y-3"
+      data-testid="photo-field"
+      hidden={lean && !photo && !keepsSavedPhoto}
+    >
       <p className="text-label-lg font-semibold">Photo</p>
       {photo ? (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
@@ -512,6 +568,7 @@ export function CandidateForm({
         </div>
       )}
       <TextField
+        className={lean ? "hidden" : undefined}
         ref={photoInputRef}
         label={photo || keepsSavedPhoto ? "Upload a different photo" : "Upload a photo"}
         type="file"
@@ -527,7 +584,7 @@ export function CandidateForm({
     <form
       ref={formRef}
       action={submit}
-      className="space-y-5"
+      className="flex flex-col gap-5"
       noValidate
       aria-busy={looking || undefined}
     >
@@ -536,177 +593,224 @@ export function CandidateForm({
         <input key={name} type="hidden" name={name} value={value} />
       ))}
 
-      <Section legend="Fill in from their website">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+      {part(
+        "website",
+        <Section legend="Fill in from their website">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <TextField
+              className="min-w-0 flex-1"
+              label="Page to read"
+              name="sourceUrl"
+              value={websiteText}
+              onChange={(e) => setWebsiteText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && lookupWorkspaceId) {
+                  e.preventDefault();
+                  if (websiteText.trim() !== "" && !looking) runLookup();
+                }
+              }}
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              placeholder="https://their-site.com"
+              maxLength={2000}
+              error={errors.sourceUrl}
+            />
+            {lookupWorkspaceId && (
+              <Button
+                type="button"
+                variant="secondary"
+                className="shrink-0"
+                disabled={looking || websiteText.trim() === ""}
+                onClick={() => runLookup()}
+              >
+                {looking && (
+                  <LoaderCircle
+                    aria-hidden="true"
+                    className="size-4 animate-spin motion-reduce:animate-none"
+                  />
+                )}
+                {looking ? "Reading their site…" : "Fill from website"}
+              </Button>
+            )}
+          </div>
+          <input type="hidden" name="sourceCheckedOn" value={checkedOn} />
+          <div aria-live="polite" className="-mt-2 space-y-1 text-body-sm">
+            {looking ? (
+              <p className="text-ink-muted" data-testid="lookup-progress">
+                Reading their page and a few key pages of their site…
+              </p>
+            ) : lookupNote ? (
+              <p
+                role={lookupNote.tone === "error" ? "alert" : undefined}
+                className={lookupNote.tone === "error" ? "text-danger" : "text-action-secondary"}
+              >
+                {lookupNote.text}
+              </p>
+            ) : (
+              <p className="text-ink-muted">
+                {lookupWorkspaceId
+                  ? "Optional. Their site or a listing. Press Fill from website and we fill in what we find; only empty fields."
+                  : `Optional. The page you found this ${noun} on.`}
+              </p>
+            )}
+            <p className="text-ink-muted" data-testid="last-checked">
+              {checkedOn ? `Last checked ${shortDate(checkedOn)}.` : "Not checked yet."}
+            </p>
+          </div>
+        </Section>,
+      )}
+
+      {part(
+        "basics",
+        <Section legend="The basics">
+          {photoSection}
           <TextField
-            className="min-w-0 flex-1"
-            label="Page to read"
-            name="sourceUrl"
-            value={websiteText}
-            onChange={(e) => setWebsiteText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && lookupWorkspaceId) {
-                e.preventDefault();
-                if (websiteText.trim() !== "" && !looking) runLookup();
-              }
-            }}
-            type="url"
-            inputMode="url"
+            label="Name"
+            name="name"
+            required
+            maxLength={160}
             autoComplete="off"
-            placeholder="https://their-site.com"
-            maxLength={2000}
-            error={errors.sourceUrl}
+            placeholder={kind === "venue" ? "e.g. Garden House" : "e.g. Lantern Photography"}
+            defaultValue={v("name")}
+            error={errors.name}
           />
-          {lookupWorkspaceId && (
-            <Button
-              type="button"
-              variant="secondary"
-              className="shrink-0"
-              disabled={looking || websiteText.trim() === ""}
-              onClick={runLookup}
+          {kind === "vendor" ? (
+            <SelectField
+              label="What do they do?"
+              name="category"
+              required
+              defaultValue={v("category")}
+              error={errors.category}
             >
-              {looking && (
-                <LoaderCircle
-                  aria-hidden="true"
-                  className="size-4 animate-spin motion-reduce:animate-none"
-                />
-              )}
-              {looking ? "Reading their site…" : "Fill from website"}
-            </Button>
-          )}
-        </div>
-        <input type="hidden" name="sourceCheckedOn" value={checkedOn} />
-        <div aria-live="polite" className="-mt-2 space-y-1 text-body-sm">
-          {looking ? (
-            <p className="text-ink-muted" data-testid="lookup-progress">
-              Reading their page and a few key pages of their site…
-            </p>
-          ) : lookupNote ? (
-            <p
-              role={lookupNote.tone === "error" ? "alert" : undefined}
-              className={lookupNote.tone === "error" ? "text-danger" : "text-action-secondary"}
-            >
-              {lookupNote.text}
-            </p>
+              <option value="">Choose one</option>
+              {VENDOR_CATEGORIES.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </SelectField>
           ) : (
-            <p className="text-ink-muted">
-              {lookupWorkspaceId
-                ? "Optional. Their site or a listing; we fill only empty fields."
-                : `Optional. The page you found this ${noun} on.`}
-            </p>
+            <div hidden={lean} className="space-y-5">
+              <TextField
+                label="Category"
+                name="venueCategory"
+                hint="Optional. Your own grouping, such as Ceremony, Reception or Welcome dinner."
+                defaultValue={v("venueCategory")}
+                list={venueCategories.length > 0 ? categoryListId : undefined}
+                maxLength={MAX_CATEGORY_LENGTH}
+                autoComplete="off"
+                error={errors.venueCategory}
+              />
+              {venueCategories.length > 0 && (
+                <datalist id={categoryListId}>
+                  {venueCategories.map((label) => (
+                    <option key={label} value={label} />
+                  ))}
+                </datalist>
+              )}
+            </div>
           )}
-          <p className="text-ink-muted" data-testid="last-checked">
-            {checkedOn ? `Last checked ${shortDate(checkedOn)}.` : "Not checked yet."}
+        </Section>,
+      )}
+
+      {lean && (
+        <div className="space-y-2">
+          <Button type="button" variant="outline" onClick={() => setMore(true)}>
+            Add more details now
+          </Button>
+          <p className="text-body-sm text-ink-muted">
+            Optional. You can add the rest later on its page.
           </p>
         </div>
-      </Section>
+      )}
 
-      <Section legend="The basics">
-        {photoSection}
-        <TextField
-          label="Name"
-          name="name"
-          required
-          maxLength={160}
-          autoComplete="off"
-          placeholder={kind === "venue" ? "e.g. Garden House" : "e.g. Lantern Photography"}
-          defaultValue={v("name")}
-          error={errors.name}
-        />
-        {kind === "vendor" ? (
-          <SelectField
-            label="What do they do?"
-            name="category"
-            required
-            defaultValue={v("category")}
-            error={errors.category}
-          >
-            <option value="">Choose one</option>
-            {VENDOR_CATEGORIES.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
-          </SelectField>
-        ) : (
-          <>
-            <TextField
-              label="Category"
-              name="venueCategory"
-              hint="Optional. Your own grouping, such as Ceremony, Reception or Welcome dinner."
-              defaultValue={v("venueCategory")}
-              list={venueCategories.length > 0 ? categoryListId : undefined}
-              maxLength={MAX_CATEGORY_LENGTH}
-              autoComplete="off"
-              error={errors.venueCategory}
-            />
-            {venueCategories.length > 0 && (
-              <datalist id={categoryListId}>
-                {venueCategories.map((label) => (
-                  <option key={label} value={label} />
-                ))}
-              </datalist>
-            )}
-          </>
-        )}
-      </Section>
-
-      <Accordion
-        title="Where it is"
-        summary={saved.place}
-        open={open.place}
-        onToggle={toggle("place")}
-      >
-        <PlaceFields
-          workspaceId={hidden.workspaceId}
-          defaults={defaults.place}
-          errors={errors}
-          regions={regions}
-          saved={savedPlace}
-          handleRef={placeRef}
-          framed={false}
-        />
-      </Accordion>
-
-      {kind === "venue" && (
+      {part(
+        "place",
         <Accordion
-          title="Guests and availability"
-          summary={saved.guests}
-          open={open.guests}
-          onToggle={toggle("guests")}
+          flat={flat("place")}
+          title="Where it is"
+          summary={saved.place}
+          open={open.place}
+          onToggle={toggle("place")}
         >
-          <TextField
-            label="Max guests"
-            hint="Optional. The most guests the venue says it can host."
-            name="maxGuests"
-            inputMode="numeric"
-            autoComplete="off"
-            defaultValue={v("maxGuests")}
-            error={errors.maxGuests}
+          <PlaceFields
+            workspaceId={hidden.workspaceId}
+            defaults={defaults.place}
+            errors={errors}
+            regions={regions}
+            saved={savedPlace}
+            handleRef={placeRef}
+            framed={false}
           />
-          <div className="grid gap-5 sm:grid-cols-2">
+          {kind === "venue" && (
             <TextField
-              label="Seated capacity"
-              hint="Optional. Used to check your guest count."
-              name="seatedCapacity"
+              label="Travel time from the nearest major airport (minutes)"
+              hint="Optional. Checked against the longest trip you set in Planning preferences."
+              name="airportMinutes"
               inputMode="numeric"
               autoComplete="off"
-              defaultValue={v("seatedCapacity")}
-              error={errors.seatedCapacity}
+              defaultValue={v("airportMinutes")}
+              error={errors.airportMinutes}
             />
+          )}
+        </Accordion>,
+      )}
+
+      {kind === "venue" &&
+        part(
+          "guests",
+          <Accordion
+            flat={flat("guests")}
+            title="Guests"
+            summary={saved.guests}
+            open={open.guests}
+            onToggle={toggle("guests")}
+          >
             <TextField
-              label="Ceremony capacity"
-              hint="Optional."
-              name="ceremonyCapacity"
+              label="Max guests"
+              hint="Optional. The most guests the venue says it can host."
+              name="maxGuests"
               inputMode="numeric"
               autoComplete="off"
-              defaultValue={v("ceremonyCapacity")}
-              error={errors.ceremonyCapacity}
+              defaultValue={v("maxGuests")}
+              error={errors.maxGuests}
             />
-          </div>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <TextField
+                label="Seated capacity"
+                hint="Optional. Used to check your guest count."
+                name="seatedCapacity"
+                inputMode="numeric"
+                autoComplete="off"
+                defaultValue={v("seatedCapacity")}
+                error={errors.seatedCapacity}
+              />
+              <TextField
+                label="Ceremony capacity"
+                hint="Optional."
+                name="ceremonyCapacity"
+                inputMode="numeric"
+                autoComplete="off"
+                defaultValue={v("ceremonyCapacity")}
+                error={errors.ceremonyCapacity}
+              />
+            </div>
+          </Accordion>,
+        )}
+
+      {part(
+        "availability",
+        <Accordion
+          flat={flat("availability")}
+          title="Availability"
+          summary={saved.availability}
+          open={open.availability}
+          onToggle={toggle("availability")}
+        >
           <SelectField
-            label="Availability"
-            hint="What the venue told you about your dates."
+            label="Availability status"
+            hint={`What the ${kind} told you about your dates. Add the dates it has free on its Availability tab.`}
             name="availability"
             defaultValue={v("availability")}
             error={errors.availability}
@@ -718,126 +822,134 @@ export function CandidateForm({
               </option>
             ))}
           </SelectField>
-          <TextField
-            label="Availability note"
-            hint="Optional. For example “Saturdays in June 2027 open, hold until Jan 5”."
-            name="availabilityNote"
-            maxLength={300}
-            autoComplete="off"
-            defaultValue={v("availabilityNote")}
-            error={errors.availabilityNote}
-          />
-        </Accordion>
+        </Accordion>,
       )}
 
-      <Accordion
-        title="Price you were quoted"
-        summary={saved.price}
-        open={open.price}
-        onToggle={toggle("price")}
-      >
-        <p className="text-body-sm text-ink-muted">
-          Leave this blank if you don&apos;t have a number yet; a blank price is shown as unknown,
-          never as zero. Amounts are in {currency}.
-        </p>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <TextField
-            label="Amount"
-            name="price"
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="e.g. 8500"
-            defaultValue={v("price")}
-            error={errors.price}
+      {part(
+        "price",
+        <Accordion
+          flat={flat("price")}
+          title="Price you were quoted"
+          summary={saved.price}
+          open={open.price}
+          onToggle={toggle("price")}
+        >
+          <p className="text-body-sm text-ink-muted">
+            Leave this blank if you don&apos;t have a number yet; a blank price is shown as unknown,
+            never as zero. Amounts are in {currency}.
+          </p>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <TextField
+              label="Amount"
+              name="price"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="e.g. 8500"
+              defaultValue={v("price")}
+              error={errors.price}
+            />
+            <SelectField
+              label="How is that priced?"
+              name="priceBasis"
+              defaultValue={v("priceBasis")}
+              error={errors.priceBasis}
+            >
+              <option value="">Choose one</option>
+              {PRICE_BASES.map((b) => (
+                <option key={b.value} value={b.value}>
+                  {b.label}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+          <RichNoteField
+            editorRef={pricingRef}
+            label="Pricing note"
+            hint="Optional. For example “From $8,500, plus 22% service”."
+            name="pricingDisplay"
+            maxLength={200}
+            defaultValue={v("pricingDisplay")}
+            error={errors.pricingDisplay}
           />
-          <SelectField
-            label="How is that priced?"
-            name="priceBasis"
-            defaultValue={v("priceBasis")}
-            error={errors.priceBasis}
-          >
-            <option value="">Choose one</option>
-            {PRICE_BASES.map((b) => (
-              <option key={b.value} value={b.value}>
-                {b.label}
-              </option>
-            ))}
-          </SelectField>
-        </div>
-        <RichNoteField
-          editorRef={pricingRef}
-          label="Pricing note"
-          hint="Optional. For example “From $8,500, plus 22% service”."
-          name="pricingDisplay"
-          maxLength={200}
-          defaultValue={v("pricingDisplay")}
-          error={errors.pricingDisplay}
-        />
-      </Accordion>
+        </Accordion>,
+      )}
 
-      <Accordion
-        title="Contact"
-        summary={saved.contact}
-        open={open.contact}
-        onToggle={toggle("contact")}
-      >
-        <TextField
-          label="Website"
-          hint={`Optional. The ${noun}'s own website.`}
-          name="contactWebsite"
-          type="url"
-          inputMode="url"
-          autoComplete="off"
-          placeholder="https://"
-          maxLength={2000}
-          defaultValue={v("contactWebsite")}
-          error={errors.contactWebsite}
-        />
-        <TextField
-          label="General email"
-          hint={`Optional. The ${noun}'s main inbox, often on their website.`}
-          name="generalEmail"
-          type="email"
-          inputMode="email"
-          autoComplete="off"
-          maxLength={254}
-          defaultValue={v("generalEmail")}
-          error={errors.generalEmail}
-        />
-        <div className="grid gap-5 sm:grid-cols-2">
+      {part(
+        "contact",
+        <Accordion
+          flat={flat("contact")}
+          title="Contact"
+          summary={saved.contact}
+          open={open.contact}
+          onToggle={toggle("contact")}
+        >
           <TextField
-            label="Contact name"
-            hint="Optional. The person you deal with."
-            name="contactName"
+            label="Website"
+            hint={`Optional. The ${noun}'s own website.`}
+            name="contactWebsite"
+            type="url"
+            inputMode="url"
             autoComplete="off"
-            maxLength={120}
-            defaultValue={v("contactName")}
-            error={errors.contactName}
+            placeholder="https://"
+            maxLength={2000}
+            defaultValue={v("contactWebsite")}
+            error={errors.contactWebsite}
           />
           <TextField
-            label="Contact email"
-            hint="Optional."
-            name="contactEmail"
+            label="General email"
+            hint={`Optional. The ${noun}'s main inbox, often on their website.`}
+            name="generalEmail"
             type="email"
             inputMode="email"
             autoComplete="off"
             maxLength={254}
-            defaultValue={v("contactEmail")}
-            error={errors.contactEmail}
+            defaultValue={v("generalEmail")}
+            error={errors.generalEmail}
           />
-        </div>
-      </Accordion>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <TextField
+              label="Contact name"
+              hint="Optional. The person you deal with."
+              name="contactName"
+              autoComplete="off"
+              maxLength={120}
+              defaultValue={v("contactName")}
+              error={errors.contactName}
+            />
+            <TextField
+              label="Contact email"
+              hint="Optional."
+              name="contactEmail"
+              type="email"
+              inputMode="email"
+              autoComplete="off"
+              maxLength={254}
+              defaultValue={v("contactEmail")}
+              error={errors.contactEmail}
+            />
+          </div>
+        </Accordion>,
+      )}
 
-      <Accordion title="Notes" summary={saved.notes} open={open.notes} onToggle={toggle("notes")}>
-        <RichNoteField
-          editorRef={notesRef}
-          label="Your notes"
-          hint="Optional. Anything worth remembering about them."
-          name="notes"
-          defaultValue={v("notes")}
-          error={errors.notes}
-        />
-      </Accordion>
+      {part(
+        "notes",
+        <Accordion
+          flat={flat("notes")}
+          title="Notes"
+          summary={saved.notes}
+          open={open.notes}
+          onToggle={toggle("notes")}
+        >
+          <RichNoteField
+            editorRef={notesRef}
+            label="Your notes"
+            hint="Optional. Anything worth remembering about them."
+            name="notes"
+            defaultValue={v("notes")}
+            error={errors.notes}
+          />
+        </Accordion>,
+      )}
 
       <div aria-live="polite" className="min-h-6">
         {state.status === "error" && (

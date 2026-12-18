@@ -31,6 +31,8 @@ export type EventLocationRecord = {
     id: string;
     name: string;
     archived: boolean;
+    /** False while the venue is only chosen or considered: the place is tentative (ADR-049). */
+    booked: boolean;
     seatedCapacity: number | null;
     ceremonyCapacity: number | null;
   };
@@ -93,6 +95,7 @@ type VenueRow = {
   location: string | null;
   photo_key?: string | null;
   archived_at: string | null;
+  stage?: string;
   venues:
     | { seated_capacity: number | null; ceremony_capacity: number | null }
     | { seated_capacity: number | null; ceremony_capacity: number | null }[]
@@ -163,7 +166,7 @@ export async function loadEventLocations(
   const [venues, spaces] = await Promise.all([
     supabase
       .from("candidates")
-      .select("id, name, location, archived_at, venues(seated_capacity, ceremony_capacity)")
+      .select("id, name, location, archived_at, stage, venues(seated_capacity, ceremony_capacity)")
       .eq("wedding_id", workspaceId)
       .in("id", venueIds),
     spaceIds.length === 0
@@ -189,6 +192,7 @@ export async function loadEventLocations(
         id: v.id,
         name: v.name,
         archived: v.archived_at !== null,
+        booked: v.stage === "booked",
         seatedCapacity: f.seated,
         ceremonyCapacity: f.ceremony,
       },
@@ -202,6 +206,25 @@ export async function loadEventLocations(
           }
         : null,
     });
+  }
+  return out;
+}
+
+/** Which venue is chosen for each event (VEN-1): one per event, never a booking. */
+export async function loadVenueChoices(
+  workspaceId: string,
+): Promise<Map<string, { venueId: string; name: string }>> {
+  const supabase = await createUserClient();
+  const { data, error } = await supabase
+    .from("venue_choices")
+    .select("event_id, candidate_id, candidates(name)")
+    .eq("wedding_id", workspaceId)
+    .limit(200);
+  if (error) throw new Error("Could not load chosen venues");
+  const out = new Map<string, { venueId: string; name: string }>();
+  for (const r of data) {
+    const c = Array.isArray(r.candidates) ? r.candidates[0] : r.candidates;
+    if (c) out.set(r.event_id, { venueId: r.candidate_id, name: c.name });
   }
   return out;
 }

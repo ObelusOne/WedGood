@@ -58,4 +58,52 @@ describe("planning fit", () => {
       planningFit(venue, { targetGuestCount: null, targetBudgetMinor: null, baseCurrency: "CAD" }),
     ).toMatchObject({ checks: [], known: 0, score: null });
   });
+
+  describe("airport travel", () => {
+    const airport = (minutes: number | null, limit = 60) =>
+      planningFit(
+        { ...venue, airportMinutes: minutes },
+        {
+          targetGuestCount: null,
+          targetBudgetMinor: null,
+          baseCurrency: "CAD",
+          airportMinutes: limit,
+        },
+      );
+
+    test("a trip within the limit matches, including exactly at it", () => {
+      expect(airport(45).checks).toEqual([
+        expect.objectContaining({ label: "Airport", state: "match" }),
+      ]);
+      expect(airport(60).checks[0]).toMatchObject({ state: "match" });
+      expect(airport(45)).toMatchObject({ known: 1, score: 100 });
+    });
+
+    test("a longer trip misses, and an unentered one stays unknown rather than zero", () => {
+      expect(airport(61).checks[0]).toMatchObject({ state: "miss" });
+      expect(airport(61)).toMatchObject({ known: 1, score: 0 });
+      expect(airport(null).checks[0]).toMatchObject({ state: "unknown" });
+      expect(airport(null)).toMatchObject({ known: 0, score: null });
+      // Zero minutes is a real answer, not "unknown".
+      expect(airport(0).checks[0]).toMatchObject({ state: "match" });
+    });
+
+    test("is not checked without a limit, and never for vendors", () => {
+      const noLimit = planningFit(
+        { ...venue, airportMinutes: 500 },
+        { targetGuestCount: null, targetBudgetMinor: null, baseCurrency: "CAD" },
+      );
+      expect(noLimit.checks).toEqual([]);
+      const vendor = planningFit(
+        { ...venue, kind: "vendor", airportMinutes: 500 },
+        {
+          targetGuestCount: null,
+          targetBudgetMinor: null,
+          baseCurrency: "CAD",
+          airportMinutes: 60,
+        },
+      );
+      expect(vendor.checks).toEqual([]);
+    });
+  });
 });

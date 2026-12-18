@@ -10,6 +10,7 @@
 import {
   applicableSteps,
   buildSubmission,
+  carryDraft,
   detailsOf,
   draftFromFacts,
   removedPlusOnes,
@@ -117,6 +118,8 @@ export type PartyPerson = {
   members: { invitationId: string; memberId: string }[];
   /** What is typed so far (from the first event where they are attending). */
   value: DetailsDraft;
+  /** Names of the open events this person is attending in the draft, in event order. */
+  attending: string[];
 };
 
 const personKeyOf = (m: { id: string; personKey?: string }) => m.personKey ?? m.id;
@@ -137,6 +140,7 @@ export function detailsPeople(facts: PartyRsvpFacts, draft: PartyDraft): PartyPe
         saved: false,
         members: [],
         value: detailsOf(d, m.id),
+        attending: [],
       });
     }
   }
@@ -146,6 +150,7 @@ export function detailsPeople(facts: PartyRsvpFacts, draft: PartyDraft): PartyPe
       if (!person) continue;
       person.members.push({ invitationId: e.invitationId, memberId: m.id });
       if (m.detailsSaved) person.saved = true;
+      if (draftOf(draft, e).answers[m.id]?.status === "accepted") person.attending.push(e.name);
     }
   }
   return [...people.values()];
@@ -226,6 +231,46 @@ export function partyValidateStep(
         return { ...found, message, invitationId: e.invitationId };
       }
     }
+  }
+  return null;
+}
+
+/**
+ * The party form of `carryDraft` (RD-05D): each open event keeps the guest's unsent answers where
+ * nobody else changed them; a closed or new event shows what is saved. A person replaced in more
+ * than one event is named once.
+ */
+export function partyCarryDraft(
+  before: PartyRsvpFacts,
+  after: PartyRsvpFacts,
+  draft: PartyDraft,
+): { draft: PartyDraft; replaced: string[] } {
+  const was = new Map(before.events.map((e) => [e.invitationId, e]));
+  const replaced = new Set<string>();
+  const next: Record<string, RsvpDraft> = {};
+  for (const e of after.events) {
+    const b = was.get(e.invitationId);
+    const mine = draft[e.invitationId];
+    if (e.closed || !b || !mine) {
+      next[e.invitationId] = draftFromFacts(e);
+      continue;
+    }
+    const carried = carryDraft(b, e, mine);
+    next[e.invitationId] = carried.draft;
+    for (const name of carried.replaced) replaced.add(name);
+  }
+  return { draft: next, replaced: [...replaced] };
+}
+
+/** The first step the merged party draft can't pass, with its problem. */
+export function partyFirstUnfinishedStep(
+  facts: PartyRsvpFacts,
+  draft: PartyDraft,
+): { step: RsvpStep; problem: PartyStepProblem } | null {
+  for (const step of partyApplicableSteps(facts, draft)) {
+    if (step === "review") return null;
+    const problem = partyValidateStep(facts, draft, step);
+    if (problem) return { step, problem };
   }
   return null;
 }

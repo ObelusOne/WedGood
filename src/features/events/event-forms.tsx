@@ -15,9 +15,6 @@ import {
   createInvitations,
   overrideResponse,
   previewOverride,
-  reissueInvitation,
-  setInvitationDelivery,
-  revokeInvitation,
   saveEvent,
   setMealOptionActive,
   type EventActionState,
@@ -49,54 +46,78 @@ export function Hidden({ values }: { values: Record<string, string | number> }) 
   ));
 }
 
-/** Links are shown once, right after they are created. Nothing is sent from here. */
+/**
+ * Links are shown once, right after they are created. Nothing is sent from here: copying puts the
+ * link on the clipboard, and sharing it is up to the couple (RD-05C). When the browser refuses the
+ * clipboard, the link is selected so it can be copied by hand.
+ */
 export function LinkList({ links }: { links: IssuedLink[] }) {
-  const [copied, setCopied] = useState<string | null>(null);
+  const [copy, setCopy] = useState<{ id: string; ok: boolean } | null>(null);
+  const shown = links.some((l) => l.url);
   return (
-    <ul className="space-y-3">
-      {links.map((l) => (
-        <li key={l.invitationId} className="rounded-card border border-border-hairline p-3">
-          <p className="text-label-lg font-semibold">{l.label}</p>
-          {l.url ? (
-            <>
-              <label
-                className="mt-1 block text-body-sm text-ink-muted"
-                htmlFor={`link-${l.invitationId}`}
-              >
-                Private link for {l.label}
-              </label>
-              <input
-                id={`link-${l.invitationId}`}
-                readOnly
-                value={l.url}
-                onFocus={(e) => e.currentTarget.select()}
-                className="mt-1 min-h-11 w-full rounded-control border border-border-strong bg-surface px-3 text-body-sm"
-              />
-              <Button
-                type="button"
-                variant="secondary"
-                className="mt-2"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(l.url ?? "");
-                    setCopied(l.invitationId);
-                  } catch {
-                    setCopied(null);
-                  }
-                }}
-              >
-                {copied === l.invitationId ? "Copied" : "Copy link"}
-              </Button>
-            </>
-          ) : (
-            <p className="text-body-sm text-ink-muted">
-              This request was already used. Links can&apos;t be shown again; use “New link” on the
-              invitation.
-            </p>
-          )}
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-3">
+      {shown && (
+        <p className="text-body-md">Copy each link now. For privacy, a link is shown only once.</p>
+      )}
+      <ul className="space-y-3">
+        {links.map((l) => (
+          <li key={l.invitationId} className="rounded-card border border-border-hairline p-3">
+            <p className="text-label-lg font-semibold">{l.label}</p>
+            {l.url ? (
+              <>
+                <label
+                  className="mt-1 block text-body-sm text-ink-muted"
+                  htmlFor={`link-${l.invitationId}`}
+                >
+                  Private link for {l.label}
+                </label>
+                <input
+                  id={`link-${l.invitationId}`}
+                  readOnly
+                  value={l.url}
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="mt-1 min-h-11 w-full rounded-control border border-border-strong bg-surface px-3 text-body-sm"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="mt-2"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(l.url ?? "");
+                      setCopy({ id: l.invitationId, ok: true });
+                    } catch {
+                      // No clipboard (refused, or not a secure page): select the link to copy by hand.
+                      setCopy({ id: l.invitationId, ok: false });
+                      const field = document.getElementById(`link-${l.invitationId}`);
+                      if (field instanceof HTMLInputElement) {
+                        field.focus();
+                        field.select();
+                      }
+                    }
+                  }}
+                >
+                  {copy?.id === l.invitationId && copy.ok ? "Copied" : "Copy link"}
+                  <span className="sr-only"> for {l.label}</span>
+                </Button>
+                <p role="status" className="mt-2 text-body-sm text-ink-muted">
+                  {copy?.id !== l.invitationId
+                    ? ""
+                    : copy.ok
+                      ? "Copied. Share it in your own message, then mark it as shared."
+                      : "Couldn’t copy automatically. The link is selected: copy it with your device’s copy command."}
+                </p>
+              </>
+            ) : (
+              <p className="text-body-sm text-ink-muted">
+                This request was already used, so no second invitation was made. Links can&apos;t be
+                shown again: choose “Make a new link” in the invitation’s actions.
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -565,65 +586,6 @@ export function InviteForm({
         </Button>
       </form>
       {state.status === "ok" && state.links && <LinkList links={state.links} />}
-    </div>
-  );
-}
-
-export function InvitationActions({
-  workspaceId,
-  invitation,
-}: {
-  workspaceId: string;
-  invitation: { id: string; version: number; label: string; shared: boolean };
-}) {
-  const [reissued, reissueAction, reissuing] = useTrayActionState(reissueInvitation, idle);
-  const [revoked, revokeAction, revoking] = useTrayActionState(revokeInvitation, idle);
-  const [delivery, deliveryAction, delivering] = useTrayActionState(setInvitationDelivery, idle);
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap gap-3">
-        <form action={reissueAction}>
-          <Hidden
-            values={{
-              workspaceId,
-              invitationId: invitation.id,
-              version: invitation.version,
-              label: invitation.label,
-            }}
-          />
-          <Button type="submit" variant="secondary" disabled={reissuing}>
-            New link<span className="sr-only"> for {invitation.label}</span>
-          </Button>
-        </form>
-        <form action={deliveryAction}>
-          <Hidden
-            values={{
-              workspaceId,
-              invitationId: invitation.id,
-              version: invitation.version,
-              shared: invitation.shared ? "no" : "yes",
-            }}
-          />
-          <Button type="submit" variant="secondary" disabled={delivering}>
-            {invitation.shared ? "Mark as not shared" : "Mark as shared"}
-            <span className="sr-only"> for {invitation.label}</span>
-          </Button>
-        </form>
-        <form action={revokeAction}>
-          <Hidden
-            values={{ workspaceId, invitationId: invitation.id, version: invitation.version }}
-          />
-          <Button type="submit" variant="outline" disabled={revoking}>
-            Revoke<span className="sr-only"> invitation for {invitation.label}</span>
-          </Button>
-        </form>
-      </div>
-      <Feedback
-        state={
-          reissued.status !== "idle" ? reissued : delivery.status !== "idle" ? delivery : revoked
-        }
-      />
-      {reissued.status === "ok" && reissued.links && <LinkList links={reissued.links} />}
     </div>
   );
 }

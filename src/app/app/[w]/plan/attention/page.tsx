@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Card, CardTitle } from "@/components/ui/card";
 import { attentionSummary } from "@/domain/attention/attention";
 import { AttentionList } from "@/features/attention/attention-list";
+import { ReturnToRow } from "@/features/guests/return-to-row";
 import { requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadAttention, loadAttentionHistory } from "@/server/attention/queries";
 
@@ -20,6 +21,7 @@ export default async function AttentionPage({ params }: { params: Promise<{ w: s
 
   return (
     <div className="max-w-3xl space-y-6" data-testid="attention-page">
+      <ReturnToRow row="attention" />
       <header className="workspace-page-summary space-y-2">
         <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
           Needs attention
@@ -42,6 +44,7 @@ export default async function AttentionPage({ params }: { params: Promise<{ w: s
             workspaceId={wid}
             canAct={canAct}
             history={history}
+            returnHere
           />
         </div>
       </Card>
@@ -64,6 +67,7 @@ export default async function AttentionPage({ params }: { params: Promise<{ w: s
             empty="Nothing is hidden."
             testId="attention-hidden-list"
             history={history}
+            returnHere
           />
         </Card>
       )}

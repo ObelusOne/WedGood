@@ -10,7 +10,10 @@ import { ForbiddenError, requireCapability } from "@/server/auth/workspace-guard
 import { createUserClient } from "@/server/supabase/server";
 import { friendlyPlanError, LINK_UNAVAILABLE } from "./errors";
 import { linkOptions, loadLinkTargets } from "./links";
-import { loadAssigneeOptions, type AssigneeOption } from "./queries";
+import { previewReschedule, reviewIsCurrent } from "@/domain/tasks/schedule";
+import { toScheduled } from "@/features/plan/mappers";
+import { loadWeddingSettings } from "@/server/workspace/queries";
+import { loadAssigneeOptions, loadTasks, type AssigneeOption } from "./queries";
 
 export type PlanActionState =
   | { status: "idle" }
@@ -210,6 +213,29 @@ export async function setTaskStatus(_: PlanActionState, form: FormData): Promise
   };
 }
 
+/** "Not yet": hides the app's "looks done" suggestion on one task, for everyone (FLOW-5). */
+export async function dismissTaskHint(
+  _: PlanActionState,
+  form: FormData,
+): Promise<PlanActionState> {
+  const parsed = z.object({ workspaceId: uuid, taskId: uuid }).safeParse({
+    workspaceId: form.get("workspaceId"),
+    taskId: form.get("taskId"),
+  });
+  if (!parsed.success) return fail("Reload the page and try again.");
+  const denied = await authorize(parsed.data.workspaceId);
+  if (denied) return denied;
+
+  const supabase = await createUserClient();
+  const { error } = await supabase.rpc("dismiss_task_hint", {
+    p_wedding: parsed.data.workspaceId,
+    p_task: parsed.data.taskId,
+  });
+  if (error) return fail(friendlyPlanError(error));
+  refresh(parsed.data.workspaceId);
+  return { status: "ok", message: "Okay, we won't suggest it again.", taskId: parsed.data.taskId };
+}
+
 export async function archiveTask(_: PlanActionState, form: FormData): Promise<PlanActionState> {
   const parsed = z.object({ workspaceId: uuid, taskId: uuid, version }).safeParse({
     workspaceId: form.get("workspaceId"),
@@ -260,31 +286,69 @@ export async function undoTaskCreation(
   return { status: "ok", message: "Task removed." };
 }
 
-/** Applies exactly the reviewed moves; the database recomputes every date itself. */
+/** Shown when the review no longer matches the wedding: the page reloads with the current list. */
+const STALE_REVIEW =
+  "Your wedding date or checklist changed since you opened this review. The list now shows the latest dates. Check it, then confirm again.";
+
+/**
+ * Applies exactly the reviewed moves; the database recomputes every date itself. A stale review
+ * (the wedding date changed again, or a listed task was edited, completed or joined by another
+ * move) is refused before anything moves, and the page re-renders with the current preview
+ * (RD-03C). The database's own version check still refuses a task changed after this check.
+ */
 export async function applyReschedule(
   _: PlanActionState,
   form: FormData,
 ): Promise<PlanActionState> {
   const ws = uuid.safeParse(form.get("workspaceId"));
   if (!ws.success) return fail("Reload the page and try again.");
+  const date = z
+    .union([z.literal(""), z.iso.date()])
+    .safeParse(form.get("weddingDate") ?? undefined);
   const items = z
-    .array(z.object({ id: uuid, version: z.number().int().min(1) }))
+    .array(
+      z.object({
+        id: uuid,
+        version: z.number().int().min(1),
+        to: z.union([z.literal(""), z.iso.date()]),
+      }),
+    )
     .max(200)
     .safeParse(
       form
         .getAll("move")
         .map((v) => (typeof v === "string" ? v.split(":") : []))
-        .map(([id, v]) => ({ id, version: Number(v) })),
+        .map(([id, v, to]) => ({ id, version: Number(v), to: to ?? "" })),
     );
-  if (!items.success) return fail("Reload the page and try again.");
+  if (!items.success || !date.success) return fail("Reload the page and try again.");
   const denied = await authorize(ws.data);
   if (denied) return denied;
+
+  const [settings, tasks] = await Promise.all([loadWeddingSettings(ws.data), loadTasks(ws.data)]);
+  const reviewed = {
+    weddingDate: date.data || null,
+    moves: items.data.map((m) => ({ id: m.id, version: m.version, to: m.to || null })),
+  };
+  if (
+    !reviewIsCurrent(
+      reviewed,
+      settings.date,
+      previewReschedule(settings.date, tasks.map(toScheduled)),
+    )
+  ) {
+    refresh(ws.data);
+    return fail(STALE_REVIEW);
+  }
 
   const supabase = await createUserClient();
   const { data, error } = await supabase.rpc("reschedule_relative_tasks", {
     p_wedding: ws.data,
-    p_approved: items.data,
+    p_approved: items.data.map(({ id, version: v }) => ({ id, version: v })),
   });
+  if (error?.code === "55000") {
+    refresh(ws.data);
+    return fail(STALE_REVIEW);
+  }
   if (error || typeof data !== "number") return fail(friendlyPlanError(error ?? {}));
   refresh(ws.data);
   redirect(`/app/${ws.data}/plan`);

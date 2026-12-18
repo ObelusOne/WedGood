@@ -34,10 +34,14 @@ export default async function AppHomePage({
     return w && isMembershipRole(m.role) ? [{ id: m.id, role: m.role, wedding: w }] : [];
   });
 
-  // One workspace: go straight in. `?all=1` (linked from More) keeps the full list reachable.
+  // One workspace: go straight in. None yet: start one (RD-03B). `?all=1` (linked from Settings)
+  // keeps this list reachable either way.
   const { all } = await searchParams;
   const only = rows.length === 1 ? rows[0] : undefined;
-  if (only && all === undefined) redirect(`/app/${only.wedding.id}`);
+  if (all === undefined) {
+    if (only) redirect(`/app/${only.wedding.id}`);
+    if (rows.length === 0) redirect("/app/onboarding");
+  }
 
   return (
     <AuthFrame

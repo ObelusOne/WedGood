@@ -3,6 +3,7 @@ import { LayoutGrid, List, Sparkles, Table } from "lucide-react";
 import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { SettingsScopeNote } from "@/features/workspace/settings-scope-note";
 import { AppearanceChoice } from "@/components/theme/appearance-choice";
 import { VIEW_DEFAULTS, VIEW_DEFAULT_LABELS, type ViewDefault } from "@/domain/display/view";
 import { requireWorkspace } from "@/server/auth/workspace-guard";
@@ -47,16 +48,17 @@ export default async function DisplaySettingsPage({
     <div className="max-w-3xl space-y-6">
       <WorkspacePageHeading
         title="Display"
-        description="How the app looks to you. These choices are kept in this browser and change nothing for anyone else."
+        description="How the app looks to you. Both choices are kept in this browser and change nothing for anyone else."
       />
 
       <Card as="section" aria-labelledby="appearance-heading" className="space-y-4">
         <div className="space-y-1">
           <CardTitle id="appearance-heading">Appearance</CardTitle>
           <p className="text-body-md text-ink-muted">
-            Light or dark, for every wedding in this browser. The moon and sun button at the top of
-            each page switches quickly. Guest pages use the look you choose on the Website page.
+            Applies the moment you choose, with nothing to save. The moon and sun button at the top
+            of each page switches quickly. Guest pages use the look you choose on the Website page.
           </p>
+          <SettingsScopeNote scope="browser" />
         </div>
         <AppearanceChoice />
       </Card>
@@ -66,8 +68,9 @@ export default async function DisplaySettingsPage({
           <CardTitle id="default-view-heading">Default view</CardTitle>
           <p className="text-body-md text-ink-muted">
             Pages that list things (events, guests, seating, invitations and more) open in this
-            view. You can still switch between Table, List and Grid on any page.
+            view. You can still switch between Table, List and Grid on any page. Choose, then save.
           </p>
+          <SettingsScopeNote scope="browser-wedding" name={access.wedding.name} />
         </div>
         <form action={setDefaultView} className="space-y-4">
           <input type="hidden" name="workspaceId" value={wid} />

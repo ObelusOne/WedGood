@@ -7,6 +7,7 @@ import { useTrayClose } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
+import { NEEDS } from "@/domain/inclusions/needs";
 import { COST_MODES, type LineField } from "@/domain/proposals/input";
 import type { CostMode } from "@/domain/proposals/normalize";
 import type { ProposalActionState } from "@/server/proposals/actions";
@@ -27,6 +28,7 @@ export const EMPTY_LINE: LineFormDefaults = {
   certainty: "quoted",
   includedIn: "",
   evidence: "",
+  need: "",
 };
 
 /**
@@ -199,6 +201,20 @@ export function LineForm({
         </SelectField>
       )}
 
+      <SelectField
+        label="What does it cover?"
+        hint="Optional. Ties this cost to a need, so it shows on the What's included tab."
+        name="need"
+        defaultValue={v("need")}
+        error={errors.need}
+      >
+        <option value="">Not a specific need</option>
+        {NEEDS.map((n) => (
+          <option key={n.key} value={n.key}>
+            {n.label}
+          </option>
+        ))}
+      </SelectField>
       <div className="grid gap-5 sm:grid-cols-2">
         <SelectField label="Is it required?" name="requirement" defaultValue={v("requirement")}>
           <option value="required">Required</option>

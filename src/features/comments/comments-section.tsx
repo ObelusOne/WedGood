@@ -20,22 +20,29 @@ export async function CommentsSection({
   role,
   kind,
   subjectId,
+  title = "Comments",
+  noun = "comment",
+  empty = "No comments yet. Share a thought with the people planning with you.",
 }: {
   workspaceId: string;
   role: MembershipRole;
   kind: CommentKind;
   subjectId: string;
+  /** The thread's heading, such as "Notes" where it holds dated notes. */
+  title?: string;
+  /** What shows before anything is posted. */
+  empty?: string;
+  /** What one entry is called: "comment", or "note" for a thread of dated notes. */
+  noun?: "comment" | "note";
 }) {
   const comments = await loadComments(workspaceId, kind, subjectId);
   return (
     <section aria-labelledby="comments-heading" className="space-y-4">
       <h2 id="comments-heading" className="font-serif text-headline-sm">
-        Comments
+        {title}
       </h2>
       {comments.length === 0 ? (
-        <p className="text-body-md text-ink-muted">
-          No comments yet. Share a thought with the people planning with you.
-        </p>
+        <p className="text-body-md text-ink-muted">{empty}</p>
       ) : (
         <ul className="space-y-3">
           {comments.map((c) => (
@@ -64,7 +71,7 @@ export async function CommentsSection({
           ))}
         </ul>
       )}
-      <AddCommentForm workspaceId={workspaceId} kind={kind} subjectId={subjectId} />
+      <AddCommentForm workspaceId={workspaceId} kind={kind} subjectId={subjectId} noun={noun} />
     </section>
   );
 }

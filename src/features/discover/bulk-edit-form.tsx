@@ -74,7 +74,7 @@ export function BulkConfirmForm({
 
       {askValue && type === "stage" && (
         <SelectField
-          label="New stage"
+          label="New status"
           value={value}
           onChange={(e) => setValue(e.currentTarget.value)}
           hint="Booked and cancelled come from the booking, so they're never changed here."

@@ -65,6 +65,42 @@ describe("chooseImportAddress", () => {
     expect(r.original).toBe("Down the lane past the old mill");
   });
 
+  it("counts the same street and ZIP once even when the city is named differently", () => {
+    // Markup says Culver City, the footer text says Los Angeles: one place, not a choice.
+    const r = chooseImportAddress([
+      venue("5965 Washington Boulevard, Culver City, CA, 90232, United States", {
+        kind: "business",
+      }),
+      venue("5965 Washington Blvd., Los Angeles, CA 90232", { kind: "business" }),
+    ]);
+    expect(r.status).toBe("clear");
+    expect(r.fields).toMatchObject({
+      street: "5965 Washington Boulevard",
+      locality: "Culver City",
+      postalCode: "90232",
+      subdivisionCode: "US-CA",
+    });
+    expect(r.options).toEqual([]);
+  });
+
+  it("still asks when the street or the ZIP differs", () => {
+    const r = chooseImportAddress([
+      venue("5965 Washington Boulevard, Culver City, CA 90232"),
+      venue("5965 Washington Boulevard, Culver City, CA 90230"),
+    ]);
+    expect(r.status).toBe("ambiguous");
+    expect(r.options).toHaveLength(2);
+  });
+
+  it("never offers a choice that fills nothing when a readable address exists", () => {
+    const r = chooseImportAddress([
+      venue("Somewhere in the hills"),
+      venue("1 Vine Rd, Napa, CA 94558"),
+    ]);
+    expect(r.status).toBe("clear");
+    expect(r.fields?.locality).toBe("Napa");
+  });
+
   it("has nothing to say about a page without addresses", () => {
     expect(chooseImportAddress([]).status).toBe("none");
   });

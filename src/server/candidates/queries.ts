@@ -1,6 +1,7 @@
 import "server-only";
+import { MAX_AVAILABLE_DATES } from "@/domain/candidates/available-dates";
 import type { CandidateKind, PriceBasis } from "@/domain/candidates/categories";
-import { AVAILABILITY_OPTIONS, type Availability } from "@/domain/candidates/input";
+import { parseAvailability, type Availability } from "@/domain/candidates/input";
 import { isAddressSource, isReviewReason } from "@/domain/places/address";
 import { countryByCode } from "@/domain/places/countries";
 import type { SavedPlace } from "@/domain/places/resolve";
@@ -33,24 +34,29 @@ export type CandidateRecord = {
   /** Their own website, shown under Contact (not the page details were read from). */
   contactWebsite: string | null;
   maxGuests: number | null;
+  /** Minutes from the nearest major airport; null when unknown. */
+  airportMinutes: number | null;
+  /** Venues and vendors alike; null is "not checked yet". */
   availability: Availability | null;
-  availabilityNote: string | null;
   /** Location fields, their sources and the couple's region (ADR-043). */
   place: SavedPlace;
   scores: VenueScores;
   version: number;
   stage: PipelineStage;
+  /** Courtesy hold date (date-only); only kept while the record is open and unbooked. */
+  heldUntil: string | null;
+  /** Events this venue is chosen for (one chosen venue per event). Empty for vendors. */
+  chosenEventIds: string[];
 };
 
 const VENUE_COLUMNS =
-  "seated_capacity, ceremony_capacity, max_guests, availability, availability_note, score_vibe, score_cost_value, score_location, score_guest_experience, score_layout, score_flexibility, score_service";
+  "seated_capacity, ceremony_capacity, max_guests, airport_minutes, score_vibe, score_cost_value, score_location, score_guest_experience, score_layout, score_flexibility, score_service";
 
 type VenueRow = {
   seated_capacity: number | null;
   ceremony_capacity: number | null;
   max_guests: number | null;
-  availability: string | null;
-  availability_note: string | null;
+  airport_minutes: number | null;
   score_vibe: number | null;
   score_cost_value: number | null;
   score_location: number | null;
@@ -118,7 +124,7 @@ export function savedPlace(r: PlaceRow & { location: string | null }): SavedPlac
   };
 }
 
-const COLUMNS = `id, kind, category, name, source_url, source_checked_on, location, pricing_display, price_minor, price_basis, price_currency, notes, is_favorite, version, stage, venue_category, photo_key, general_email, contact_name, contact_email, contact_website, ${PLACE_COLUMNS}, venues(${VENUE_COLUMNS})`;
+const COLUMNS = `id, kind, category, name, source_url, source_checked_on, location, pricing_display, price_minor, price_basis, price_currency, notes, is_favorite, version, stage, venue_category, photo_key, general_email, contact_name, contact_email, contact_website, availability, held_until, ${PLACE_COLUMNS}, venues(${VENUE_COLUMNS}), venue_choices(event_id)`;
 
 type Row = PlaceRow & {
   id: string;
@@ -142,7 +148,10 @@ type Row = PlaceRow & {
   contact_name: string | null;
   contact_email: string | null;
   contact_website: string | null;
+  availability: string | null;
+  held_until: string | null;
   venues: VenueRow | null | VenueRow[];
+  venue_choices: { event_id: string }[] | null;
 };
 
 function map(r: Row): CandidateRecord {
@@ -170,12 +179,14 @@ function map(r: Row): CandidateRecord {
     contactEmail: r.contact_email,
     contactWebsite: r.contact_website,
     maxGuests: venue?.max_guests ?? null,
-    availability: AVAILABILITY_OPTIONS.find((o) => o.value === venue?.availability)?.value ?? null,
-    availabilityNote: venue?.availability_note ?? null,
+    airportMinutes: venue?.airport_minutes ?? null,
+    availability: parseAvailability(r.availability),
     place: savedPlace(r),
     scores: venueScores(venue),
     version: r.version,
     stage: isPipelineStage(r.stage) ? r.stage : "saved",
+    heldUntil: r.held_until,
+    chosenEventIds: (r.venue_choices ?? []).map((v) => v.event_id),
   };
 }
 
@@ -257,4 +268,21 @@ export async function loadVenueScoreboard(
     id: r.id,
     scores: venueScores(Array.isArray(r.venues) ? r.venues[0] : r.venues),
   }));
+}
+
+/** The dates a venue or vendor has said it is free, earliest first, as YYYY-MM-DD. */
+export async function loadAvailableDates(
+  workspaceId: string,
+  candidateId: string,
+): Promise<string[]> {
+  const supabase = await createUserClient();
+  const { data, error } = await supabase
+    .from("candidate_available_dates")
+    .select("available_on")
+    .eq("wedding_id", workspaceId)
+    .eq("candidate_id", candidateId)
+    .order("available_on", { ascending: true })
+    .limit(MAX_AVAILABLE_DATES);
+  if (error) throw new Error("Could not load the available dates");
+  return data.map((r) => r.available_on);
 }

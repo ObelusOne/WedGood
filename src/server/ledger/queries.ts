@@ -9,8 +9,14 @@ export type CommitmentRecord = {
   title: string;
   amountMinor: number;
   currency: string;
-  status: "active" | "superseded" | "cancelled";
+  /** "voided" is a booking entered by mistake (FLOW-6). */
+  status: "active" | "superseded" | "cancelled" | "voided";
   signedOn: string | null;
+  /** When it was cancelled or marked as a mistake, and why (the reason is required for a mistake). */
+  closedAt: string | null;
+  closeReason: string | null;
+  /** Cancelled only: what is still owed or forfeited; null while not known (never read as zero). */
+  cancelOwedMinor: number | null;
   supersedesId: string | null;
   version: number;
   createdAt: string;
@@ -71,7 +77,7 @@ export async function loadLedger(workspaceId: string): Promise<LedgerData> {
     supabase
       .from("commitments")
       .select(
-        "id, candidate_id, proposal_id, title, amount_minor, currency, status, signed_on, supersedes_id, version, created_at",
+        "id, candidate_id, proposal_id, title, amount_minor, currency, status, signed_on, supersedes_id, version, created_at, closed_at, close_reason, cancel_owed_minor",
       )
       .eq("wedding_id", workspaceId)
       .order("created_at")
@@ -122,13 +128,18 @@ export async function loadLedger(workspaceId: string): Promise<LedgerData> {
       title: c.title,
       amountMinor: c.amount_minor,
       currency: c.currency,
+      // An unrecognised status is never read as active.
       status:
-        c.status === "superseded"
-          ? "superseded"
-          : c.status === "cancelled"
-            ? "cancelled"
-            : "active",
+        c.status === "active" ||
+        c.status === "superseded" ||
+        c.status === "cancelled" ||
+        c.status === "voided"
+          ? c.status
+          : "superseded",
       signedOn: c.signed_on,
+      closedAt: c.closed_at,
+      closeReason: c.close_reason,
+      cancelOwedMinor: c.cancel_owed_minor,
       supersedesId: c.supersedes_id,
       version: c.version,
       createdAt: c.created_at,

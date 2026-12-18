@@ -5,6 +5,8 @@ import {
   type AttentionItem,
   type EventFacts,
   type InvoiceFacts,
+  type ScheduledPaymentFacts,
+  type PendingFacts,
   type StoredItemFacts,
 } from "@/domain/attention/attention";
 import {
@@ -14,9 +16,11 @@ import {
   type HistoryLine,
   type StoredRow,
 } from "@/domain/attention/history";
-import { todayInZone } from "@/domain/dates/date-only";
+import { todayInZone, type DateOnly } from "@/domain/dates/date-only";
 import { effectiveCapacity } from "@/domain/events/location";
 import { invoiceRows } from "@/domain/ledger/invoices";
+import { scheduledPayments } from "@/features/ledger/view";
+import { loadLedger } from "@/server/ledger/queries";
 import { hasCapability, type WorkspaceAccess } from "@/server/auth/workspace-guard";
 import { loadEventDemand } from "@/server/events/demand";
 import { loadGuarantees } from "@/server/events/guarantee";
@@ -144,6 +148,7 @@ async function loadInvoiceFacts(workspaceId: string, today: string): Promise<Inv
     return [
       {
         id: r.id,
+        commitmentId: r.commitmentId,
         number: r.number,
         bookingTitle: b.title,
         currency: b.currency,
@@ -152,6 +157,40 @@ async function loadInvoiceFacts(workspaceId: string, today: string): Promise<Inv
       },
     ];
   });
+}
+
+/**
+ * Scheduled payments on active bookings and what recorded payments leave uncovered (FLOW-3), by the
+ * same oldest-first matching as the booking page. Visible to every member, like payments.
+ */
+async function loadScheduledPaymentFacts(
+  workspaceId: string,
+  today: DateOnly,
+): Promise<ScheduledPaymentFacts[]> {
+  return scheduledPayments(await loadLedger(workspaceId), today);
+}
+
+/**
+ * Open venues and vendors with a courtesy hold or a choice (VEN-1). The hold is cleared by the
+ * database once a record is booked or passed, so a set date always belongs to an open record.
+ */
+async function loadPendingFacts(wid: string, timezone: string): Promise<PendingFacts[]> {
+  const supabase = await createUserClient();
+  const { data, error } = await supabase
+    .from("candidates")
+    .select("id, name, kind, stage, held_until, stage_changed_at")
+    .eq("wedding_id", wid)
+    .is("archived_at", null)
+    .or("held_until.not.is.null,stage.eq.chosen")
+    .limit(500);
+  if (error) throw new Error("Could not load holds and choices");
+  return data.map((r) => ({
+    id: r.id,
+    name: r.name,
+    kind: r.kind === "venue" ? "venue" : "vendor",
+    heldUntil: r.held_until,
+    chosenOn: r.stage === "chosen" ? todayInZone(timezone, new Date(r.stage_changed_at)) : null,
+  }));
 }
 
 /**
@@ -169,16 +208,27 @@ export async function loadAttention(
   const canGuests = hasCapability(access, "guests.manage");
   const today = todayInZone(timezone);
 
-  const [labels, locations, venues, bookedVenues, vendorData, invoices, dismissals] =
-    await Promise.all([
-      loadEventLabels(wid),
-      loadEventLocations(wid),
-      loadVenueOptions(wid),
-      loadBookedVenueIds(wid),
-      loadEventVendorData(wid),
-      loadInvoiceFacts(wid, today),
-      loadDismissals(wid),
-    ]);
+  const [
+    labels,
+    locations,
+    venues,
+    bookedVenues,
+    vendorData,
+    invoices,
+    dismissals,
+    pending,
+    scheduledPayments,
+  ] = await Promise.all([
+    loadEventLabels(wid),
+    loadEventLocations(wid),
+    loadVenueOptions(wid),
+    loadBookedVenueIds(wid),
+    loadEventVendorData(wid),
+    loadInvoiceFacts(wid, today),
+    loadDismissals(wid),
+    loadPendingFacts(wid, timezone),
+    loadScheduledPaymentFacts(wid, today),
+  ]);
 
   const events: EventFacts[] = [];
   let storedItems: StoredItemFacts[] = [];
@@ -253,6 +303,8 @@ export async function loadAttention(
         worksAtEvent: (vendorData.byVendor.get(v.id) ?? []).length > 0,
       })),
     invoices,
+    pending,
+    scheduledPayments,
   });
   const { visible, dismissed } = applyDismissals(items, dismissals);
   return { visible, dismissed, canAct: canGuests };

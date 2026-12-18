@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ButtonLink } from "@/components/ui/button";
 import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
 import { Card } from "@/components/ui/card";
@@ -6,6 +7,7 @@ import { Clock, FileText, UserRound } from "lucide-react";
 import { CollectionView, IconTile } from "@/components/ui/collection-view";
 import { ViewToggle } from "@/components/ui/view-toggle";
 import { presetDef } from "@/domain/packages/catalog";
+import { downloadHref, freshCopyHref, madeOn } from "@/features/packages/links";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadPackages, packageFreshness } from "@/server/packages/queries";
 import { pageView } from "@/server/display/view";
@@ -28,12 +30,6 @@ export default async function PackagesPage({
   const allowed = hasCapability(access, "exports.create");
   const packages = allowed ? await loadPackages(access.wedding.id) : [];
   const freshness = allowed ? await packageFreshness(access.wedding.id, packages) : new Map();
-  const when = (iso: string) =>
-    new Intl.DateTimeFormat("en-US", {
-      dateStyle: "medium",
-      timeStyle: "short",
-      timeZone: "UTC",
-    }).format(new Date(iso));
 
   return (
     <div className="space-y-6">
@@ -54,7 +50,10 @@ export default async function PackagesPage({
             <Card>
               <p className="text-body-md text-ink-muted">
                 No packages yet. Create one to hand a caterer their headcount, or keep a dated copy
-                of your budget.
+                of your budget.{" "}
+                <Link href={`${base}/plan/packages/new`} className={link}>
+                  Choose who it&apos;s for
+                </Link>
               </p>
             </Card>
           ) : (
@@ -99,21 +98,35 @@ export default async function PackagesPage({
                       {
                         key: "made",
                         icon: Clock,
-                        value: `${when(p.createdAt)} UTC`,
+                        value: madeOn(p.createdAt),
                         sort: p.createdAt,
                       },
                       { key: "revision", value: p.revision },
                     ],
-                    actions: p.artifacts.map((a) => (
-                      <a
-                        key={a.format}
-                        href={`${base}/plan/packages/${p.id}/download?format=${a.format}`}
-                        className={`${link} inline-flex min-h-11 items-center px-1`}
-                      >
-                        Download {a.format.toUpperCase()}
-                        <span className="sr-only"> of {p.title}</span>
-                      </a>
-                    )),
+                    actions: [
+                      ...p.artifacts.map((a) => (
+                        <a
+                          key={a.format}
+                          href={downloadHref(base, p.id, a.format)}
+                          className={`${link} inline-flex min-h-11 items-center px-1`}
+                        >
+                          Download {a.format.toUpperCase()}
+                          <span className="sr-only"> of {p.title}</span>
+                        </a>
+                      )),
+                      ...(state === "stale"
+                        ? [
+                            <Link
+                              key="fresh"
+                              href={freshCopyHref(base, p)}
+                              className={`${link} inline-flex min-h-11 items-center px-1`}
+                            >
+                              Make a fresh copy
+                              <span className="sr-only"> of {p.title}</span>
+                            </Link>,
+                          ]
+                        : []),
+                    ],
                   };
                 })}
               />

@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
+import { ChevronDown } from "lucide-react";
+import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { CollectionView, Initials } from "@/components/ui/collection-view";
 import { TrayButton } from "@/components/ui/tray";
 import { ViewToggle } from "@/components/ui/view-toggle";
 import {
+  MEMBERSHIP_ROLES,
+  ROLE_DESCRIPTIONS,
   ROLE_LABELS,
   assignableRoles,
   GRANT_LABELS,
@@ -22,6 +26,7 @@ import {
   RoleForm,
   ShareTotalsForm,
 } from "@/features/members/member-controls";
+import { SettingsScopeNote } from "@/features/workspace/settings-scope-note";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { listPendingInvites } from "@/server/members/queries";
 import { createUserClient } from "@/server/supabase/server";
@@ -60,14 +65,13 @@ export default async function MembersPage({
 
   return (
     <div className="space-y-8">
-      <header className="workspace-page-summary space-y-2">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          People and access
-        </h1>
-        <p className="text-body-lg text-ink-muted">
-          Everyone here can open this workspace. What they can do depends on their role.
-        </p>
-      </header>
+      <div className="space-y-3">
+        <WorkspacePageHeading
+          title="People and access"
+          description="Everyone here can open this wedding. What they can do depends on their role."
+        />
+        <SettingsScopeNote scope="wedding" />
+      </div>
 
       <section aria-labelledby="members-heading" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -181,7 +185,7 @@ export default async function MembersPage({
                   ],
                   fields: [
                     { key: "email", value: p.m.email && p.m.email !== p.name ? p.m.email : null },
-                    { key: "access", value: p.summary },
+                    { key: "access", value: p.summary ?? ROLE_DESCRIPTIONS[p.m.role] },
                   ],
                   actions: p.hasControls ? (
                     <TrayButton
@@ -216,6 +220,7 @@ export default async function MembersPage({
                       </div>
                       {badge(p.m.role)}
                     </div>
+                    <p className="text-body-sm text-ink-muted">{ROLE_DESCRIPTIONS[p.m.role]}</p>
                     {p.controls}
                   </Card>
                 </li>
@@ -224,6 +229,27 @@ export default async function MembersPage({
           );
         })()}
       </section>
+
+      <details
+        className="group rounded-card border border-border-hairline bg-surface"
+        data-testid="role-guide"
+      >
+        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-label-lg font-semibold [&::-webkit-details-marker]:hidden">
+          What each role can do
+          <ChevronDown
+            aria-hidden="true"
+            className="size-5 shrink-0 text-ink-muted transition-transform group-open:rotate-180 motion-reduce:transition-none"
+          />
+        </summary>
+        <dl className="space-y-3 px-4 pb-4">
+          {MEMBERSHIP_ROLES.map((role) => (
+            <div key={role}>
+              <dt className="font-semibold">{ROLE_LABELS[role]}</dt>
+              <dd className="text-body-md text-ink-muted">{ROLE_DESCRIPTIONS[role]}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
 
       <section aria-labelledby="totals-heading" className="space-y-3">
         <h2 id="totals-heading" className="font-serif text-headline-sm">

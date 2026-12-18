@@ -11,13 +11,19 @@ import {
   type HouseholdEditData,
 } from "@/server/guests/actions";
 
-/** Keep guest saves from discarding an open household edit. */
+const BLOCKED = "household-editor-blocked";
+
+/**
+ * Keep guest saves from discarding an open household edit: the guest is not saved, focus moves to
+ * the household's own Save, and the picker says why.
+ */
 export function guardHouseholdEditor(event: FormEvent<HTMLFormElement>) {
   const editor = event.currentTarget.querySelector<HTMLElement>("[data-household-editor]");
   if (editor) {
     event.preventDefault();
     event.stopPropagation();
-    editor.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
+    editor.dispatchEvent(new Event(BLOCKED));
+    editor.querySelector<HTMLButtonElement>("[data-household-save]:not([disabled])")?.focus();
   }
 }
 
@@ -27,14 +33,18 @@ export function HouseholdPicker({
   defaultValue = "",
   error,
   hint,
+  onSelectionChange,
 }: {
   workspaceId: string;
   householdNames: readonly string[];
   defaultValue?: string;
   error?: string | undefined;
   hint: string;
+  /** The chosen household name (trimmed) and whether it already exists, whenever either changes. */
+  onSelectionChange?: (name: string, exists: boolean) => void;
 }) {
   const id = useId();
+  const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const [selection, setSelection] = useState(defaultValue);
@@ -56,6 +66,21 @@ export function HouseholdPicker({
     }
   }, [editor, pending]);
   const existing = names.some((name) => name.toLowerCase() === normalized.toLowerCase());
+  const reportRef = useRef(onSelectionChange);
+  useEffect(() => {
+    reportRef.current = onSelectionChange;
+  });
+  useEffect(() => {
+    reportRef.current?.(normalized, existing);
+  }, [normalized, existing]);
+  useEffect(() => {
+    const node = root.current;
+    if (!node) return;
+    const explain = () =>
+      setMessage("Save or cancel the household information first. The guest hasn't been saved.");
+    node.addEventListener(BLOCKED, explain);
+    return () => node.removeEventListener(BLOCKED, explain);
+  }, []);
 
   async function open() {
     setPending(true);
@@ -115,7 +140,11 @@ export function HouseholdPicker({
   }
 
   return (
-    <div className="space-y-2" data-household-editor={editor || pending ? "" : undefined}>
+    <div
+      ref={root}
+      className="space-y-2"
+      data-household-editor={editor || pending ? "" : undefined}
+    >
       <TextField
         label="Household (optional)"
         labelAction={
@@ -203,7 +232,7 @@ export function HouseholdPicker({
             error={errors.notes}
           />
           <div className="flex flex-wrap gap-2">
-            <Button onClick={save} disabled={pending}>
+            <Button onClick={save} disabled={pending} data-household-save="">
               {pending ? "Saving household…" : "Save household"}
             </Button>
             <Button

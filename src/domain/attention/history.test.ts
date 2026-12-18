@@ -22,6 +22,7 @@ function storedItem(id = "s1", occurrences = 3): AttentionItem {
     venues: [],
     vendors: [],
     invoices: [],
+    pending: [],
     eventCount: 1,
   });
   if (!item) throw new Error("no item");
@@ -37,6 +38,7 @@ function venueItem(): AttentionItem {
     venues: [{ id: "v1", name: "Hall", booked: true, usedByEvent: false }],
     vendors: [],
     invoices: [],
+    pending: [],
     eventCount: 1,
   });
   if (!item) throw new Error("no item");

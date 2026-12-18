@@ -1,4 +1,5 @@
 import "server-only";
+import { isNeedKey, type NeedKey } from "@/domain/inclusions/needs";
 import type { ProposalLine } from "@/domain/proposals/normalize";
 import { createUserClient } from "@/server/supabase/server";
 
@@ -14,11 +15,11 @@ export type ProposalRecord = {
   status: "open" | "declined";
   version: number;
   archived: boolean;
-  lines: (ProposalLine & { evidence: string | null })[];
+  lines: (ProposalLine & { evidence: string | null; need: NeedKey | null })[];
 };
 
 const COLUMNS =
-  "id, candidate_id, title, currency, received_on, valid_until, source_url, notes, status, version, archived_at, proposal_lines(id, position, created_at, description, cost_mode, amount_minor, quantity, min_qty, max_qty, rate_bp, percent_base, required, certainty, included_in_line_id, evidence)";
+  "id, candidate_id, title, currency, received_on, valid_until, source_url, notes, status, version, archived_at, proposal_lines(id, position, created_at, description, cost_mode, amount_minor, quantity, min_qty, max_qty, rate_bp, percent_base, required, certainty, included_in_line_id, evidence, need)";
 
 type LineRow = {
   id: string;
@@ -36,6 +37,7 @@ type LineRow = {
   certainty: string;
   included_in_line_id: string | null;
   evidence: string | null;
+  need: string | null;
 };
 type Row = {
   id: string;
@@ -71,6 +73,7 @@ function map(r: Row): ProposalRecord {
       certainty: l.certainty === "estimated" ? ("estimated" as const) : ("quoted" as const),
       includedInLineId: l.included_in_line_id,
       evidence: l.evidence,
+      need: isNeedKey(l.need) ? l.need : null,
     }));
   return {
     id: r.id,

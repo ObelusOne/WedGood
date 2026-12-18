@@ -12,7 +12,11 @@ import {
   type BookingInput,
 } from "@/domain/ledger/input";
 import { ForbiddenError, requireCapability } from "@/server/auth/workspace-guard";
+import { bookingCostNeed } from "@/domain/ledger/booking-cost";
+import { parseCancelInput, parseVoidReason } from "@/domain/ledger/cancellation";
+import { parseMajorToMinor } from "@/domain/wedding/settings";
 import { loadBudget } from "@/server/budget/queries";
+import { loadCandidate } from "@/server/candidates/queries";
 import { createUserClient } from "@/server/supabase/server";
 import { loadWeddingSettings } from "@/server/workspace/queries";
 import { friendlyLedgerError } from "./errors";
@@ -75,18 +79,29 @@ const bookingArgs = (b: BookingInput) => ({
   ...(b.signedOn !== null && { p_signed_on: b.signedOn }),
 });
 
-/** Costs a new or amended booking may cover: not covered by another booking, no direct payments. */
-async function coverableItemIds(workspaceId: string, ignoreCommitment?: string) {
+/**
+ * Costs a booking may cover: not covered by another booking. An amendment also needs costs with no
+ * payments of their own; a new booking may take those and moves the payments onto itself (FLOW-1).
+ */
+async function coverableItems(
+  workspaceId: string,
+  options: { ignoreCommitment?: string; includePaid: boolean },
+) {
   const [budget, ledger] = await Promise.all([loadBudget(workspaceId), loadLedger(workspaceId)]);
   const covered = new Set(
     ledger.allocations
-      .filter((a) => a.active && a.commitmentId !== ignoreCommitment)
+      .filter((a) => a.active && a.commitmentId !== options.ignoreCommitment)
       .map((a) => a.budgetItemId),
   );
-  const paid = new Set(
-    ledger.payments.filter((p) => !p.voided && p.budgetItemId !== null).map((p) => p.budgetItemId),
+  const direct = ledger.payments.filter((p) => p.budgetItemId !== null);
+  const live = new Set(direct.filter((p) => !p.voided).map((p) => p.budgetItemId));
+  const withPayments = new Set(direct.map((p) => p.budgetItemId as string));
+  const ids = new Set(
+    budget.items
+      .map((i) => i.id)
+      .filter((id) => !covered.has(id) && (options.includePaid || !live.has(id))),
   );
-  return new Set(budget.items.map((i) => i.id).filter((id) => !covered.has(id) && !paid.has(id)));
+  return { ids, withPayments };
 }
 
 // ---------------------------------------------------------------- booking
@@ -116,12 +131,21 @@ export async function bookCommitment(
   if (denied) return denied;
 
   const settings = await loadWeddingSettings(ids.data.workspaceId);
-  const parsed = parseBookingInput(
-    values,
-    settings.baseCurrency,
-    await coverableItemIds(ids.data.workspaceId),
-  );
+  const coverable = await coverableItems(ids.data.workspaceId, { includePaid: true });
+  const parsed = parseBookingInput(values, settings.baseCurrency, coverable.ids, {
+    allowNewCost: true,
+    deposit: { today: todayInZone(settings.timezone) },
+  });
   if (!parsed.ok) return fail("Please check the highlighted details.", parsed.errors, values);
+  const booking = parsed.value;
+  // The created cost estimates the vendor's need (VEN-2); read from the record, not the form.
+  const candidate = booking.newCost
+    ? await loadCandidate(ids.data.workspaceId, ids.data.candidateId)
+    : null;
+  const need = candidate
+    ? bookingCostNeed(candidate.kind === "venue" ? "venue" : candidate.category)
+    : null;
+  const movePayments = booking.allocations.some((a) => coverable.withPayments.has(a.itemId));
 
   const supabase = await createUserClient();
   const { data, error } = await supabase.rpc("book_commitment", {
@@ -130,7 +154,22 @@ export async function bookCommitment(
     p_expected_candidate_version: ids.data.version,
     p_idempotency_key: ids.data.key,
     ...(ids.data.proposalId !== "" && { p_proposal: ids.data.proposalId }),
-    ...bookingArgs(parsed.value),
+    ...bookingArgs(booking),
+    ...(booking.newCost && {
+      p_new_cost: {
+        categoryName: booking.newCost.categoryName,
+        name: booking.newCost.name,
+        ...(need !== null && { need }),
+      },
+    }),
+    ...(booking.deposit && {
+      p_deposit: {
+        amountMinor: booking.deposit.amountMinor,
+        paidOn: booking.deposit.paidOn,
+        ...(booking.deposit.method !== null && { method: booking.deposit.method }),
+      },
+    }),
+    ...(movePayments && { p_move_payments: true }),
   });
   if (error || typeof data !== "string") return fail(friendlyLedgerError(error ?? {}), {}, values);
   refresh(ids.data.workspaceId);
@@ -156,7 +195,12 @@ export async function amendCommitment(
   const parsed = parseBookingInput(
     values,
     settings.baseCurrency,
-    await coverableItemIds(ids.data.workspaceId, ids.data.commitmentId),
+    (
+      await coverableItems(ids.data.workspaceId, {
+        includePaid: false,
+        ignoreCommitment: ids.data.commitmentId,
+      })
+    ).ids,
   );
   if (!parsed.ok) return fail("Please check the highlighted details.", parsed.errors, values);
 
@@ -364,4 +408,111 @@ export async function voidInvoice(
   if (error) return fail(friendlyLedgerError(error), {}, values);
   refresh(ids.data.workspaceId);
   return { status: "ok", message: "Marked as entered by mistake." };
+}
+
+// ---------------------------------------------------------------- undo or cancel (FLOW-6)
+
+const closeIds = (form: FormData) =>
+  z.object({ workspaceId: uuid, commitmentId: uuid, version }).safeParse({
+    workspaceId: form.get("workspaceId"),
+    commitmentId: form.get("commitmentId"),
+    version: form.get("version"),
+  });
+
+/** Entered by mistake: the booking stops counting; the record stays with the reason. */
+export async function voidBooking(
+  _: LedgerActionState,
+  form: FormData,
+): Promise<LedgerActionState> {
+  const values = readValues(form, ["reason"]);
+  const ids = closeIds(form);
+  if (!ids.success) return fail("Reload the page and try again.", {}, values);
+  const denied = await authorize(ids.data.workspaceId);
+  if (denied) return denied;
+  const reason = parseVoidReason(values.reason);
+  if (!reason.ok) return fail("Please check the highlighted details.", { reason: reason.error }, values);
+
+  const supabase = await createUserClient();
+  const { error } = await supabase.rpc("void_commitment", {
+    p_wedding: ids.data.workspaceId,
+    p_commitment: ids.data.commitmentId,
+    p_expected_version: ids.data.version,
+    p_reason: reason.reason,
+  });
+  if (error) return fail(friendlyLedgerError(error), {}, values);
+  refresh(ids.data.workspaceId);
+  return { status: "ok", message: "Marked as entered by mistake. It no longer counts anywhere." };
+}
+
+/** A real cancellation, with what is still owed confirmed or marked not known yet. */
+export async function cancelBooking(
+  _: LedgerActionState,
+  form: FormData,
+): Promise<LedgerActionState> {
+  const values = readValues(form, ["owedMode", "owed", "reason"]);
+  const ids = closeIds(form);
+  if (!ids.success) return fail("Reload the page and try again.", {}, values);
+  const denied = await authorize(ids.data.workspaceId);
+  if (denied) return denied;
+
+  const [settings, budget, ledger] = await Promise.all([
+    loadWeddingSettings(ids.data.workspaceId),
+    loadBudget(ids.data.workspaceId),
+    loadLedger(ids.data.workspaceId),
+  ]);
+  // Only costs this booking created and still covers may be removed with it.
+  const created = new Set(
+    ledger.allocations
+      .filter((a) => a.commitmentId === ids.data.commitmentId && a.active)
+      .map((a) => a.budgetItemId)
+      .filter((id) => budget.items.find((i) => i.id === id)?.origin === "booking"),
+  );
+  const archive = form.getAll("archive").filter((v): v is string => typeof v === "string");
+  const parsed = parseCancelInput({ ...values, archive }, settings.baseCurrency, created);
+  if (!parsed.ok) return fail("Please check the highlighted details.", parsed.errors, values);
+
+  const supabase = await createUserClient();
+  const { error } = await supabase.rpc("cancel_commitment", {
+    p_wedding: ids.data.workspaceId,
+    p_commitment: ids.data.commitmentId,
+    p_expected_version: ids.data.version,
+    ...(parsed.value.owedMinor !== null && { p_owed_minor: parsed.value.owedMinor }),
+    p_owed_unknown: parsed.value.owedMinor === null,
+    p_reason: parsed.value.reason,
+    p_archive_costs: parsed.value.archiveCostIds,
+  });
+  if (error) return fail(friendlyLedgerError(error), {}, values);
+  refresh(ids.data.workspaceId);
+  return { status: "ok", message: "Booking cancelled. Nothing was sent to them." };
+}
+
+/** Records or corrects what a cancelled booking still owes, once the terms are known. */
+export async function setCancellationOwed(
+  _: LedgerActionState,
+  form: FormData,
+): Promise<LedgerActionState> {
+  const values = readValues(form, ["owed"]);
+  const ids = closeIds(form);
+  if (!ids.success) return fail("Reload the page and try again.", {}, values);
+  const denied = await authorize(ids.data.workspaceId);
+  if (denied) return denied;
+  const settings = await loadWeddingSettings(ids.data.workspaceId);
+  const owed = parseMajorToMinor((values.owed ?? "").trim(), settings.baseCurrency);
+  if (owed === undefined || owed === null || owed < 0 || owed > 100_000_000) {
+    return fail(
+      "Please check the highlighted details.",
+      { owed: "Enter what you still owe or lose, like 2,500 or 0." },
+      values,
+    );
+  }
+  const supabase = await createUserClient();
+  const { error } = await supabase.rpc("set_cancellation_owed", {
+    p_wedding: ids.data.workspaceId,
+    p_commitment: ids.data.commitmentId,
+    p_expected_version: ids.data.version,
+    p_owed_minor: owed,
+  });
+  if (error) return fail(friendlyLedgerError(error), {}, values);
+  refresh(ids.data.workspaceId);
+  return { status: "ok", message: "Saved what you still owe." };
 }

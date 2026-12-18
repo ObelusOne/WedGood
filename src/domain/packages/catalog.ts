@@ -56,9 +56,9 @@ export const SECTIONS: readonly SectionDef[] = [
   {
     id: "vendors",
     label: "Venues and vendors",
-    description: "Who you are considering or have booked, by stage.",
+    description: "Who you are considering or have booked, by status.",
     capability: "vendors.manage",
-    shares: "Names, categories, stages and places. No prices, links or notes.",
+    shares: "Names, categories, statuses and places. No prices, links or notes.",
   },
   {
     id: "budget",

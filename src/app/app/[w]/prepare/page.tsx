@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** Prepare became Vendors (ADR-042). Keeps ?weights=1, which opens the scoring weights. */
+/** Prepare became Vendors (ADR-042); ?weights=1 goes straight to the scoring weights in Settings. */
 export default async function PreparePage({
   params,
   searchParams,
@@ -9,5 +9,8 @@ export default async function PreparePage({
   searchParams: Promise<{ weights?: string | string[] }>;
 }) {
   const { weights } = await searchParams;
-  redirect(`/app/${(await params).w}/vendors${weights === "1" ? "?weights=1" : ""}`);
+  const { w } = await params;
+  redirect(
+    weights === "1" ? `/app/${w}/settings/planning-preferences?weights=1` : `/app/${w}/vendors`,
+  );
 }

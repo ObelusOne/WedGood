@@ -14,6 +14,7 @@ import {
   type ItemField,
 } from "@/domain/budget/input";
 import { isReplyBased, type BudgetCostMode, type CountSource } from "@/domain/budget/summary";
+import { NEEDS } from "@/domain/inclusions/needs";
 import {
   addSuggestedCategories,
   archiveCategory,
@@ -329,6 +330,20 @@ export function ItemForm({
           error={errors.minQty}
         />
       )}
+      <SelectField
+        label="What does it cover?"
+        hint="Optional. Comparisons use it as your estimate for a need a venue or vendor doesn't include."
+        name="need"
+        defaultValue={v("need")}
+        error={errors.need}
+      >
+        <option value="">Not a specific need</option>
+        {NEEDS.map((n) => (
+          <option key={n.key} value={n.key}>
+            {n.label}
+          </option>
+        ))}
+      </SelectField>
       <RichNoteField
         label="Notes"
         name="notes"

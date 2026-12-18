@@ -4,7 +4,8 @@ import { useEffect } from "react";
 
 /**
  * After a form is submitted and comes back with field errors, move focus to the
- * first invalid field so keyboard and screen-reader users land on the problem.
+ * first invalid field so keyboard and screen-reader users land on the problem,
+ * opening any collapsed `<details>` section that holds it.
  * Mounted once in the workspace layout; every form that marks fields with
  * `aria-invalid` (all TextField/SelectField/TextAreaField errors do) benefits,
  * and no form needs its own effect.
@@ -30,6 +31,10 @@ export function FormErrorFocus() {
       }
       const invalid = submitted.querySelector<HTMLElement>("[aria-invalid='true']");
       if (invalid) {
+        // A field inside a collapsed section can't take focus: open every section around it first.
+        for (let el = invalid.parentElement; el; el = el.parentElement) {
+          if (el instanceof HTMLDetailsElement && !el.open) el.open = true;
+        }
         invalid.focus({ preventScroll: false });
         submitted = null;
       }

@@ -1,9 +1,9 @@
 import { AddGuestsForm } from "@/features/guests/add-guests-form";
-import { CircleAlert, Mail, Phone } from "lucide-react";
+import { CircleAlert, Mail, Phone, UserPlus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
-import { ButtonLink } from "@/components/ui/button";
+import { ActionMenu, type ActionCommand } from "@/components/ui/action-menu";
 import { TrayButton } from "@/components/ui/tray";
 import { Card } from "@/components/ui/card";
 import {
@@ -12,10 +12,15 @@ import {
   type CollectionColumn,
   type CollectionGroup,
 } from "@/components/ui/collection-view";
-import { ViewToggle } from "@/components/ui/view-toggle";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
+import { ViewMenu } from "@/components/ui/view-menu";
+import { parseSpacing, queryHref } from "@/domain/display/view";
 import { nameKey } from "@/domain/guests/import";
+import { guestHref, guestRowId, listQueryString } from "@/domain/guests/list-return";
 import {
   ANSWER_LABELS,
+  OVERALL_REPLY_LABELS,
+  REPLY_FILTER_LABELS,
   answerOf,
   describeSeat,
   isOverallReplyFilter,
@@ -33,6 +38,7 @@ import {
 import { plainNote } from "@/domain/notes/rich-notes";
 import { GuestFilters } from "@/features/guests/guest-filters";
 import { GuestRowMenu } from "@/features/guests/guest-row-menu";
+import { ReturnToRow } from "@/features/guests/return-to-row";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadEventRecords } from "@/server/events/queries";
 import { loadGuestNotes, loadGuests, type GuestRecord } from "@/server/guests/queries";
@@ -51,7 +57,13 @@ type Query = {
   event?: string;
   reply?: string;
   layout?: string;
+  spacing?: string;
+  sort?: string;
+  dir?: string;
 };
+
+/** A sort the table may honour: a column key or nothing. The table ignores keys it lacks. */
+const sortKey = (v: string | undefined) => (v && /^[a-z_]{1,32}$/.test(v) ? v : undefined);
 
 export default async function GuestsPage({
   params,
@@ -66,6 +78,7 @@ export default async function GuestsPage({
   const wid = access.wedding.id;
   const base = `/app/${wid}`;
   const layout = await pageView(wid, query, "list");
+  const spacing = parseSpacing(query.spacing);
 
   if (!hasCapability(access, "guests.manage")) {
     return (
@@ -151,27 +164,100 @@ export default async function GuestsPage({
   const eventNames = new Map(events.map((e) => [e.id, e.name]));
   const eventOrder = new Map(events.map((e, i) => [e.id, i]));
   const replyHref = (f: string) => `${base}/guests?event=${event?.id ?? ""}&reply=${f}`;
+  // The chosen event's exceptions, each a link to the filter that lists those guests.
+  const exceptions =
+    totals && replies
+      ? [
+          replies.asksMeal &&
+            totals.no_meal > 0 &&
+            reply !== "no_meal" && {
+              filter: "no_meal",
+              label: `${totals.no_meal} attending without a meal`,
+            },
+          totals.not_seated > 0 &&
+            reply !== "not_seated" && {
+              filter: "not_seated",
+              label: `${totals.not_seated} attending, not seated`,
+            },
+        ].filter((x): x is { filter: string; label: string } => Boolean(x))
+      : [];
+  // How the list is shown for this visit; filters, Clear filters and View all keep it.
+  const sort = sortKey(query.sort);
+  const presentation = {
+    layout: query.layout ? layout : undefined,
+    spacing: spacing === "compact" ? spacing : undefined,
+    sort,
+    dir: sort && query.dir === "desc" ? "desc" : sort ? "asc" : undefined,
+  };
+  const clearHref = queryHref(`${base}/guests`, {
+    view: showArchived ? "archived" : undefined,
+    ...presentation,
+    event: event?.id,
+  });
+  const criteria = [
+    q && `“${q}”`,
+    event && isReplyFilter(reply)
+      ? REPLY_FILTER_LABELS[reply]
+      : isOverallReplyFilter(reply)
+        ? OVERALL_REPLY_LABELS[reply]
+        : "",
+    age === "adult" ? "Adults" : age === "child" ? "Children" : "",
+    tag && `Tag: ${tag}`,
+  ].filter((c): c is string => Boolean(c));
+
+  // Import and download are page actions (RD-05A); an empty list also offers import in its body.
+  const pageActions: ActionCommand[] = [
+    { key: "import", label: "Import a spreadsheet", href: `${base}/guests/import` },
+    ...(active.length > 0
+      ? [
+          {
+            key: "csv",
+            label: "Download the list as CSV",
+            href: `${base}/guests/export`,
+            download: true,
+          },
+        ]
+      : []),
+  ];
+  // Each guest link carries this view, so the guest's page can return to it (and to the row).
+  const listQuery = listQueryString(query);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <WorkspacePageHeading
+        variant="collection"
         title="Guest list"
         description={
           active.length > 0 && (
             <>
-              {active.length} {active.length === 1 ? "guest" : "guests"} · {activeHouseholds}{" "}
-              {activeHouseholds === 1 ? "household" : "households"} · {adults}{" "}
-              {adults === 1 ? "adult" : "adults"} · {children}{" "}
-              {children === 1 ? "child" : "children"}
-              {active.length - adults - children > 0 &&
-                ` · ${active.length - adults - children} age unspecified`}
+              {active.length} {active.length === 1 ? "guest" : "guests"}
+              {/* Phones keep the title row to one line: households head the groups below, and the
+                  Adult or child filter has the ages. */}
+              <span className="hidden sm:inline">
+                {" "}
+                · {activeHouseholds} {activeHouseholds === 1 ? "household" : "households"} ·{" "}
+                {adults} {adults === 1 ? "adult" : "adults"} · {children}{" "}
+                {children === 1 ? "child" : "children"}
+                {active.length - adults - children > 0 &&
+                  ` · ${active.length - adults - children} age unspecified`}
+              </span>
             </>
           )
         }
         actions={
           <>
             <TrayButton
-              label="Add a guest"
+              // Phones: an add-person icon and "Add", so the title, this and the page menu share
+              // one row at 320px. The name stays "Add a guest" (the visible word starts it).
+              label={
+                <>
+                  <UserPlus aria-hidden="true" className="size-4 sm:hidden" />
+                  <span>
+                    Add<span className="sr-only sm:not-sr-only">&nbsp;a guest</span>
+                  </span>
+                </>
+              }
+              className="gap-2 px-4 sm:px-6"
               title="Add a guest"
               openOnParam="add"
               description="Add one or more people at a time. Only a name is required."
@@ -182,14 +268,13 @@ export default async function GuestsPage({
                 showPrivate={canSeePrivate}
               />
             </TrayButton>
-            <ButtonLink href={`${base}/guests/import`} variant="outline">
-              Import a spreadsheet
-            </ButtonLink>
+            <ActionMenu name="Guest list" label="Guest list actions" groups={[pageActions]} />
           </>
         }
       />
+      <ReturnToRow />
 
-      <section aria-labelledby="list" className="space-y-4">
+      <section aria-labelledby="list" className="space-y-3 sm:space-y-4">
         {data.guests.length > 0 && (
           <>
             <GuestFilters
@@ -203,86 +288,114 @@ export default async function GuestsPage({
               reply={reply}
               asksMeal={replies?.asksMeal ?? false}
               showArchived={showArchived}
-              filtering={filtering || event !== undefined}
-              layout={query.layout ? layout : undefined}
+              presentation={presentation}
+              clearHref={clearHref}
+              view={
+                <ViewMenu
+                  label="Guest list view"
+                  path={`${base}/guests`}
+                  query={query}
+                  view={layout}
+                  spacing={spacing}
+                />
+              }
             />
 
             {overallTotals && (
-              <p className="text-body-sm text-ink-muted">
-                All events: {overallTotals.yes} attending an event · {overallTotals.waiting} waiting
-                on an answer · {overallTotals.no} not attending any · {overallTotals.not_invited}{" "}
-                not invited to any
+              <p className="-mt-1 text-body-sm text-ink-muted sm:-mt-2">
+                {/* A guest can be in more than one group (attending one event, waiting on another). */}
+                <span className="sm:hidden">
+                  Across events: {overallTotals.yes} attending · {overallTotals.waiting} waiting ·{" "}
+                  {overallTotals.no} not attending any · {overallTotals.not_invited} not invited
+                </span>
+                <span className="hidden sm:inline">
+                  All events: {overallTotals.yes} attending an event · {overallTotals.waiting}{" "}
+                  waiting on an answer · {overallTotals.no} not attending any ·{" "}
+                  {overallTotals.not_invited} not invited to any
+                </span>
               </p>
             )}
             {event && totals && (
-              <div className="space-y-1 text-body-sm">
+              <div className="-mt-1 flex flex-wrap items-center gap-x-4 text-body-sm sm:-mt-2">
                 <p className="text-ink-muted">
                   {event.name}: {totals.yes} attending · {totals.waiting} waiting · {totals.no} not
                   attending · {totals.not_invited} not invited
                 </p>
-                {(totals.not_seated > 0 || (replies?.asksMeal && totals.no_meal > 0)) && (
-                  <ul className="flex flex-wrap gap-x-4">
-                    {replies?.asksMeal && totals.no_meal > 0 && reply !== "no_meal" && (
-                      <li>
+                {/* Separate 44px targets: inline links on wrapped lines would overlap. */}
+                {exceptions.length > 0 && (
+                  <ul
+                    className="flex flex-wrap gap-x-4"
+                    aria-label={`Needs attention for ${event.name}`}
+                  >
+                    {exceptions.map((x) => (
+                      <li key={x.filter}>
                         <Link
-                          href={replyHref("no_meal")}
+                          href={replyHref(x.filter)}
                           className={`${link} inline-flex min-h-11 items-center`}
                         >
-                          {totals.no_meal} attending without a meal
+                          {x.label}
                         </Link>
                       </li>
-                    )}
-                    {totals.not_seated > 0 && reply !== "not_seated" && (
-                      <li>
-                        <Link
-                          href={replyHref("not_seated")}
-                          className={`${link} inline-flex min-h-11 items-center`}
-                        >
-                          {totals.not_seated} attending, not seated
-                        </Link>
-                      </li>
-                    )}
+                    ))}
                   </ul>
                 )}
               </div>
             )}
           </>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div>
-            <h2 id="list" className="font-serif text-headline-sm">
-              {showArchived ? "Archived guests" : "Your guests"}
-            </h2>
-            {data.guests.length > 0 && (
-              <p role="status" className="text-body-sm text-ink-muted">
-                Showing {visible.length} {visible.length === 1 ? "guest" : "guests"}
-                {filtering ? " that match" : ""}.
-              </p>
-            )}
-          </div>
+        {/* The page title already names the list, so the heading and count are spoken only, unless
+            the list is narrowed or archived; then the block takes no space (absolute). */}
+        <div className={filtering || showArchived ? undefined : "sr-only"}>
+          <h2 id="list" className={showArchived ? "font-serif text-headline-sm" : "sr-only"}>
+            {showArchived ? "Archived guests" : "Your guests"}
+          </h2>
+          {/* The heading counts the whole list, so the count is spoken but only shown when narrowed. */}
           {data.guests.length > 0 && (
-            <div className="flex flex-wrap items-center gap-3">
-              <ViewToggle
-                label="Guest list view"
-                path={`${base}/guests`}
-                query={query}
-                view={layout}
-              />
-            </div>
+            <p
+              role="status"
+              className={filtering || showArchived ? "text-body-sm text-ink-muted" : "sr-only"}
+            >
+              Showing {visible.length} {visible.length === 1 ? "guest" : "guests"}
+              {filtering ? " that match" : ""}.
+            </p>
           )}
         </div>
 
         {ordered.length === 0 ? (
-          <Card>
-            <p className="text-body-md text-ink-muted">
-              {data.guests.length === 0
-                ? "No guests yet. Use Add a guest above, or import a spreadsheet."
-                : "No guests match. Try clearing the filters."}
-            </p>
-          </Card>
+          data.guests.length === 0 ? (
+            <CollectionEmpty kind="none" title="No guests yet" testId="guest-empty">
+              <p>Add guests one at a time, or bring in a whole list from a spreadsheet.</p>
+              <p className="mt-2">
+                <Link
+                  href={`${base}/guests/import`}
+                  className={`${link} inline-flex min-h-11 items-center`}
+                >
+                  Import a spreadsheet
+                </Link>
+              </p>
+            </CollectionEmpty>
+          ) : filtering ? (
+            <CollectionEmpty
+              kind="no-matches"
+              title={showArchived ? "No archived guests match." : "No guests match."}
+              criteria={criteria}
+              clearHref={clearHref}
+              testId="guest-empty"
+            />
+          ) : showArchived ? (
+            <CollectionEmpty kind="none" title="No archived guests" testId="guest-empty">
+              Guests you remove from the wedding are kept here, with their history.
+            </CollectionEmpty>
+          ) : (
+            <CollectionEmpty kind="none" title="No guests on the list" testId="guest-empty">
+              Everyone you added has been removed from the wedding. Add a guest, or restore one from
+              the archived guests.
+            </CollectionEmpty>
+          )
         ) : (
           <CollectionView
             view={layout}
+            spacing={spacing}
             label={showArchived ? "Archived guests" : "Your guests"}
             titleLabel="Guest"
             titleStyle="sans"
@@ -290,6 +403,7 @@ export default async function GuestsPage({
             testId="guest-collection"
             sorting={{ path: `${base}/guests`, query }}
             groupLabel="Household"
+            inlineStatus
             columns={
               [
                 { key: "email", label: "Email" },
@@ -330,14 +444,21 @@ export default async function GuestsPage({
                   const note = notes?.get(g.id);
                   const showNote =
                     guestReply !== undefined && guestReply.answer !== "no" && hasNote(note);
-                  const ageTags = <AgeTags guest={g} />;
-                  const hasAgeTags = Boolean(g.ageGroup || g.tags.length > 0);
+                  // Rows keep to names, households and replies (RD-05A): tags only. Age is in
+                  // the table, the grid's cards and the Adult or child filter.
+                  const ageTags = (
+                    <AgeTags guest={layout === "grid" ? g : { ...g, ageGroup: null }} />
+                  );
+                  const hasAgeTags = Boolean(
+                    (layout === "grid" && g.ageGroup) || g.tags.length > 0,
+                  );
                   const r = replies ? replyValues(guestReply, replies) : null;
                   return {
                     key: g.id,
+                    id: guestRowId(g.id),
                     testId: "guest-row",
                     title: g.fullName,
-                    href: `${base}/guests/${g.id}`,
+                    href: guestHref(base, g.id, listQuery),
                     visual: <Initials name={g.fullName} />,
                     status: replies ? [answerStatus(guestReply)] : undefined,
                     subtitle: [
@@ -347,11 +468,15 @@ export default async function GuestsPage({
                       .filter(Boolean)
                       .join(" · "),
                     fields: [
-                      // The list shows both on one line; the table has a column for each.
+                      // The table has a column for each and the grid's cards a line; the list keeps
+                      // its rows to the name, household and replies (RD-05A).
                       {
                         key: "contact",
                         icon: g.email ? Mail : Phone,
-                        value: [g.email, g.phone].filter(Boolean).join(" · ") || null,
+                        value:
+                          layout === "grid"
+                            ? [g.email, g.phone].filter(Boolean).join(" · ") || null
+                            : null,
                       },
                       { key: "email", value: g.email ?? null, tableOnly: true },
                       { key: "phone", value: g.phone ?? null, tableOnly: true },
@@ -390,6 +515,7 @@ export default async function GuestsPage({
                         ? [
                             {
                               key: "notes",
+                              labelled: false,
                               value: showNote ? <NoteCell note={note} /> : null,
                             },
                           ]
@@ -398,6 +524,7 @@ export default async function GuestsPage({
                         ? [
                             {
                               key: "events",
+                              labelled: false,
                               value: (
                                 <EventAnswers
                                   answers={eventAnswers.get(g.id)}
@@ -424,20 +551,22 @@ export default async function GuestsPage({
             })}
           />
         )}
-        <div className="flex flex-wrap items-center justify-between gap-x-4 text-body-sm">
-          <a href={`${base}/guests/export`} className={`${link} inline-flex min-h-11 items-center`}>
-            Download the list as CSV
-          </a>
-          {showArchived ? (
-            <Link href={`${base}/guests`} className={link}>
-              Back to your guests
-            </Link>
-          ) : archivedCount > 0 ? (
-            <Link href={`${base}/guests?view=archived`} className={link}>
-              View {archivedCount} archived {archivedCount === 1 ? "guest" : "guests"}
-            </Link>
-          ) : null}
-        </div>
+        {(showArchived || archivedCount > 0) && (
+          <p className="text-body-sm">
+            {showArchived ? (
+              <Link href={`${base}/guests`} className={`${link} inline-flex min-h-11 items-center`}>
+                Back to your guests
+              </Link>
+            ) : (
+              <Link
+                href={`${base}/guests?view=archived`}
+                className={`${link} inline-flex min-h-11 items-center`}
+              >
+                View {archivedCount} archived {archivedCount === 1 ? "guest" : "guests"}
+              </Link>
+            )}
+          </p>
+        )}
       </section>
     </div>
   );
@@ -489,7 +618,9 @@ function AgeTags({ guest }: { guest: GuestRecord }) {
 /** Answer, meal and seat for the chosen event, for the table and grid views. */
 function replyValues(reply: GuestReply | undefined, replies: GuestReplies) {
   const answer = answerOf(reply);
-  const meal = !reply || reply.answer !== "yes" ? "—" : !replies.asksMeal ? "Not asked" : null;
+  // Not attending: no meal or seat to show (the table prints its dash for an empty cell).
+  const attending = reply?.answer === "yes";
+  const meal = !attending ? null : !replies.asksMeal ? "Not asked" : undefined;
   const seat = reply?.seat ? describeSeat(reply.seat) : null;
   return {
     answer: (
@@ -499,12 +630,15 @@ function replyValues(reply: GuestReply | undefined, replies: GuestReplies) {
         {reply?.replyClosed && <span className="block text-ink-muted">Reply date passed</span>}
       </>
     ),
-    meal: meal ?? (needsMeal(reply) ? <Flag>Not chosen</Flag> : reply?.meal),
-    seat: needsSeat(reply) ? (
-      <Flag>{seat ? `Not confirmed (${seat})` : "Not seated"}</Flag>
-    ) : (
-      (seat ?? "—")
-    ),
+    meal:
+      meal !== undefined ? (
+        meal
+      ) : needsMeal(reply) ? (
+        <Flag>Not chosen</Flag>
+      ) : (
+        (reply?.meal ?? null)
+      ),
+    seat: needsSeat(reply) ? <Flag>{seat ? `Not confirmed (${seat})` : "Not seated"}</Flag> : seat,
   };
 }
 
@@ -550,7 +684,7 @@ function EventAnswers({
     (a, b) => (order.get(a.eventId) ?? 0) - (order.get(b.eventId) ?? 0),
   );
   return (
-    <ul className="space-y-0.5">
+    <ul className="flex flex-wrap gap-x-3 gap-y-0.5">
       {sorted.map((a) => (
         <li key={a.eventId} className="wrap-anywhere">
           <span className="font-semibold">{names.get(a.eventId) ?? "An event"}:</span>{" "}

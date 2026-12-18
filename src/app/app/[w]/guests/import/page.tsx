@@ -1,12 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { ImportWizard } from "@/features/guests/import-wizard";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 
 export const metadata: Metadata = { title: "Import guests" };
-
-const link = "font-semibold text-action-emphasis underline underline-offset-4";
 
 export default async function ImportGuestsPage({ params }: { params: Promise<{ w: string }> }) {
   const access = await requireWorkspace((await params).w);
@@ -29,11 +26,6 @@ export default async function ImportGuestsPage({ params }: { params: Promise<{ w
   return (
     <div className="max-w-3xl space-y-8">
       <header className="workspace-page-summary space-y-2">
-        <p className="text-body-md">
-          <Link href={`${base}/guests`} className={`${link} inline-flex min-h-11 items-center`}>
-            Back to the guest list
-          </Link>
-        </p>
         <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
           Import guests
         </h1>

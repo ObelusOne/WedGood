@@ -15,6 +15,7 @@ export function ImpactPreview({
   testId,
   emptyText = "Nothing else is affected.",
   busy = false,
+  live = true,
 }: {
   title?: string;
   items: readonly ImpactItem[];
@@ -24,11 +25,13 @@ export function ImpactPreview({
   emptyText?: string;
   /** While a new list is being worked out; screen readers wait for the finished list. */
   busy?: boolean;
+  /** Off for a list that changes on every keystroke and is read at the end of a form. */
+  live?: boolean;
 }) {
   return (
     <section
       aria-label={title}
-      aria-live="polite"
+      aria-live={live ? "polite" : undefined}
       aria-busy={busy || undefined}
       data-testid={testId}
       className={cn(

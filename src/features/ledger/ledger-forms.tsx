@@ -2,11 +2,15 @@
 
 import { RichNoteField } from "@/components/ui/rich-note-field";
 import { useActionState, useState } from "react";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, useTrayComplete } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
-import { ALLOCATION_ROWS, INSTALLMENT_ROWS } from "@/domain/ledger/input";
+import { ImpactPreview } from "@/components/ui/impact-preview";
+import { paymentImpact, type PaymentTarget } from "@/domain/ledger/payment-impact";
+import { formatMinor } from "@/domain/money/money";
+import { parseMajorToMinor } from "@/domain/wedding/settings";
+import type { CostOption } from "./booking-form";
 import {
   createInvoice,
   recordPayment,
@@ -21,9 +25,9 @@ const idle: LedgerActionState = { status: "idle" };
  * the "saved" message arrive in the same render and never pick up the values of an earlier refused try.
  */
 type FormRun = { state: LedgerActionState; created: number };
-type Action = (state: LedgerActionState, form: FormData) => Promise<LedgerActionState>;
 
-function Feedback({ state }: { state: LedgerActionState }) {
+/** Inline errors and, outside a tray, the success line (in a tray the toast says it instead). */
+function Feedback({ state, showOk = true }: { state: LedgerActionState; showOk?: boolean }) {
   return (
     <div aria-live="polite" className="min-h-6">
       {state.status === "error" && (
@@ -31,7 +35,7 @@ function Feedback({ state }: { state: LedgerActionState }) {
           {state.message}
         </p>
       )}
-      {state.status === "ok" && (
+      {showOk && state.status === "ok" && (
         <p className="text-body-md text-action-secondary">{state.message}</p>
       )}
     </div>
@@ -42,196 +46,6 @@ function Hidden({ values }: { values: Record<string, string | number> }) {
   return Object.entries(values).map(([name, value]) => (
     <input key={name} type="hidden" name={name} value={value} />
   ));
-}
-
-// ---------------------------------------------------------------- booking and amendment
-
-export type CostOption = { id: string; label: string };
-
-/**
- * One form for booking and for amending. Nothing is recorded until the confirmation box is ticked,
- * and the server re-checks every figure.
- */
-export function BookingForm({
-  action,
-  workspaceId,
-  currency,
-  costs,
-  defaults,
-  hidden,
-  submitLabel,
-  pendingLabel,
-  confirmLabel,
-}: {
-  action: Action;
-  workspaceId: string;
-  currency: string;
-  costs: readonly CostOption[];
-  defaults: Record<string, string>;
-  hidden: Record<string, string | number>;
-  submitLabel: string;
-  pendingLabel: string;
-  confirmLabel: string;
-}) {
-  const [keyBase] = useState(() => crypto.randomUUID());
-  const [state, formAction, pending] = useTrayActionState(action, idle);
-  const echoed = state.status === "error" ? state.values : undefined;
-  const errors = state.status === "error" ? state.fieldErrors : {};
-  const v = (k: string) => echoed?.[k] ?? defaults[k] ?? "";
-  const extraSchedule = Array.from({ length: INSTALLMENT_ROWS }, (_, n) => n)
-    .slice(3)
-    .some((n) => v(`dueOn${n}`) !== "" || v(`instAmount${n}`) !== "" || errors[`dueOn${n}`]);
-
-  const scheduleRow = (n: number) => (
-    <div key={n} className="grid gap-3 sm:grid-cols-3">
-      <TextField
-        label={`Due date ${n + 1}`}
-        name={`dueOn${n}`}
-        type="date"
-        defaultValue={v(`dueOn${n}`)}
-        error={errors[`dueOn${n}`]}
-      />
-      <TextField
-        label={`Amount due (${currency})`}
-        name={`instAmount${n}`}
-        inputMode="decimal"
-        autoComplete="off"
-        placeholder={n === 0 ? "e.g. 2500" : undefined}
-        defaultValue={v(`instAmount${n}`)}
-        error={errors[`instAmount${n}`]}
-      />
-      <TextField
-        label="Label"
-        name={`instLabel${n}`}
-        autoComplete="off"
-        maxLength={80}
-        placeholder={n === 0 ? "e.g. Deposit" : undefined}
-        defaultValue={v(`instLabel${n}`)}
-        error={errors[`instLabel${n}`]}
-      />
-    </div>
-  );
-
-  return (
-    <form action={formAction} className="space-y-8" noValidate>
-      <Hidden values={{ workspaceId, ...hidden }} />
-      <input type="hidden" name="idempotencyKey" value={keyBase} />
-
-      <div className="space-y-4">
-        <TextField
-          label="Name of this booking"
-          name="title"
-          required
-          maxLength={160}
-          autoComplete="off"
-          placeholder="e.g. Venue contract"
-          defaultValue={v("title")}
-          error={errors.title}
-        />
-        <TextField
-          label={`Total you're committing to (${currency})`}
-          hint="The amount in the signed or agreed contract. Taxes and fees you know are included go here too."
-          name="amount"
-          required
-          inputMode="decimal"
-          autoComplete="off"
-          placeholder="e.g. 12000"
-          defaultValue={v("amount")}
-          error={errors.amount}
-        />
-        <TextField
-          label="Date signed or agreed"
-          hint="Optional."
-          name="signedOn"
-          type="date"
-          defaultValue={v("signedOn")}
-          error={errors.signedOn}
-        />
-      </div>
-
-      <fieldset className="space-y-4">
-        <legend className="font-serif text-headline-sm">What it covers in your budget</legend>
-        <p className="text-body-md text-ink-muted">
-          Pick the planned costs this booking pays for, so it counts once in your forecast instead
-          of on top of them. If you choose just one and leave the amount blank, it covers the whole
-          total.
-        </p>
-        {Array.from({ length: ALLOCATION_ROWS }, (_, n) => (
-          <div key={n} className="grid gap-3 sm:grid-cols-2">
-            <SelectField
-              // A refused submit resets selects to their first render; remount to keep the choice.
-              key={`${n}:${v(`allocItem${n}`)}`}
-              label={`Cost ${n + 1}`}
-              name={`allocItem${n}`}
-              defaultValue={v(`allocItem${n}`)}
-              error={errors[`allocItem${n}`]}
-            >
-              <option value="">{n === 0 ? "Choose a cost" : "None"}</option>
-              {costs.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </SelectField>
-            <TextField
-              label={`Amount (${currency})`}
-              name={`allocAmount${n}`}
-              inputMode="decimal"
-              autoComplete="off"
-              defaultValue={v(`allocAmount${n}`)}
-              error={errors[`allocAmount${n}`]}
-            />
-          </div>
-        ))}
-        {costs.length === 0 && (
-          <p className="text-body-md text-ink-muted">
-            There are no free planned costs to attach. Add one on the budget page first.
-          </p>
-        )}
-      </fieldset>
-
-      <fieldset className="space-y-4">
-        <legend className="font-serif text-headline-sm">Payment schedule</legend>
-        <p className="text-body-md text-ink-muted">
-          When money is due. This is a plan, not a record of payment. You&apos;ll record each
-          payment once it&apos;s made.
-        </p>
-        {[0, 1, 2].map(scheduleRow)}
-        <details open={extraSchedule}>
-          <summary className="min-h-11 cursor-pointer py-2 text-label-lg font-semibold text-action-emphasis">
-            More due dates
-          </summary>
-          <div className="mt-3 space-y-4">{[3, 4, 5].map(scheduleRow)}</div>
-        </details>
-      </fieldset>
-
-      <div className="space-y-2">
-        <label className="flex min-h-11 items-start gap-3 text-body-md">
-          <input
-            type="checkbox"
-            name="confirm"
-            value="yes"
-            defaultChecked={v("confirm") === "yes"}
-            aria-invalid={errors.confirm ? true : undefined}
-            className="mt-1 size-5 shrink-0 accent-action-secondary"
-          />
-          <span>{confirmLabel}</span>
-        </label>
-        {errors.confirm && (
-          <p role="alert" className="text-body-sm text-danger">
-            {errors.confirm}
-          </p>
-        )}
-      </div>
-      <p className="text-body-sm text-ink-muted">
-        This only records your booking here. Nothing is sent to the vendor and no money moves.
-      </p>
-      <Button type="submit" variant="primary" disabled={pending}>
-        {pending ? pendingLabel : submitLabel}
-      </Button>
-      <Feedback state={state} />
-    </form>
-  );
 }
 
 // ---------------------------------------------------------------- payments
@@ -245,6 +59,8 @@ export function PaymentForm({
   currency,
   today,
   idPrefix,
+  defaultKind = "charge",
+  impact,
 }: {
   workspaceId: string;
   commitmentId?: string;
@@ -254,11 +70,17 @@ export function PaymentForm({
   currency: string;
   today: string;
   idPrefix: string;
+  /** Preselects "What happened?", e.g. a refund opened from "Record a refund". */
+  defaultKind?: "charge" | "refund";
+  /** The booking's figures, to review what this payment or refund changes before it is recorded. */
+  impact?: PaymentTarget | undefined;
 }) {
   const [keyBase] = useState(() => crypto.randomUUID());
+  const complete = useTrayComplete();
   const [{ state, created }, formAction, pending] = useActionState(
     async (prev: FormRun, form: FormData): Promise<FormRun> => {
       const next = await recordPayment(prev.state, form);
+      if (next.status === "ok") complete?.(next.message);
       return { state: next, created: next.status === "ok" ? prev.created + 1 : prev.created };
     },
     { state: idle, created: 0 },
@@ -266,8 +88,33 @@ export function PaymentForm({
   const echoed = state.status === "error" ? state.values : undefined;
   const errors = state.status === "error" ? state.fieldErrors : {};
   const v = (k: string, d = "") => echoed?.[k] ?? d;
+  // What has been typed, for the review. Reset with the form after each save.
+  const [typed, setDraft] = useState<{ run: number; kind: string; amount: string } | null>(null);
+  const draft = typed?.run === created ? typed : null;
+  const kind = (draft?.kind ?? v("kind", defaultKind)) === "refund" ? "refund" : "charge";
+  const parsed = parseMajorToMinor((draft?.amount ?? v("amount")).trim(), currency);
+  const review =
+    impact &&
+    paymentImpact(
+      impact,
+      { kind, amountMinor: typeof parsed === "number" && parsed > 0 ? parsed : null },
+      (n) => formatMinor(n, currency),
+    );
   return (
-    <form action={formAction} className="space-y-4" noValidate key={`${idPrefix}-${created}`}>
+    <form
+      action={formAction}
+      className="space-y-4"
+      noValidate
+      key={`${idPrefix}-${created}`}
+      onInput={(e) => {
+        const data = new FormData(e.currentTarget);
+        setDraft({
+          run: created,
+          kind: String(data.get("kind") ?? ""),
+          amount: String(data.get("amount") ?? ""),
+        });
+      }}
+    >
       <Hidden values={{ workspaceId }} />
       {commitmentId && <input type="hidden" name="commitmentId" value={commitmentId} />}
       <input type="hidden" name="idempotencyKey" value={`${keyBase}-${created}`} />
@@ -289,10 +136,10 @@ export function PaymentForm({
         </SelectField>
       )}
       <SelectField
-        key={`kind:${v("kind", "charge")}`}
+        key={`kind:${v("kind", defaultKind)}`}
         label="What happened?"
         name="kind"
-        defaultValue={v("kind", "charge")}
+        defaultValue={v("kind", defaultKind)}
         error={errors.kind}
       >
         <option value="charge">I paid money</option>
@@ -360,10 +207,18 @@ export function PaymentForm({
         defaultValue={v("note")}
         error={errors.note}
       />
+      {review && (
+        <ImpactPreview
+          title="What this records"
+          items={review}
+          testId={`${idPrefix}-impact`}
+          live={false}
+        />
+      )}
       <Button type="submit" variant="secondary" disabled={pending}>
         {pending ? "Recording…" : "Record this"}
       </Button>
-      <Feedback state={state} />
+      <Feedback state={state} showOk={complete === null} />
     </form>
   );
 }
@@ -413,9 +268,11 @@ export function InvoiceForm({
   idPrefix: string;
 }) {
   const [keyBase] = useState(() => crypto.randomUUID());
+  const complete = useTrayComplete();
   const [{ state, created }, formAction, pending] = useActionState(
     async (prev: FormRun, form: FormData): Promise<FormRun> => {
       const next = await createInvoice(prev.state, form);
+      if (next.status === "ok") complete?.(next.message);
       return { state: next, created: next.status === "ok" ? prev.created + 1 : prev.created };
     },
     { state: idle, created: 0 },
@@ -478,7 +335,7 @@ export function InvoiceForm({
       <Button type="submit" variant="secondary" disabled={pending}>
         {pending ? "Adding…" : "Add this invoice"}
       </Button>
-      <Feedback state={state} />
+      <Feedback state={state} showOk={complete === null} />
     </form>
   );
 }

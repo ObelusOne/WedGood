@@ -70,7 +70,7 @@ export function parseBulkAction(
   }
 }
 
-const BOOKED_REASON = "Booked, so it keeps its stage. Change it from the booking.";
+const BOOKED_REASON = "Booked, so it keeps its status. Change it from the booking.";
 
 export function planBulk(
   kind: CandidateKind,
@@ -86,7 +86,9 @@ export function planBulk(
           plan.skipped.push({
             item,
             reason:
-              item.stage === "booked" ? BOOKED_REASON : "Cancelled booking, so it keeps its stage.",
+              item.stage === "booked"
+                ? BOOKED_REASON
+                : "Cancelled booking, so it keeps its status.",
           });
         } else if (item.stage === action.stage) plan.unchanged.push(item);
         else plan.change.push(item);

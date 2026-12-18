@@ -5,6 +5,7 @@ import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading"
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { TrayButton } from "@/components/ui/tray";
+import { SettingsScopeNote } from "@/features/workspace/settings-scope-note";
 import { RegionForm, RemoveRegionForm } from "@/features/discover/region-forms";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadCandidates } from "@/server/candidates/queries";
@@ -43,6 +44,7 @@ export default async function RegionsPage({ params }: { params: Promise<{ w: str
           )
         }
       />
+      <SettingsScopeNote scope="wedding" />
       {regions.length === 0 ? (
         <Card className="space-y-2">
           <p className="text-body-md">

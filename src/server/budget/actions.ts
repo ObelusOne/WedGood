@@ -70,6 +70,7 @@ const ITEM_FIELDS = [
   "countSource",
   "countEvent",
   "countTyped",
+  "need",
 ] as const;
 
 /** Optional arguments are only sent when set, so unknown stays null in the database. */
@@ -83,6 +84,7 @@ function itemArgs(v: {
   countSource: string;
   countEventId: string | null;
   countTyped: number | null;
+  need: string | null;
 }) {
   return {
     p_name: v.name,
@@ -94,6 +96,8 @@ function itemArgs(v: {
     p_count_source: v.countSource,
     ...(v.countEventId !== null && { p_count_event: v.countEventId }),
     ...(v.countTyped !== null && { p_count_typed: v.countTyped }),
+    // Left out, the need is null: the form always sends the whole item.
+    ...(v.need !== null && { p_need: v.need }),
   };
 }
 

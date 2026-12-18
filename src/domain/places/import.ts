@@ -44,7 +44,70 @@ export function completeness(f: PlaceFields): "clear" | "incomplete" | "not_foun
     : "incomplete";
 }
 
-export function chooseImportAddress(addresses: readonly ExtractedAddress[]): ImportedAddress {
+const STREET_WORDS: Record<string, string> = {
+  street: "st",
+  avenue: "ave",
+  boulevard: "blvd",
+  road: "rd",
+  drive: "dr",
+  lane: "ln",
+  highway: "hwy",
+  place: "pl",
+  court: "ct",
+  north: "n",
+  south: "s",
+  east: "e",
+  west: "w",
+};
+
+/** Street and ZIP as one key, so "5965 Washington Boulevard" and "5965 Washington Blvd." match. */
+function sameSpotKey(f: PlaceFields): string | null {
+  if (!f.street || !f.postalCode) return null;
+  const street = f.street
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(" ")
+    .map((w) => STREET_WORDS[w] ?? w)
+    .join(" ");
+  return `${street}|${f.postalCode.toLowerCase().replace(/\s+/g, "").slice(0, 5)}`;
+}
+
+/**
+ * The same street and ZIP published twice (once as markup, once as text, perhaps with a different
+ * city name such as "Culver City" and "Los Angeles") is one place. The better kind of address wins;
+ * on a tie, the earlier one, so a page's own structured address beats text read from its footer.
+ */
+function mergeSameSpot(addresses: readonly ExtractedAddress[]): ExtractedAddress[] {
+  const kept = new Map<string, ExtractedAddress>();
+  const out: ExtractedAddress[] = [];
+  for (const a of addresses) {
+    const key = sameSpotKey(addressFields(a));
+    if (key === null) {
+      out.push(a);
+      continue;
+    }
+    const seen = kept.get(key);
+    if (!seen) {
+      kept.set(key, a);
+      out.push(a);
+    } else if (
+      RANK[a.kind] < RANK[seen.kind] ||
+      (RANK[a.kind] === RANK[seen.kind] && seen.mailing && !a.mailing)
+    ) {
+      out[out.indexOf(seen)] = a;
+      kept.set(key, a);
+    }
+  }
+  return out;
+}
+
+export function chooseImportAddress(all: readonly ExtractedAddress[]): ImportedAddress {
+  // Text we cannot read into any field is no use to choose between when a readable address exists.
+  const merged = mergeSameSpot(all);
+  const readable = merged.filter((a) => hasAnyPlace(addressFields(a)));
+  // Unreadable text is only kept when it is all there is, so the member can place it by hand.
+  const addresses = readable.length > 0 ? readable : merged;
   if (addresses.length === 0)
     return { status: "none", fields: null, original: null, options: [], note: null };
   const physical = addresses.filter((a) => !a.mailing);

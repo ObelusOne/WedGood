@@ -67,12 +67,17 @@ export default function LandingPage() {
     <>
       <header className="glass sticky top-0 z-20 border-b border-border-hairline">
         <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-margin-mobile md:px-8">
-          <Hallmark />
+          <span className="min-[26rem]:hidden">
+            <Hallmark compact />
+          </span>
+          <span className="hidden min-[26rem]:block">
+            <Hallmark />
+          </span>
           <nav aria-label="Account" className="flex items-center gap-2">
-            <ButtonLink href="/sign-in" variant="quiet" size="sm">
+            <ButtonLink href="/sign-in" variant="quiet" size="sm" className="whitespace-nowrap">
               Sign in
             </ButtonLink>
-            <ButtonLink href="/sign-up" size="sm">
+            <ButtonLink href="/sign-up" size="sm" className="whitespace-nowrap">
               Create account
             </ButtonLink>
           </nav>

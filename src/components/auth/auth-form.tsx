@@ -22,7 +22,14 @@ export function AuthForm({
   return (
     <form action={formAction} className="space-y-5" noValidate={false}>
       <input type="hidden" name="next" value={next} />
-      <TextField label="Email" name="email" type="email" autoComplete="email" required />
+      <TextField
+        label="Email"
+        name="email"
+        type="email"
+        autoComplete="email"
+        required
+        defaultValue={state.status === "idle" ? undefined : state.email}
+      />
       <TextField
         label="Password"
         name="password"

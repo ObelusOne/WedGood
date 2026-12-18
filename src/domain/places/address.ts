@@ -108,6 +108,18 @@ export function formatAddressLine(p: PlaceFields): string | null {
   return line === "" ? null : line.slice(0, 200);
 }
 
+/**
+ * Where it is in brief, for a record's header: "Carmel, CA, United States". No street or postal
+ * code. Null when neither a town, a subdivision nor a country is known.
+ */
+export function formatTownLine(p: PlaceFields): string | null {
+  const sub = subdivisionByCode(p.subdivisionCode);
+  const subText = sub ? (p.countryCode === "US" ? sub.code.slice(3) : sub.name) : null;
+  const country = countryByCode(p.countryCode)?.name ?? null;
+  const parts = [p.locality, subText, country].filter(Boolean);
+  return parts.length === 0 ? null : parts.join(", ").slice(0, 200);
+}
+
 /** Parts of a schema.org PostalAddress, as text, already stripped of markup. */
 export type AddressParts = {
   streetAddress?: string | null;
@@ -230,17 +242,4 @@ export function isAddressSource(value: unknown): value is AddressSource {
   return (
     value === "manual" || value === "website" || value === "geocoder" || value === "location_text"
   );
-}
-
-export function addressSourceText(source: AddressSource): string {
-  switch (source) {
-    case "manual":
-      return "Entered by you";
-    case "website":
-      return "From their website";
-    case "geocoder":
-      return "Matched by the U.S. Census Bureau geocoder";
-    case "location_text":
-      return "Read from the saved location";
-  }
 }

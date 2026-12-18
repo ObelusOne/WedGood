@@ -8,8 +8,10 @@ import { TextField } from "@/components/ui/text-field";
 import {
   applicableSteps,
   buildSubmission,
+  carryDraft,
   detailsOf,
   draftFromFacts,
+  firstUnfinishedStep,
   initialStep,
   nextStep,
   plusOnePlaces,
@@ -19,7 +21,9 @@ import {
   removedPlusOnes,
   reviewLines,
   RSVP_STEP_TITLES,
+  SEND_FAILED,
   skippedNotes,
+  staleMessage,
   validateStep,
   type RsvpAnswer,
   type DetailsDraft,
@@ -47,13 +51,22 @@ import { ZonedDate } from "./zoned-date";
 const idle: RsvpActionState = { status: "idle" };
 type Screen = RsvpStep | "closed" | "confirmation";
 
+/** A Send that never reaches the server (offline, dropped) keeps the page and every answer. */
+async function send(previous: RsvpActionState, form: FormData): Promise<RsvpActionState> {
+  try {
+    return await submitRsvp(previous, form);
+  } catch {
+    return { status: "error", message: SEND_FAILED };
+  }
+}
+
 /**
  * Guest reply for one single-event invitation as a short stepper (UX-03):
  * attendance, then meals and a plus-one only when they apply, then Review and one Send.
  * Answers live in the browser until Send; the token RPC stays the only writer.
  */
 export function RsvpForm({ token, initial }: { token: string; initial: RsvpView }) {
-  const [state, formAction, pending] = useActionState(submitRsvp, idle);
+  const [state, formAction, pending] = useActionState(send, idle);
   const [seen, setSeen] = useState(state);
   const [view, setView] = useState(initial);
   const [draft, setDraft] = useState<RsvpDraft>(() => draftFromFacts(initial));
@@ -61,6 +74,8 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
   const [focusKey, setFocusKey] = useState(0);
   const [problem, setProblem] = useState<StepProblem | null>(null);
   const [notice, setNotice] = useState("");
+  // Why the last Send was refused. Cleared when the guest moves to another step.
+  const [alert, setAlert] = useState<string | null>(null);
   // Guests taken off the reply by the last Send, named on the confirmation (UX-09).
   const [removed, setRemoved] = useState<string[]>([]);
   // One Send per press: a second click before the first result arrives is ignored.
@@ -69,19 +84,36 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
     sending.current = false;
   }, [state]);
 
-  // Each action result moves the flow on: saved → confirmation; a refreshed view → Review with
-  // the saved answers (or the read-only summary once the reply date has passed).
+  // Each action result moves the flow on: saved → confirmation; closed → the read-only summary.
+  // A refusal keeps the guest's answers (merged onto a refreshed view where one came back) and
+  // lands on Review, or on the first step that now needs something (RD-05D).
   if (seen !== state) {
     setSeen(state);
     if (state.status !== "idle") {
       const next = state.view ?? view;
+      let landing: Screen =
+        state.status === "ok" ? "confirmation" : next.closed ? "closed" : "review";
+      let landingProblem: StepProblem | null = null;
+      let message = state.status === "error" ? state.message : null;
       setRemoved(state.status === "ok" ? removedPlusOnes(view, draft).map((m) => m.name) : []);
       if (state.view) {
         setView(state.view);
-        setDraft(draftFromFacts(state.view));
+        if (state.status === "error" && !state.view.closed) {
+          const carried = carryDraft(view, state.view, draft);
+          setDraft(carried.draft);
+          if (state.stale) message = staleMessage(carried.replaced);
+          const unfinished = firstUnfinishedStep(state.view, carried.draft);
+          if (unfinished) {
+            landing = unfinished.step;
+            landingProblem = unfinished.problem;
+          }
+        } else {
+          setDraft(draftFromFacts(state.view));
+        }
       }
-      setScreen(state.status === "ok" ? "confirmation" : next.closed ? "closed" : "review");
-      setProblem(null);
+      setScreen(landing);
+      setProblem(landingProblem);
+      setAlert(message);
       setNotice("");
       setFocusKey((k) => k + 1);
     }
@@ -107,6 +139,7 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
   const steps = applicableSteps(view, draft);
   const go = (to: Screen, announce = "") => {
     setProblem(null);
+    setAlert(null);
     setNotice(announce);
     setScreen(to);
     setFocusKey((k) => k + 1);
@@ -157,7 +190,7 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
     body = (
       <section className="space-y-5">
         <StepHeading title="Your reply" focusKey={focusKey} />
-        <ErrorMessage message={state.status === "error" ? state.message : null} />
+        <ErrorMessage message={alert} />
         <p className="text-body-md">
           The reply date has passed, so answers can&apos;t be changed here. Please contact the
           couple.
@@ -479,7 +512,7 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
           step={stepInfo("review")}
           focusKey={focusKey}
         />
-        <ErrorMessage message={state.status === "error" ? state.message : null} />
+        <ErrorMessage message={alert} />
         <Summary lines={reviewLines(view, draft)} />
         {notes.length > 0 && <p className="text-body-sm text-ink-muted">{notes.join(" ")}</p>}
         <div className="flex flex-wrap gap-x-4 gap-y-2">
@@ -576,6 +609,8 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
       <p aria-live="polite" className="sr-only">
         {notice}
       </p>
+      {/* Review and the closed summary show it under their heading; another step it lands on, here. */}
+      {screen !== "review" && screen !== "closed" && <ErrorMessage message={alert} />}
       {body}
     </div>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { RichNoteField } from "@/components/ui/rich-note-field";
 import { useTrayActionState } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import {
   updateComparison,
   type ComparisonActionState,
 } from "@/server/comparisons/actions";
+import { cn } from "@/lib/cn";
 import { errorOf, Feedback } from "./feedback";
 
 const idle: ComparisonActionState = { status: "idle" };
@@ -171,30 +173,86 @@ export function RatingsForm({
   );
 }
 
-/** Choosing is explicit: warnings must be acknowledged, and nothing is booked. */
-export function DecideForm({
-  hidden,
-  proposalId,
-  label,
-  idempotencyKey,
-  warnings,
-}: {
-  hidden: Hidden;
+export type PreferChoice = {
   proposalId: string;
   label: string;
-  idempotencyKey: string;
+  /** Warnings that must be acknowledged before this quote can be preferred. */
   warnings: string[];
+  /** Why it can't be preferred here, when it can't. */
+  blocked: string | null;
+};
+
+/**
+ * One explicit preference among the quotes (RD-04C). The warnings of the quote picked must be
+ * acknowledged; a preference books nothing and doesn't mark anyone as chosen.
+ */
+export function PreferForm({
+  hidden,
+  choices,
+  current,
+  idempotencyKey,
+}: {
+  hidden: Hidden;
+  choices: PreferChoice[];
+  current: string | null;
+  idempotencyKey: string;
 }) {
   const [state, action, pending] = useTrayActionState(decideComparison, idle);
   const err = errorOf(state);
+  const typed = typeof err?.values.proposalId === "string" ? err.values.proposalId : null;
+  const [picked, setPicked] = useState<string | null>(typed ?? current);
+  // React resets a form after its action runs; remount the choices on each result so the quote
+  // picked stays visibly picked after a refusal.
+  const [seen, setSeen] = useState(state);
+  const [round, setRound] = useState(0);
+  if (state !== seen) {
+    setSeen(state);
+    setRound(round + 1);
+  }
+  const warnings = choices.find((c) => c.proposalId === picked)?.warnings ?? [];
   return (
-    <form action={action} className="space-y-3" noValidate>
+    <form action={action} className="space-y-4" noValidate>
       <HiddenFields {...hidden} />
-      <input type="hidden" name="proposalId" value={proposalId} />
       <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
+      <fieldset key={round} className="space-y-2">
+        <legend className="mb-1 text-label-lg font-semibold">Which quote do you prefer?</legend>
+        {choices.map((c) => (
+          <label
+            key={c.proposalId}
+            className={cn(
+              "flex min-h-11 items-start gap-3 rounded-control border border-border-hairline p-3",
+              c.blocked ? "cursor-not-allowed text-ink-muted" : "cursor-pointer",
+            )}
+          >
+            <input
+              type="radio"
+              name="proposalId"
+              value={c.proposalId}
+              disabled={c.blocked !== null}
+              checked={picked === c.proposalId}
+              onChange={() => setPicked(c.proposalId)}
+              className="mt-0.5 size-5 shrink-0 accent-action-secondary"
+            />
+            <span className="min-w-0 wrap-anywhere">
+              <span className="block text-body-md font-semibold">{c.label}</span>
+              {c.blocked && <span className="block text-body-sm">{c.blocked}</span>}
+              {!c.blocked && c.warnings.length > 0 && (
+                <span className="block text-body-sm text-ink-muted">
+                  Check first: {c.warnings.join("; ")}.
+                </span>
+              )}
+            </span>
+          </label>
+        ))}
+      </fieldset>
       {warnings.length > 0 && (
         <label className="flex min-h-11 items-start gap-3 text-body-md">
-          <input type="checkbox" name="acknowledged" className="mt-1 size-5 shrink-0" />
+          <input
+            key={picked}
+            type="checkbox"
+            name="acknowledged"
+            className="mt-1 size-5 shrink-0"
+          />
           <span>I&apos;ve read these warnings: {warnings.join("; ")}.</span>
         </label>
       )}
@@ -204,11 +262,12 @@ export function DecideForm({
         maxLength={1000}
         defaultValue={typeof err?.values.note === "string" ? err.values.note : ""}
       />
-      <Button type="submit" disabled={pending}>
-        {pending ? "Saving…" : `Choose ${label}`}
+      <Button type="submit" disabled={pending || picked === null}>
+        {pending ? "Saving…" : "Save preferred quote"}
       </Button>
       <p className="text-body-sm text-ink-muted">
-        This records your choice. It doesn&apos;t book anything or commit any money.
+        This records a preference. It doesn&apos;t mark anyone as chosen, book anything or commit
+        any money.
       </p>
       <Feedback state={state} />
     </form>

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   buildPartySubmission,
   detailsPeople,
+  partyCarryDraft,
+  partyFirstUnfinishedStep,
   eventsForStep,
   partyApplicableSteps,
   partyDraftFromFacts,
@@ -232,6 +234,8 @@ describe("party notes (UX-07)", () => {
       { invitationId: "inv-c", memberId: "c-ada" },
       { invitationId: "inv-r", memberId: "r-ada" },
     ]);
+    // RD-05D: each person's events are named, so "applies to every event" is concrete.
+    expect(people.map((p) => p.attending)).toEqual([["Ceremony", "Reception"], ["Reception"]]);
   });
 
   it("writes what is typed to every event the person is in, and nowhere else", () => {
@@ -355,5 +359,65 @@ describe("the couple's questions on a party link (UX-11)", () => {
       ["inv-r", "v-r"],
     ]);
     expect(replies[1]!.responses[0]!.answers).toEqual({ q_shuttle1: "yes" });
+  });
+});
+
+describe("keeping a party draft after a refused Send (RD-05D)", () => {
+  const saved = (
+    e: PartyEventFacts,
+    id: string,
+    status: RsvpAnswer,
+    meal: string | null = null,
+  ) => ({
+    ...e,
+    version: e.version + 1,
+    members: e.members.map((m) => (m.id === id ? { ...m, status, mealOptionId: meal } : m)),
+  });
+
+  it("keeps open events' answers, names who changed elsewhere once, and shows closed events as saved", () => {
+    let d = partyDraftFromFacts(facts);
+    d = answer(d, "inv-c", "c-ada", "accepted");
+    d = answer(d, "inv-c", "c-bo", "accepted");
+    d = answer(d, "inv-r", "r-ada", "accepted", "chicken");
+    d = answer(d, "inv-r", "r-bo", "accepted");
+    // Someone else declined Bo for the ceremony; the reception's reply date passed meanwhile.
+    const after: PartyRsvpFacts = {
+      events: [saved(ceremony, "c-bo", "declined"), { ...reception, closed: true }],
+    };
+    const { draft, replaced } = partyCarryDraft(facts, after, d);
+    expect(replaced).toEqual(["Bo"]);
+    expect(draft["inv-c"]?.answers["c-ada"]?.status).toBe("accepted");
+    expect(draft["inv-c"]?.answers["c-bo"]?.status).toBe("declined");
+    expect(draft["inv-r"]?.answers["r-ada"]?.status).toBeNull();
+    expect(buildPartySubmission(after, draft).map((r) => r.invitationId)).toEqual(["inv-c"]);
+  });
+
+  it("lands on the event whose new required question is unanswered", () => {
+    let d = partyDraftFromFacts(facts);
+    d = answer(d, "inv-r", "r-ada", "accepted", "chicken");
+    const form = {
+      versionId: "f2",
+      version: 2,
+      questions: [
+        {
+          key: "q_parking1",
+          type: "yes_no" as const,
+          label: "Need parking?",
+          help: null,
+          required: true,
+          options: [],
+        },
+      ],
+    };
+    const after: PartyRsvpFacts = { events: [ceremony, { ...reception, version: 8, form }] };
+    const { draft } = partyCarryDraft(facts, after, d);
+    expect(draft["inv-r"]?.answers["r-ada"]).toEqual({
+      status: "accepted",
+      mealOptionId: "chicken",
+    });
+    expect(partyFirstUnfinishedStep(after, draft)).toMatchObject({
+      step: "questions",
+      problem: { invitationId: "inv-r", message: 'Reception: Answer "Need parking?" for Ada.' },
+    });
   });
 });

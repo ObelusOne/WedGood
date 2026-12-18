@@ -18,6 +18,8 @@ export type TaskRecord = {
   /** What the task is about, if anything (ADR-040). */
   link: TaskLink | null;
   version: number;
+  /** The couple said "not yet" to the app's "looks done" suggestion (FLOW-5). */
+  hintDismissed: boolean;
 };
 
 const TASK_COLUMNS =
@@ -35,8 +37,16 @@ export async function loadTasks(workspaceId: string, about?: TaskLink): Promise<
     .eq("wedding_id", workspaceId)
     .is("archived_at", null);
   if (about) query = query.eq(LINK_COLUMN[about.kind], about.id);
-  const { data, error } = await query.order("sort_order").order("created_at").limit(500);
-  if (error) throw new Error("Could not load tasks");
+  const [{ data, error }, hints] = await Promise.all([
+    query.order("sort_order").order("created_at").limit(500),
+    supabase
+      .from("task_hint_dismissals")
+      .select("task_id")
+      .eq("wedding_id", workspaceId)
+      .limit(1000),
+  ]);
+  if (error || hints.error) throw new Error("Could not load tasks");
+  const notYet = new Set(hints.data.map((h) => h.task_id));
   return data.map((t) => ({
     id: t.id,
     title: t.title,
@@ -46,6 +56,7 @@ export async function loadTasks(workspaceId: string, about?: TaskLink): Promise<
     dateKind: t.date_kind === "relative" ? "relative" : "fixed",
     offsetDays: t.offset_days,
     templateKey: t.template_key,
+    hintDismissed: notYet.has(t.id),
     phase: t.phase,
     sortOrder: t.sort_order,
     assigneeUserId: t.assignee_user_id,

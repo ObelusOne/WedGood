@@ -13,6 +13,9 @@ import { TotalsHidden } from "@/features/events/count-strip";
 import { CountList, EventSummaryCard } from "@/features/events/event-summary-card";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadEventDemand } from "@/server/events/demand";
+import { loadDriftRows } from "@/server/events/guarantee";
+import { driftSentence } from "@/domain/events/guarantee";
+import { DriftNote } from "@/features/events/drift-note";
 import { loadEventLabels } from "@/server/timeline/queries";
 import { pageView } from "@/server/display/view";
 
@@ -21,6 +24,7 @@ const COLUMNS = [
   { key: "attending", label: "Attending", numeric: true },
   { key: "noChoice", label: "Not chosen", numeric: true },
   { key: "meals", label: "Meal choices", wrap: true },
+  { key: "caterer", label: "Caterer count", wrap: true },
 ];
 
 const dateLine = (localDate: string | null, today: DateOnly) =>
@@ -44,13 +48,19 @@ export default async function MealsIndexPage({
   const base = `/app/${wid}`;
   const canManage = hasCapability(access, "guests.manage");
 
-  const [events, demand] = await Promise.all([
+  const [events, demand, driftRows] = await Promise.all([
     loadEventLabels(wid),
     loadEventDemand(wid, {
       canManageGuests: canManage,
       shareGuestTotals: access.wedding.shareGuestTotals,
     }),
+    // RD-05F: the locked caterer count beside the live choices, under the same totals rule.
+    loadDriftRows(wid, {
+      canManageGuests: canManage,
+      shareGuestTotals: access.wedding.shareGuestTotals,
+    }),
   ]);
+  const driftFor = (eventId: string) => driftRows.find((r) => r.eventId === eventId);
 
   if (!demand.visible) {
     return (
@@ -127,6 +137,18 @@ export default async function MealsIndexPage({
               ))}
             </span>
           ),
+        },
+        {
+          key: "caterer",
+          testId: "caterer-count",
+          value: (() => {
+            const d = driftFor(event.id);
+            return d ? (
+              driftSentence(d.locked, d.yes, d.waiting)
+            ) : (
+              <span className="text-ink-muted">Not locked yet</span>
+            );
+          })(),
         },
       ],
       tableActions: canManage ? (
@@ -243,8 +265,27 @@ export default async function MealsIndexPage({
                 }
                 links={[{ href: eventPath, label: "Event page" }]}
               >
-                <p className="text-body-md text-ink-muted">{counts.yes} attending</p>
+                <p className="text-body-md text-ink-muted">{counts.yes} attending now</p>
                 <CountList rows={rows} testId="meal-totals" />
+                <div className="border-t border-border-hairline pt-2" data-testid="caterer-count">
+                  <p className="text-label-md font-semibold text-ink-muted">Caterer count</p>
+                  {(() => {
+                    const d = driftFor(event.id);
+                    return d ? (
+                      <DriftNote
+                        locked={d.locked}
+                        yes={d.yes}
+                        waiting={d.waiting}
+                        {...(canManage && { href: `${eventPath}/meals#caterer-heading` })}
+                        testId="meals-drift-note"
+                      />
+                    ) : (
+                      <p className="text-body-md text-ink-muted">
+                        Not locked yet. The counts above change as guests reply.
+                      </p>
+                    );
+                  })()}
+                </div>
               </EventSummaryCard>
             );
           })}

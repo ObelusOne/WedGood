@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useTrayActionState } from "@/components/ui/tray";
 
@@ -16,6 +16,7 @@ export function RemoveRecordButton<S extends State>({
   action,
   label,
   confirmText,
+  details,
   extra,
 }: {
   action: (state: S, form: FormData) => Promise<S>;
@@ -23,6 +24,8 @@ export function RemoveRecordButton<S extends State>({
   label: string;
   /** What removing does, shown with the confirm button. */
   confirmText: string;
+  /** More about what changes, rendered only while confirming (such as a removal preview). */
+  details?: ReactNode;
   /** An extra form field this action needs, added while confirming. */
   extra?: { name: string; value: string };
 }) {
@@ -58,6 +61,7 @@ export function RemoveRecordButton<S extends State>({
       className="flex w-full flex-wrap items-center gap-3 rounded-card border border-border-hairline bg-surface-muted p-3"
     >
       <p className="w-full text-body-md text-ink">{confirmText}</p>
+      {details && <div className="w-full">{details}</div>}
       {/* Only present while confirming, so a plain Save never carries it. */}
       {extra && <input type="hidden" name={extra.name} value={extra.value} />}
       <Button

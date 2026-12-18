@@ -5,7 +5,10 @@ import { notFound } from "next/navigation";
 import { instantToLocal } from "@/domain/timeline/zoned";
 import { PrintButton } from "@/features/timeline/agenda-forms";
 import { dayLabel, kindLabel, rangeLabel, zoneName } from "@/features/timeline/format";
-import { requireWorkspace } from "@/server/auth/workspace-guard";
+import { Card } from "@/components/ui/card";
+import { RecentPackages } from "@/features/packages/recent-packages";
+import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
+import { loadPackages, packageFreshness } from "@/server/packages/queries";
 import { agendaByVendor, vendorLabel } from "@/domain/events/vendors";
 import { stageLabel } from "@/domain/proposals/stages";
 import { loadAgendaVendorOptions, loadEventVendorData } from "@/server/events/vendors";
@@ -42,6 +45,12 @@ export default async function HandoffPage({
   );
   const event = events.find((e) => e.id === eventId);
   if (!event) notFound();
+  // Owners and partners can also keep a dated copy; the latest coordinator one is shown here.
+  const canPackage = hasCapability(access, "exports.create");
+  const latest = canPackage
+    ? (await loadPackages(wid)).filter((p) => p.preset === "coordinator").slice(0, 1)
+    : [];
+  const latestFreshness = await packageFreshness(wid, latest);
   const memberName = new Map(members.map((m) => [m.userId, m.label]));
   const vendorName = agendaVendors.names;
   const active = items.filter((i) => i.status === "scheduled");
@@ -72,7 +81,7 @@ export default async function HandoffPage({
           {kindLabel(event.kind)} · all times local to{" "}
           {event.effectiveTimeZone.replaceAll("_", " ")} (
           {zoneName(event.effectiveTimeZone, items[0] ? new Date(items[0].startsAt) : undefined)}).
-          This is the plan as last saved, not live status.
+          This is the plan as last saved, not live status. It lists no guest names and no budget.
         </p>
         <p className="flex flex-wrap items-center gap-x-6 print:hidden">
           <Link
@@ -82,6 +91,14 @@ export default async function HandoffPage({
             Back to the agenda
           </Link>
           <PrintButton />
+          {canPackage && (
+            <Link
+              href={`/app/${wid}/plan/packages/new?preset=coordinator`}
+              className={`${link} inline-flex min-h-11 items-center`}
+            >
+              Make a coordinator package
+            </Link>
+          )}
         </p>
       </header>
 
@@ -156,6 +173,34 @@ export default async function HandoffPage({
           </ol>
         </section>
       ))}
+      {canPackage && (
+        <>
+          <Card
+            as="section"
+            aria-labelledby="handoff-copy"
+            className="space-y-2 print:hidden"
+            data-testid="handoff-copy"
+          >
+            <h2 id="handoff-copy" className="font-serif text-headline-sm">
+              Dated copies
+            </h2>
+            <p className="text-body-md text-ink-muted">
+              This page is live: it changes when you edit the agenda. A coordinator package is a
+              fixed PDF or CSV with the schedule, vendors, headcount and table layout for every
+              event, and it stays as it was when you made it.
+            </p>
+          </Card>
+          <div className="print:hidden">
+            <RecentPackages
+              base={`/app/${wid}`}
+              packages={latest}
+              freshness={latestFreshness}
+              headingId="handoff-latest"
+              heading="Latest coordinator package"
+            />
+          </div>
+        </>
+      )}
     </div>
   );
 }

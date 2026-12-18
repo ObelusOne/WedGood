@@ -123,6 +123,18 @@ export function formatEventDateShort(localDate: string | null): string | null {
   });
 }
 
+/** "Sat, Jun 12, 2027": the weekday kept, in a line short enough for a phone header. */
+export function formatEventDateMedium(localDate: string | null): string | null {
+  if (!localDate || !isDateOnly(localDate)) return null;
+  return new Date(`${localDate}T00:00:00Z`).toLocaleDateString("en-US", {
+    weekday: "short",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 export function formatEventDate(localDate: string | null): string | null {
   if (!localDate || !isDateOnly(localDate)) return null;
   return new Date(`${localDate}T00:00:00Z`).toLocaleDateString("en-US", {

@@ -101,6 +101,22 @@ export type BudgetInput = {
   payments?: readonly BudgetPayment[];
   /** Invoices on bookings. They never change the forecast; they only feed `invoicedUnpaidMinor`. */
   invoices?: readonly BudgetInvoice[];
+  /**
+   * Cancelled bookings (FLOW-6). What each still keeps (owed or forfeited; the whole contract while
+   * not known) counts as committed money, with its payments, so nothing paid drops out. Its costs
+   * are free again, so it counts in the categories it covered by `categoryShares`. While the final
+   * amount is not known, the allowance protects the forecast only: it is never owed or overpaid
+   * (ADR-051, RD-01A).
+   */
+  cancelled?: readonly CancelledBooking[];
+};
+
+export type CancelledBooking = {
+  id: string;
+  keptMinor: number;
+  /** Whether the final cancellation amount is confirmed. False: `keptMinor` is the whole contract. */
+  known: boolean;
+  categoryShares: readonly { categoryId: string; amountMinor: number }[];
 };
 
 export type ItemEstimate =
@@ -205,6 +221,14 @@ export type BudgetSummary = {
   overpaidMinor: number;
   /** What open invoices on active bookings still ask for, after the payments that name them. */
   invoicedUnpaidMinor: number;
+  /** Part of `committedMinor` kept by cancelled bookings. */
+  cancelledKeptMinor: number;
+  /**
+   * Part of `committedMinor` held for cancellations whose final amount is not confirmed. Counted in
+   * the forecast once, never in `outstandingMinor` or `overpaidMinor`.
+   */
+  unconfirmedCancellationMinor: number;
+  unconfirmedCancellationCount: number;
   /** Uncommitted items' expected costs (known part). */
   uncommittedMinor: number;
   /** committed + uncommitted, before the reserve. */
@@ -240,10 +264,11 @@ export function summarizeBudget(input: BudgetInput): BudgetSummary {
   const activeCommitment = new Set(
     commitments.filter((c) => c.status === "active").map((c) => c.id),
   );
-  const commitmentPayments = payments.filter((p) => p.commitmentId !== null);
-  const money = summarizeCommitments(
-    commitments,
-    commitmentPayments.map((p) => {
+  const cancelled = input.cancelled ?? [];
+  const unconfirmed = cancelled.filter((c) => !c.known);
+  const commitmentPayments = payments
+    .filter((p) => p.commitmentId !== null)
+    .map((p) => {
       if (p.budgetItemId !== null) {
         throw new RangeError(`Payment ${p.id} must target a commitment or an item, not both`);
       }
@@ -253,8 +278,25 @@ export function summarizeBudget(input: BudgetInput): BudgetSummary {
         kind: p.kind,
         amountMinor: p.amountMinor,
       } satisfies PaymentRecord;
-    }),
+    });
+  const asActive = (c: CancelledBooking) => ({
+    id: c.id,
+    amountMinor: c.keptMinor,
+    status: "active" as const,
+  });
+  // Confirmed cancellations count like a booking for money: kept amount, payments, owed or back.
+  const confirmedMoney = summarizeCommitments(
+    [...commitments, ...cancelled.filter((c) => c.known).map(asActive)],
+    commitmentPayments,
   );
+  // Unconfirmed ones keep their allowance and payments, but owe nothing and expect nothing back yet.
+  const heldMoney = summarizeCommitments(unconfirmed.map(asActive), commitmentPayments);
+  const money = {
+    committedMinor: confirmedMoney.committedMinor + heldMoney.committedMinor,
+    netPaidMinor: confirmedMoney.netPaidMinor + heldMoney.netPaidMinor,
+    outstandingMinor: confirmedMoney.outstandingMinor,
+    overpaidMinor: confirmedMoney.overpaidMinor,
+  };
 
   // Invoices are a request for money inside a contract, not more cost: they leave every other figure alone.
   const openInvoices = invoiceRows(
@@ -371,6 +413,13 @@ export function summarizeBudget(input: BudgetInput): BudgetSummary {
     uncommitted += expected;
   }
 
+  for (const c of cancelled) {
+    for (const share of c.categoryShares) {
+      const row = rows.get(share.categoryId);
+      if (row) row.committedMinor += share.amountMinor;
+    }
+  }
+
   let allocated = 0;
   for (const row of rows.values()) {
     row.forecastMinor = row.committedMinor + row.expectedMinor;
@@ -395,6 +444,9 @@ export function summarizeBudget(input: BudgetInput): BudgetSummary {
     outstandingMinor: money.outstandingMinor,
     overpaidMinor: money.overpaidMinor,
     invoicedUnpaidMinor: invoicedUnpaid,
+    cancelledKeptMinor: cancelled.reduce((sum, c) => sum + c.keptMinor, 0),
+    unconfirmedCancellationMinor: unconfirmed.reduce((sum, c) => sum + c.keptMinor, 0),
+    unconfirmedCancellationCount: unconfirmed.length,
     uncommittedMinor: uncommitted,
     subtotalMinor: subtotal,
     reserveBp: input.reserveBp,
@@ -408,4 +460,22 @@ export function summarizeBudget(input: BudgetInput): BudgetSummary {
     categories: input.categories.map((c) => rows.get(c.id) as CategoryRow),
     items: figures,
   };
+}
+
+/** Splits an amount by weights, exactly (largest remainder; ties to the earlier entry). */
+export function apportion(totalMinor: number, weights: readonly number[]): number[] {
+  const sum = weights.reduce((a, b) => a + b, 0);
+  if (sum <= 0 || weights.length === 0) return weights.map(() => 0);
+  const raw = weights.map((w) => (totalMinor * w) / sum);
+  const out = raw.map(Math.floor);
+  let left = totalMinor - out.reduce((a, b) => a + b, 0);
+  const order = raw
+    .map((r, i) => ({ i, frac: r - Math.floor(r) }))
+    .sort((a, b) => b.frac - a.frac || a.i - b.i);
+  for (const { i } of order) {
+    if (left <= 0) break;
+    out[i] = (out[i] as number) + 1;
+    left -= 1;
+  }
+  return out;
 }

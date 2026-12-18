@@ -19,7 +19,7 @@ import type { SelectableCandidate } from "./candidate-selection";
 type Confirm = { type: BulkActionType; value: string; askValue: boolean; title: string };
 
 /**
- * Bulk actions in the selection bar (ADR-040). Wider screens: Stage, Type, Favorite and Remove
+ * Bulk actions in the selection bar (ADR-040). Wider screens: Status, Type, Favorite and Remove
  * as their own controls. Phones: one Actions menu. Choosing an action never saves: it opens a
  * tray that previews the change, and only that tray's confirm button saves.
  */
@@ -93,8 +93,8 @@ export function BulkActions({
   const phoneEntries: MenuEntry[] = [
     {
       key: "stage",
-      label: "Move to a stage…",
-      onSelect: () => ask("stage", "contacted", `Move ${n(items.length)} to a stage`),
+      label: "Change status…",
+      onSelect: () => ask("stage", "contacted", `Change status of ${n(items.length)}`),
     },
     {
       key: "type",
@@ -138,9 +138,9 @@ export function BulkActions({
         className="hidden items-center gap-2 md:flex"
       >
         <MenuButton
-          label="Stage"
-          ariaLabel={`Move ${n(items.length)} to a stage`}
-          menuLabel="Stages"
+          label="Status"
+          ariaLabel={`Change status of ${n(items.length)}`}
+          menuLabel="Statuses"
           entries={stageEntries}
           placement="above"
         />

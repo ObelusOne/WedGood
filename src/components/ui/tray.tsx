@@ -18,16 +18,29 @@ import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 
 type TrayContextValue = {
+  /** Asks to close: with `confirmDiscard` and unsaved input, asks to keep editing or discard first. */
   close: () => void;
   /** Closes the tray and confirms with a toast; used when a save succeeds. */
   complete: (message?: string) => void;
 };
 const TrayContext = createContext<TrayContextValue | null>(null);
 
-/** Closes the surrounding tray (no-op outside one). */
+/**
+ * Closes the surrounding tray (no-op outside one), as Cancel does: a tray with `confirmDiscard` asks
+ * before throwing away unsaved input. Use `useTrayComplete` after a successful save instead.
+ */
 export function useTrayClose(): () => void {
   const ctx = useContext(TrayContext);
   return ctx ? ctx.close : () => undefined;
+}
+
+/**
+ * Closes the surrounding tray with a confirmation toast; null outside a tray. For forms that track
+ * their own action state (a form that clears after each save) but should close when in a tray.
+ */
+export function useTrayComplete(): ((message?: string) => void) | null {
+  const ctx = useContext(TrayContext);
+  return ctx ? ctx.complete : null;
 }
 
 type ActionState = { status: string; message?: string };
@@ -58,6 +71,34 @@ export function useTrayActionState<S extends ActionState>(
 const TRANSITION_MS = 220;
 
 /**
+ * The bottom of a tray form: Save and Cancel stay in view while the fields scroll, and above the
+ * on-screen keyboard (the tray lifts itself clear of it; see `--keyboard-inset`).
+ */
+export function TrayFooter({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div
+      data-tray-footer=""
+      className={cn(
+        "sticky bottom-0 z-10 -mx-5 space-y-2 border-t border-border-hairline bg-surface px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * How far the on-screen keyboard covers the bottom of the layout viewport, from the visual
+ * viewport. Zero while pinch-zoomed, so zooming never lifts the tray.
+ */
+function keyboardInset(): number {
+  const vv = window.visualViewport;
+  if (!vv || Math.abs(vv.scale - 1) > 0.01) return 0;
+  return Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+}
+
+/**
  * A button (or text link) that opens a slide-out tray: from the right on larger screens, up from
  * the bottom on phones. Built on the native <dialog>, so focus is trapped, Escape closes, the page
  * behind is inert and focus returns to the trigger. The form inside is only mounted while the tray
@@ -78,6 +119,7 @@ export function TrayButton({
   isOpen,
   onClosed,
   initialFocus,
+  confirmDiscard = false,
   children,
 }: {
   label?: ReactNode;
@@ -105,6 +147,11 @@ export function TrayButton({
   onClosed?: (() => void) | undefined;
   /** CSS selector for the control that gets focus on open, instead of the first field. */
   initialFocus?: string | undefined;
+  /**
+   * Short edits: once the person has typed or chosen something, Close, Escape, a tap outside and
+   * Cancel ask "Keep editing" or "Discard changes" in place. A successful save closes without asking.
+   */
+  confirmDiscard?: boolean | undefined;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -116,9 +163,16 @@ export function TrayButton({
   const pathname = usePathname();
   const params = useSearchParams();
   const { toast } = useToast();
+  // Unsaved input since the tray opened (only tracked with `confirmDiscard`).
+  const dirty = useRef(false);
+  const [asking, setAsking] = useState(false);
+  const askedFrom = useRef<HTMLElement | null>(null);
+  const keepEditingRef = useRef<HTMLButtonElement>(null);
 
   const open = useCallback(() => {
     window.clearTimeout(closeTimer.current);
+    dirty.current = false;
+    setAsking(false);
     setMounted(true);
   }, []);
 
@@ -130,9 +184,39 @@ export function TrayButton({
 
   const close = useCallback(() => {
     setVisible(false);
+    setAsking(false);
+    dirty.current = false;
     window.clearTimeout(closeTimer.current);
     closeTimer.current = window.setTimeout(finishClose, TRANSITION_MS);
   }, [finishClose]);
+
+  /** Close, unless there is unsaved input to ask about first. */
+  const requestClose = useCallback(() => {
+    if (!confirmDiscard || !dirty.current) {
+      close();
+      return;
+    }
+    const active = document.activeElement;
+    askedFrom.current = active instanceof HTMLElement && active !== document.body ? active : null;
+    setAsking(true);
+  }, [close, confirmDiscard]);
+
+  const keepEditing = useCallback(() => {
+    setAsking(false);
+    const back = askedFrom.current;
+    askedFrom.current = null;
+    window.requestAnimationFrame(() => {
+      if (back?.isConnected) back.focus();
+      else
+        ref.current
+          ?.querySelector<HTMLElement>("input:not([type=hidden]), textarea, select")
+          ?.focus();
+    });
+  }, []);
+
+  useEffect(() => {
+    if (asking) keepEditingRef.current?.focus();
+  }, [asking]);
 
   const complete = useCallback(
     (message?: string) => {
@@ -141,6 +225,22 @@ export function TrayButton({
     },
     [close, toast, successMessage],
   );
+
+  // Keep the tray, and the Save button at its foot, above the on-screen keyboard.
+  useEffect(() => {
+    const dialog = ref.current;
+    const vv = window.visualViewport;
+    if (!mounted || !dialog || !vv) return;
+    const update = () => dialog.style.setProperty("--keyboard-inset", `${keyboardInset()}px`);
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+      dialog.style.removeProperty("--keyboard-inset");
+    };
+  }, [mounted]);
 
   // Once the children are in the DOM: open modally, slide in, put focus in the first field.
   useEffect(() => {
@@ -221,9 +321,10 @@ export function TrayButton({
         aria-labelledby={titleId}
         data-state={visible ? "open" : "closed"}
         onCancel={(event) => {
-          // Escape: slide out instead of vanishing.
+          // Escape: slide out instead of vanishing. While asking about unsaved input, Escape keeps editing.
           event.preventDefault();
-          close();
+          if (asking) keepEditing();
+          else requestClose();
         }}
         onClose={() => {
           setVisible(false);
@@ -231,20 +332,24 @@ export function TrayButton({
           onClosedRef.current?.();
         }}
         onClick={(event) => {
-          if (event.target === event.currentTarget) close();
+          if (event.target === event.currentTarget) requestClose();
         }}
         className={cn(
-          "fixed m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto border border-border-hairline bg-surface p-0 text-ink shadow-ambient-sm backdrop:bg-scrim",
+          "fixed m-0 max-h-[calc(90dvh-var(--keyboard-inset,0px))] w-full max-w-none scroll-pb-36 overflow-y-auto border border-border-hairline bg-surface p-0 text-ink shadow-ambient-sm backdrop:bg-scrim",
+          // scroll-pb: a field scrolled into view (focus, error focus) stops clear of a sticky TrayFooter.
           // Phones: a bottom sheet.
-          "inset-x-0 top-auto bottom-0 translate-y-full rounded-t-card",
+          "inset-x-0 top-auto bottom-[var(--keyboard-inset,0px)] translate-y-full rounded-t-card",
           "transition-transform duration-200 ease-out data-[state=open]:translate-y-0",
           // Larger screens: a tray sliding in from the right.
-          "sm:inset-y-0 sm:right-0 sm:left-auto sm:max-h-none sm:h-dvh sm:w-[30rem] sm:translate-y-0 sm:translate-x-full sm:rounded-t-none sm:rounded-l-card sm:data-[state=open]:translate-x-0",
+          "sm:top-0 sm:bottom-auto sm:right-0 sm:left-auto sm:max-h-none sm:h-[calc(100dvh-var(--keyboard-inset,0px))] sm:w-[30rem] sm:translate-y-0 sm:translate-x-full sm:rounded-t-none sm:rounded-l-card sm:data-[state=open]:translate-x-0",
         )}
       >
         {mounted && (
-          <TrayContext.Provider value={{ close, complete }}>
-            <div className="flex min-h-full flex-col gap-4 p-5 sm:p-6">
+          <TrayContext.Provider value={{ close: requestClose, complete }}>
+            <div
+              className="flex min-h-full flex-col gap-4 p-5 sm:p-6"
+              onInput={confirmDiscard ? () => (dirty.current = true) : undefined}
+            >
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
                   <h2 id={titleId} className="font-serif text-headline-sm">
@@ -254,7 +359,7 @@ export function TrayButton({
                 </div>
                 <button
                   type="button"
-                  onClick={close}
+                  onClick={requestClose}
                   aria-label="Close"
                   className="-mt-1 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-full"
                 >
@@ -262,6 +367,30 @@ export function TrayButton({
                 </button>
               </div>
               {children}
+              {asking && (
+                <section
+                  role="group"
+                  aria-labelledby={`${titleId}-discard`}
+                  aria-describedby={`${titleId}-discard-text`}
+                  data-testid="discard-prompt"
+                  className="sticky bottom-0 z-20 -mx-5 -mb-5 space-y-3 border-t border-border-hairline bg-surface-muted px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:-mb-6 sm:px-6"
+                >
+                  <h3 id={`${titleId}-discard`} className="text-label-lg font-semibold">
+                    Discard your changes?
+                  </h3>
+                  <p id={`${titleId}-discard-text`} className="text-body-md text-ink-muted">
+                    What you changed here hasn&apos;t been saved.
+                  </p>
+                  <div className="flex flex-wrap gap-3">
+                    <Button ref={keepEditingRef} type="button" onClick={keepEditing}>
+                      Keep editing
+                    </Button>
+                    <Button type="button" variant="outline" onClick={close}>
+                      Discard changes
+                    </Button>
+                  </div>
+                </section>
+              )}
             </div>
           </TrayContext.Provider>
         )}

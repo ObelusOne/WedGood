@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatMinor } from "@/domain/money/money";
 import { minorToMajorInput } from "@/domain/wedding/settings";
-import { BookingForm } from "@/features/ledger/ledger-forms";
+import { BookingForm } from "@/features/ledger/booking-form";
 import { freeCosts, viewCommitment } from "@/features/ledger/view";
 import { todayInZone } from "@/domain/dates/date-only";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
@@ -43,9 +43,13 @@ export default async function AmendPage({
           Amend a booking
         </h1>
         <p className="text-body-md text-ink-muted">
-          {commitment.status !== "active"
+          {commitment.status === "superseded"
             ? "This version has already been replaced. Open the current booking to amend it."
-            : "Only the workspace owner or partner can amend a booking."}
+            : commitment.status === "cancelled"
+              ? "This booking was cancelled, so it can't be amended. You can still record payments and refunds on it."
+              : commitment.status === "voided"
+                ? "This booking was marked as entered by mistake, so it can't be amended."
+                : "Only the workspace owner or partner can amend a booking."}
         </p>
         <Link href={back} className={link}>
           Back to the booking
@@ -54,7 +58,8 @@ export default async function AmendPage({
     );
   }
 
-  const v = viewCommitment(ledger, commitment, todayInZone(settings.timezone));
+  const today = todayInZone(settings.timezone);
+  const v = viewCommitment(ledger, commitment, today);
   const costs = freeCosts(budget.items, budget.categories, ledger, commitment.id);
   const defaults: Record<string, string> = {
     title: commitment.title,
@@ -82,15 +87,14 @@ export default async function AmendPage({
   ];
 
   return (
-    <div className="max-w-2xl space-y-6">
-      <header className="workspace-page-summary space-y-2">
+    <div className="max-w-5xl space-y-6">
+      <header className="space-y-1">
         <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
           Amend {commitment.title}
         </h1>
-        <p className="text-body-lg text-ink-muted">
-          Currently {formatMinor(commitment.amountMinor, cur)}. Saving keeps the current version in
-          the history and replaces it.{" "}
-          {v.payments.some((p) => !p.voided) && "Your recorded payments move to the new version."}
+        <p className="text-body-md text-ink-muted">
+          Currently {formatMinor(commitment.amountMinor, cur)}, {formatMinor(v.netPaidMinor, cur)}{" "}
+          paid. Change what your new agreement says, then review the difference before saving.
         </p>
       </header>
       <BookingForm
@@ -103,10 +107,13 @@ export default async function AmendPage({
         submitLabel="Save the amended booking"
         pendingLabel="Saving…"
         confirmLabel="I've signed or explicitly agreed to these changes."
+        cancelHref={back}
+        review={{
+          today,
+          quoteMinor: null,
+          current: { contractMinor: commitment.amountMinor, paidMinor: v.netPaidMinor },
+        }}
       />
-      <Link href={back} className={link}>
-        Cancel and go back
-      </Link>
     </div>
   );
 }

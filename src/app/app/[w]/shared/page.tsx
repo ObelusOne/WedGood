@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { KIND_LABELS, subjectPath } from "@/domain/comments/comment";
+import { KIND_LABELS, commentHref, commentRowId } from "@/domain/comments/comment";
 import { ROLE_LABELS, can } from "@/domain/permissions";
 import { formatCommentDate } from "@/features/comments/comments-section";
 import { requireWorkspace } from "@/server/auth/workspace-guard";
@@ -13,6 +13,10 @@ export const metadata: Metadata = { title: "Shared with you" };
 
 const link = "font-semibold text-action-emphasis underline underline-offset-4";
 
+/**
+ * Incoming feedback, under Home (RD-07C): the latest comments first, each one opening the thread it
+ * belongs to. The record's way back returns to this comment, so a long list is not lost.
+ */
 export default async function SharedPage({ params }: { params: Promise<{ w: string }> }) {
   const { w } = await params;
   const access = await requireWorkspace(w);
@@ -35,11 +39,48 @@ export default async function SharedPage({ params }: { params: Promise<{ w: stri
         </p>
       </header>
 
-      <section aria-labelledby="areas-heading" className="space-y-3">
+      <section aria-labelledby="recent-heading" className="space-y-3">
+        <h2 id="recent-heading" className="font-serif text-headline-sm">
+          Recent comments
+        </h2>
+        {recent.length === 0 ? (
+          <p className="text-body-md text-ink-muted">
+            No comments yet. Open a venue, comparison or mood board to start a conversation.
+          </p>
+        ) : (
+          <ul className="space-y-3">
+            {recent.map((c) => (
+              <li key={c.id} id={commentRowId(c.id)} className="scroll-mt-24">
+                <Card className="space-y-2">
+                  <p className="text-label-lg font-semibold">
+                    {c.authorName}
+                    <span className="font-normal text-ink-muted">
+                      {" · "}
+                      <time dateTime={c.createdAt}>{formatCommentDate(c.createdAt)}</time>
+                    </span>
+                  </p>
+                  <RichNoteContent value={c.body} className="line-clamp-4 text-body-md" />
+                  <p className="text-body-sm text-ink-muted">
+                    {KIND_LABELS[c.kind]}:{" "}
+                    <Link
+                      href={commentHref(access.wedding.id, c.kind, c.subjectId, c.id)}
+                      className={link}
+                    >
+                      {c.subjectTitle}
+                    </Link>
+                  </p>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <nav aria-labelledby="areas-heading" className="space-y-1">
         <h2 id="areas-heading" className="font-serif text-headline-sm">
           What you can see
         </h2>
-        <ul className="space-y-2 text-body-md">
+        <ul className="text-body-md">
           <li>
             <Link href={`${base}/discover`} className={`${link} inline-flex min-h-11 items-center`}>
               Venues and vendors
@@ -55,48 +96,11 @@ export default async function SharedPage({ params }: { params: Promise<{ w: stri
           </li>
           <li>
             <Link href={`${base}/design`} className={`${link} inline-flex min-h-11 items-center`}>
-              Design boards
+              Mood boards
             </Link>
           </li>
         </ul>
-      </section>
-
-      <section aria-labelledby="recent-heading" className="space-y-3">
-        <h2 id="recent-heading" className="font-serif text-headline-sm">
-          Recent comments
-        </h2>
-        {recent.length === 0 ? (
-          <p className="text-body-md text-ink-muted">
-            No comments yet. Open a venue, comparison or design board to start a conversation.
-          </p>
-        ) : (
-          <ul className="space-y-3">
-            {recent.map((c) => (
-              <li key={c.id}>
-                <Card className="space-y-2">
-                  <p className="text-label-lg font-semibold">
-                    {c.authorName}
-                    <span className="font-normal text-ink-muted">
-                      {" · "}
-                      <time dateTime={c.createdAt}>{formatCommentDate(c.createdAt)}</time>
-                    </span>
-                  </p>
-                  <RichNoteContent value={c.body} className="line-clamp-4 text-body-md" />
-                  <p className="text-body-sm text-ink-muted">
-                    {KIND_LABELS[c.kind]}:{" "}
-                    <Link
-                      href={subjectPath(access.wedding.id, c.kind, c.subjectId)}
-                      className={link}
-                    >
-                      {c.subjectTitle}
-                    </Link>
-                  </p>
-                </Card>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      </nav>
     </div>
   );
 }

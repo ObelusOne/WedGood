@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import { RichNoteField } from "@/components/ui/rich-note-field";
 import { useId, useState } from "react";
 import { useTrayActionState } from "@/components/ui/tray";
@@ -189,12 +190,15 @@ export function SeatForm({
   guest,
   tables,
   currentTableId,
+  compact = false,
 }: {
   workspaceId: string;
   layoutId: string;
   guest: { id: string; name: string };
   tables: TableChoice[];
   currentTableId?: string;
+  /** In a queue row that already shows the name: the label is for screen readers only. */
+  compact?: boolean;
 }) {
   const [state, action, pending] = useTrayActionState(seatGuest, idle);
   const selectId = useId();
@@ -202,8 +206,11 @@ export function SeatForm({
   return (
     <form action={action} className="flex flex-wrap items-end gap-2">
       <Hidden values={{ workspaceId, layoutId, guestId: guest.id }} />
-      <div className="min-w-40 flex-1">
-        <label htmlFor={selectId} className="block text-body-sm text-ink-muted">
+      <div className={cn("flex-1", compact ? "min-w-32" : "min-w-40")}>
+        <label
+          htmlFor={selectId}
+          className={compact ? "sr-only" : "block text-body-sm text-ink-muted"}
+        >
           {currentTableId ? "Move" : "Table"}
           <span className="sr-only"> for {guest.name}</span>
         </label>
@@ -214,7 +221,7 @@ export function SeatForm({
           className="block min-h-11 w-full rounded-control border border-border-control bg-surface-sunken px-3 text-body-md text-ink focus-visible:border-focus"
         >
           <option value="" disabled>
-            Choose a table
+            {compact ? "Table" : "Choose a table"}
           </option>
           {choices.map((t) => (
             <option key={t.id} value={t.id} disabled={t.open === 0}>

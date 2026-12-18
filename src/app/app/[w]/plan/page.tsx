@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
-import { CalendarX, Link2, UserRound } from "lucide-react";
+import { CalendarClock, CalendarX, Link2, Plus, UserRound } from "lucide-react";
 import Link from "next/link";
 import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Card, CardTitle } from "@/components/ui/card";
 import {
   CollectionView,
@@ -11,9 +12,10 @@ import {
 } from "@/components/ui/collection-view";
 import { ViewToggle } from "@/components/ui/view-toggle";
 import type { ListView } from "@/domain/display/view";
-import { ProgressBar } from "@/components/ui/progress-bar";
 import { TrayButton } from "@/components/ui/tray";
-import { todayInZone } from "@/domain/dates/date-only";
+import { formatDateOnly, parseDateOnly, todayInZone } from "@/domain/dates/date-only";
+import { eventCountdown } from "@/domain/events/countdown";
+import { nextEvent } from "@/domain/events/next";
 import { previewReschedule } from "@/domain/tasks/schedule";
 import {
   linkPath,
@@ -22,14 +24,20 @@ import {
   type LinkOption,
   type TaskLink,
 } from "@/domain/tasks/links";
+import { checklistQuery, planBack, withBack } from "@/domain/tasks/return-path";
 import { groupTasks, progress } from "@/domain/tasks/summary";
 import { cn } from "@/lib/cn";
-import { ArchiveTaskForm, GenerateChecklistForm } from "@/features/plan/plan-actions";
+import { GenerateChecklistForm } from "@/features/plan/plan-actions";
+import { TaskRowMenu } from "@/features/plan/task-row-menu";
+import { ReturnToRow } from "@/features/guests/return-to-row";
 import { dueLabel, isOverdue } from "@/features/plan/format";
 import { toScheduled, toSummary } from "@/features/plan/mappers";
 import { TaskForm } from "@/features/plan/task-form";
 import { TaskLinkFilter } from "@/features/plan/task-link-filter";
 import { TaskToggle } from "@/features/plan/task-toggle";
+import { TaskHint } from "@/features/plan/task-hint";
+import { taskHint, type ProgressFacts } from "@/domain/tasks/signals";
+import { loadProgressFacts } from "@/server/plan/progress";
 import { createTask, updateTask } from "@/server/plan/actions";
 import {
   linkLabel,
@@ -40,6 +48,7 @@ import {
 } from "@/server/plan/links";
 import { loadAssigneeOptions, loadTasks, type TaskRecord } from "@/server/plan/queries";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
+import { loadEventLabels } from "@/server/timeline/queries";
 import { loadWeddingSettings } from "@/server/workspace/queries";
 import { pageView } from "@/server/display/view";
 
@@ -59,13 +68,19 @@ export default async function PlanPage({
   const base = `/app/${access.wedding.id}`;
   const canEdit = hasCapability(access, "plan.edit");
   const view = await pageView(access.wedding.id, query, "list");
-  const [settings, allTasks, assignees, targets] = await Promise.all([
+  const [settings, allTasks, assignees, targets, facts, events] = await Promise.all([
     loadWeddingSettings(access.wedding.id),
     loadTasks(access.wedding.id),
     loadAssigneeOptions(access.wedding.id),
     loadLinkTargets(access.wedding.id),
+    loadProgressFacts(access),
+    loadEventLabels(access.wedding.id),
   ]);
   const today = todayInZone(settings.timezone);
+  // Plan opens here (RD-02A), so the next event and the calendar the Plan overview offered stay in reach.
+  const upcoming = nextEvent(events, today);
+  const countdown = upcoming ? eventCountdown(upcoming.localDate, today) : null;
+  const canExport = hasCapability(access, "exports.create");
   const targetMap = targetsByValue(targets);
   // `?about=kind:id` shows only the to-dos about one venue, vendor, event or hotel.
   const aboutRaw = typeof query.about === "string" ? query.about : "";
@@ -83,88 +98,182 @@ export default async function PlanPage({
   const { done, total } = progress(tasks.map(toSummary));
   const drift = previewReschedule(settings.date, allTasks.map(toScheduled)).moves.length;
   const hasTemplate = allTasks.some((t) => t.templateKey !== null);
+  // Links out of a row carry the way back to this view and row (RD-03C).
+  const listQuery = checklistQuery(query);
 
   const sections: { key: "overdue" | "upcoming" | "unscheduled"; title: string; empty?: string }[] =
     [
-      { key: "overdue", title: "Needs attention" },
+      // "Overdue", not "Needs attention": that name belongs to the Home list of issues.
+      { key: "overdue", title: "Overdue" },
       { key: "upcoming", title: "Coming up" },
       { key: "unscheduled", title: "No date yet" },
     ];
 
   return (
-    <div className="space-y-6">
+    // Tighter on phones so the first tasks reach the first screen (RD-03C).
+    <div className="space-y-4 sm:space-y-6">
+      <ReturnToRow row="task" />
       <WorkspacePageHeading
+        variant="collection"
         title="Checklist"
         description={
-          settings.date
-            ? "Suggested task dates follow your wedding date."
-            : "Set a wedding date to schedule your suggested tasks."
+          total > 0 ? (
+            <span data-testid="checklist-progress">
+              {done} of {total} done
+              {groups.overdue.length > 0 && ` · ${groups.overdue.length} overdue`}
+            </span>
+          ) : settings.date ? (
+            "Suggested task dates follow your wedding date."
+          ) : (
+            "Set a wedding date to schedule your suggested tasks."
+          )
         }
         actions={
-          canEdit && (
-            <TrayButton
-              label="Add a task"
-              title="Add a task"
-              openOnParam="add"
-              description="Leave the date blank if you're not sure yet."
-            >
-              <TaskForm
-                action={createTask}
-                rotateKey
-                compact
-                autoFocusTitle
-                assignees={assignees}
-                links={addLinks}
-                submitLabel="Add task"
-                pendingLabel="Adding…"
-                defaults={{
-                  title: "",
-                  notes: "",
-                  dueDate: "",
-                  assignee: "",
-                  link: about ? linkValue(about) : "",
-                }}
-                hidden={{ workspaceId: access.wedding.id, idempotencyKey: randomUUID() }}
-              />
-            </TrayButton>
-          )
+          <>
+            {canEdit && (
+              <TrayButton
+                // Phones: an icon and "Add", so the title, this and the page menu share one row at
+                // 320px. The name stays "Add a task" (the visible word starts it), as on Guests.
+                label={
+                  <>
+                    <Plus aria-hidden="true" className="size-4 sm:hidden" />
+                    <span>
+                      Add<span className="sr-only sm:not-sr-only">&nbsp;a task</span>
+                    </span>
+                  </>
+                }
+                className="gap-2 px-4 sm:px-6"
+                title="Add a task"
+                openOnParam="add"
+                description="Leave the date blank if you're not sure yet."
+              >
+                <TaskForm
+                  action={createTask}
+                  rotateKey
+                  compact
+                  autoFocusTitle
+                  assignees={assignees}
+                  links={addLinks}
+                  submitLabel="Add task"
+                  pendingLabel="Adding…"
+                  defaults={{
+                    title: "",
+                    notes: "",
+                    dueDate: "",
+                    assignee: "",
+                    link: about ? linkValue(about) : "",
+                  }}
+                  hidden={{ workspaceId: access.wedding.id, idempotencyKey: randomUUID() }}
+                />
+              </TrayButton>
+            )}
+            {/* Less frequent page commands (RD-03C), as on the Guest list. */}
+            <ActionMenu
+              name="Checklist"
+              label="Checklist actions"
+              groups={[
+                [
+                  ...(canExport
+                    ? [
+                        {
+                          key: "ics",
+                          label: "Download calendar (.ics)",
+                          href: `${base}/plan/calendar.ics`,
+                          download: true,
+                        },
+                      ]
+                    : []),
+                  {
+                    key: "dates",
+                    label: "Review checklist dates",
+                    href: `${base}/plan/review-dates`,
+                  },
+                ],
+              ]}
+            />
+          </>
         }
       />
 
+      {events.length > 0 && (
+        <div
+          data-testid="checklist-events"
+          className="flex flex-wrap items-center gap-x-4 text-body-md text-ink-muted"
+        >
+          {upcoming?.localDate && (
+            // One sentence that wraps as text at 320px; the event link is inline in it.
+            <p className="min-w-0 py-2.5 wrap-anywhere">
+              Next event:{" "}
+              <Link href={`${base}/plan/events/${upcoming.id}`} className={link}>
+                {upcoming.name}
+              </Link>
+              , {formatDateOnly(parseDateOnly(upcoming.localDate))}
+              {countdown && ` · ${countdown}`}
+            </p>
+          )}
+          <Link
+            href={`${base}/plan/events`}
+            className={`${link} inline-flex min-h-11 items-center`}
+          >
+            {upcoming ? "All events" : "Your events"}
+          </Link>
+        </div>
+      )}
+
       {drift > 0 && (
-        <Card className="border-border-control">
-          <CardTitle>Your wedding date changed</CardTitle>
-          <p className="mt-2 text-body-md text-ink-muted">
-            {drift} flexible {drift === 1 ? "task doesn't" : "tasks don't"} match it yet. Nothing
-            moves until you review the changes.
-          </p>
-          <p className="mt-3">
-            <Link href={`${base}/plan/review-dates`} className={link}>
+        <div
+          data-testid="checklist-drift"
+          className="flex items-start gap-3 rounded-card border border-border-control bg-surface px-4 py-2"
+        >
+          <CalendarClock aria-hidden="true" className="mt-3 size-5 shrink-0 text-action-emphasis" />
+          <p className="min-w-0 py-2 text-body-md">
+            <strong className="font-semibold">Your wedding date changed.</strong>{" "}
+            <span className="text-ink-muted">
+              {drift} flexible {drift === 1 ? "task doesn't" : "tasks don't"} match it yet.
+              <span className="hidden sm:inline"> Nothing moves until you review.</span>
+            </span>{" "}
+            <Link href={`${base}/plan/review-dates`} className={`${link} whitespace-nowrap`}>
               Review the new dates
             </Link>
           </p>
-        </Card>
+        </div>
       )}
 
-      {(filterOptions.length > 0 || about) && (
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-          <TaskLinkFilter
-            path={`${base}/plan`}
-            query={query}
-            options={filterOptions}
-            value={aboutRaw}
-          />
-          {about && aboutName && (
-            <p className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 text-body-md">
-              {aboutName.known && !aboutName.archived && (
-                <Link href={linkPath(access.wedding.id, about)} className={link}>
-                  Open {aboutName.name}
+      {(filterOptions.length > 0 || about || total > 0) && (
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+            {(filterOptions.length > 0 || about) && (
+              <TaskLinkFilter
+                path={`${base}/plan`}
+                query={query}
+                options={filterOptions}
+                value={aboutRaw}
+              />
+            )}
+            {about && aboutName && (
+              <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-md">
+                {aboutName.known && !aboutName.archived && (
+                  <Link
+                    href={withBack(
+                      linkPath(access.wedding.id, about),
+                      planBack("checklist", listQuery),
+                    )}
+                    className={`${link} inline-flex min-h-11 items-center`}
+                  >
+                    Open {aboutName.name}
+                  </Link>
+                )}
+                <Link
+                  href={withoutAbout(`${base}/plan`, query)}
+                  className={`${link} inline-flex min-h-11 items-center`}
+                >
+                  Show all tasks
                 </Link>
-              )}
-              <Link href={withoutAbout(`${base}/plan`, query)} className={link}>
-                Show all tasks
-              </Link>
-            </p>
+              </p>
+            )}
+          </div>
+          {total > 0 && (
+            <ViewToggle label="Checklist view" path={`${base}/plan`} query={query} view={view} />
           )}
         </div>
       )}
@@ -178,22 +287,6 @@ export default async function PlanPage({
               : "Tasks linked to it will show here."}
           </p>
         </Card>
-      )}
-
-      {total > 0 && (
-        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-          <div className="min-w-0 max-w-lg flex-1 basis-56">
-            <ProgressBar
-              label="Checklist progress"
-              value={done}
-              max={total}
-              valueText={`${done} of ${total} done`}
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <ViewToggle label="Checklist view" path={`${base}/plan`} query={query} view={view} />
-          </div>
-        </div>
       )}
 
       {about && total === 0 ? null : total === 0 ? (
@@ -241,11 +334,13 @@ export default async function PlanPage({
               }
               sorting={{ path: `${base}/plan`, query }}
               workspaceId={access.wedding.id}
+              facts={facts}
               today={today}
               assignee={names}
               assignees={assignees}
               targets={targetMap}
               canEdit={canEdit}
+              listQuery={listQuery}
             />
           ) : (
             <>
@@ -267,11 +362,13 @@ export default async function PlanPage({
                           label={title}
                           tasks={rows.map((r) => byId.get(r.id)!)}
                           workspaceId={access.wedding.id}
+                          facts={facts}
                           today={today}
                           assignee={names}
                           assignees={assignees}
                           targets={targetMap}
                           canEdit={canEdit}
+                          listQuery={listQuery}
                         />
                       );
                       return (
@@ -303,11 +400,13 @@ export default async function PlanPage({
                       label="Done"
                       tasks={groups.done.map((d) => byId.get(d.id)!)}
                       workspaceId={access.wedding.id}
+                      facts={facts}
                       today={today}
                       assignee={names}
                       assignees={assignees}
                       targets={targetMap}
                       canEdit={canEdit}
+                      listQuery={listQuery}
                     />
                   </div>
                 </details>
@@ -337,16 +436,50 @@ const VISIBLE_PER_GROUP = 5;
 type TaskProps = {
   task: TaskRecord;
   workspaceId: string;
+  /** What the wedding's data says, for "looks done" suggestions (FLOW-5). */
+  facts: ProgressFacts;
   today: ReturnType<typeof todayInZone>;
   assignee: Map<string, string>;
   assignees: readonly { userId: string; label: string }[];
   targets: ReadonlyMap<string, LinkTarget>;
   canEdit: boolean;
+  /** The checklist's kept query, so links out of a row can return to this view and row. */
+  listQuery: string;
 };
 
 /** The pieces of one task, shared by the list row and the table and grid views. */
-function taskParts({ task, workspaceId, today, assignee, assignees, targets, canEdit }: TaskProps) {
+function taskParts({
+  task,
+  workspaceId,
+  facts,
+  today,
+  assignee,
+  assignees,
+  targets,
+  canEdit,
+  listQuery,
+}: TaskProps) {
   const done = task.status === "done";
+  const back = planBack("checklist", listQuery, `task-${task.id}`);
+  const hint = taskHint(
+    { templateKey: task.templateKey, done, hintDismissed: task.hintDismissed },
+    facts,
+  );
+  // The tool moves to the row's menu; "Looks done" stays on the row, and is never applied for you.
+  const suggestion = hint.looksDone ? (
+    <TaskHint
+      workspaceId={workspaceId}
+      taskId={task.id}
+      version={task.version}
+      title={task.title}
+      tool={null}
+      looksDone={hint.looksDone}
+      canEdit={canEdit}
+    />
+  ) : null;
+  const tool = hint.tool
+    ? { label: hint.tool.label, href: withBack(`/app/${workspaceId}/${hint.tool.path}`, back) }
+    : null;
   const overdue = isOverdue(task.dueDate, today, done);
   const who = task.assigneeUserId ? assignee.get(task.assigneeUserId) : undefined;
   const toggle = (
@@ -359,46 +492,50 @@ function taskParts({ task, workspaceId, today, assignee, assignees, targets, can
       disabled={!canEdit}
     />
   );
+  const editDescription =
+    task.dateKind === "relative"
+      ? "This task moves with your wedding date. Choosing a date of your own keeps it there."
+      : undefined;
+  const editForm = (
+    <TaskForm
+      action={updateTask}
+      assignees={assignees}
+      links={linkOptions([...targets.values()], task.link)}
+      submitLabel="Save changes"
+      pendingLabel="Saving…"
+      defaults={{
+        title: task.title,
+        notes: task.notes ?? "",
+        dueDate: task.dueDate ?? "",
+        assignee: assignees.some((a) => a.userId === task.assigneeUserId)
+          ? (task.assigneeUserId ?? "")
+          : "",
+        link: task.link ? linkValue(task.link) : "",
+      }}
+      hidden={{
+        workspaceId,
+        taskId: task.id,
+        version: String(task.version),
+      }}
+    />
+  );
   const title = canEdit ? (
     <TrayButton
       triggerStyle="plain"
+      // The 44px target reaches into the row's top padding rather than adding to its height, and
+      // never over the facts line below (its link needs its own target).
+      className="-mt-2 pt-2 pb-2 font-semibold"
       label={task.title}
       ariaLabel={`Edit "${task.title}"`}
       title="Edit task"
-      description={
-        task.dateKind === "relative"
-          ? "This task moves with your wedding date. Choosing a date of your own keeps it there."
-          : undefined
-      }
+      description={editDescription}
     >
-      <TaskForm
-        action={updateTask}
-        assignees={assignees}
-        links={linkOptions([...targets.values()], task.link)}
-        submitLabel="Save changes"
-        pendingLabel="Saving…"
-        defaults={{
-          title: task.title,
-          notes: task.notes ?? "",
-          dueDate: task.dueDate ?? "",
-          assignee: assignees.some((a) => a.userId === task.assigneeUserId)
-            ? (task.assigneeUserId ?? "")
-            : "",
-          link: task.link ? linkValue(task.link) : "",
-        }}
-        hidden={{
-          workspaceId,
-          taskId: task.id,
-          version: String(task.version),
-        }}
-      />
-      <div className="border-t border-border-hairline pt-4">
-        <ArchiveTaskForm workspaceId={workspaceId} taskId={task.id} version={task.version} />
-      </div>
+      {editForm}
     </TrayButton>
   ) : (
     task.title
   );
+  const ownDate = task.dateKind !== "relative" && task.dueDate !== null && !done;
   const due = (
     <span
       className={
@@ -406,17 +543,20 @@ function taskParts({ task, workspaceId, today, assignee, assignees, targets, can
       }
     >
       {overdue && <CalendarX aria-hidden="true" className="size-4 shrink-0" />}
-      <span>{dueLabel(task.dueDate, today, done)}</span>
+      <span>
+        {dueLabel(task.dueDate, today, done)}
+        {/* A date the couple chose doesn't follow the wedding date (fixed in date review). */}
+        {ownDate && <span className="font-normal text-ink-muted"> · your date</span>}
+      </span>
     </span>
   );
-  const ownDate = task.dateKind !== "relative" && task.dueDate !== null && !done;
   const about = task.link ? linkLabel(targets, task.link) : null;
   const related =
     task.link && about ? (
       about.known && !about.archived ? (
         <Link
-          href={linkPath(workspaceId, task.link)}
-          className="underline underline-offset-4 hover:text-action-emphasis"
+          href={withBack(linkPath(workspaceId, task.link), back)}
+          className="inline-flex min-h-6 items-center underline underline-offset-4 hover:text-action-emphasis"
         >
           {about.name}
         </Link>
@@ -424,6 +564,19 @@ function taskParts({ task, workspaceId, today, assignee, assignees, targets, can
         <span>{about.archived ? `${about.name} (archived)` : about.name}</span>
       )
     ) : null;
+  const menu = (
+    <TaskRowMenu
+      workspaceId={workspaceId}
+      taskId={task.id}
+      version={task.version}
+      title={task.title}
+      tool={tool}
+      editForm={editForm}
+      editDescription={editDescription}
+      canEdit={canEdit}
+      suggested={task.templateKey !== null}
+    />
+  );
   return {
     done,
     overdue,
@@ -431,9 +584,10 @@ function taskParts({ task, workspaceId, today, assignee, assignees, targets, can
     toggle,
     title,
     due,
-    ownDate,
     related,
     aboutName: about?.name ?? null,
+    suggestion,
+    menu,
   };
 }
 
@@ -467,6 +621,8 @@ function TaskCollection({
       titleStyle="sans"
       headingLevel={3}
       sorting={sorting}
+      // Compact rows (RD-03C): completion, title and menu on one line, the facts on the next.
+      inlineStatus
       columns={[
         { key: "due", label: "Due" },
         { key: "owner", label: "Owner" },
@@ -481,7 +637,6 @@ function TaskCollection({
           leading: p.toggle,
           title: <span className={cn(p.done && "text-ink-muted line-through")}>{p.title}</span>,
           sortTitle: task.title,
-          subtitle: p.ownDate ? "Date set by you" : null,
           status: where ? [{ tone: SECTION_TONE[where.key], label: where.title }] : undefined,
           muted: p.done,
           fields: [
@@ -489,6 +644,8 @@ function TaskCollection({
             { key: "owner", icon: UserRound, value: p.who ?? null, sort: p.who ?? null },
             { key: "related", icon: Link2, value: p.related, sort: p.aboutName },
           ],
+          details: p.suggestion,
+          actions: p.menu,
         };
       })}
     />

@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp, ChevronsUpDown, type LucideIcon } from "lucide-reac
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
-import type { ListView } from "@/domain/display/view";
+import type { ListView, RowSpacing } from "@/domain/display/view";
 import { cn } from "@/lib/cn";
 import {
   DIR_PARAM,
@@ -121,6 +121,8 @@ export function CollectionView({
   sorting,
   groupLabel,
   totals,
+  spacing = "comfortable",
+  inlineStatus = false,
 }: {
   view: ListView;
   /** Names the table, list or grid for screen readers, such as "Events". */
@@ -143,6 +145,14 @@ export function CollectionView({
   groupLabel?: string | undefined;
   /** A last table row adding up number columns, keyed by column. */
   totals?: Readonly<Record<string, ReactNode>> | undefined;
+  /** List rows only: Compact trims vertical padding. Targets keep their size either way. */
+  spacing?: RowSpacing | undefined;
+  /**
+   * List rows only: status pills lead the line of facts under the name instead of taking a column
+   * of their own, and the visual is left out on phones, so a phone row stays name and menu on one
+   * line, facts on the next.
+   */
+  inlineStatus?: boolean | undefined;
 }) {
   const sets: readonly CollectionGroup[] = groups ?? [
     { key: "all", heading: null, items: [...(items ?? [])] },
@@ -170,7 +180,13 @@ export function CollectionView({
 
   if (view === "list") {
     return (
-      <div data-testid={testId} data-view="list" aria-label={label} role="group">
+      <div
+        data-testid={testId}
+        data-view="list"
+        data-spacing={spacing}
+        aria-label={label}
+        role="group"
+      >
         {sets.map((group) => (
           <div key={group.key} className="mt-6 first:mt-0">
             {group.heading && (
@@ -184,15 +200,27 @@ export function CollectionView({
                   key={item.key}
                   id={item.id}
                   data-testid={item.testId}
+                  data-collection-row
                   className={cn(
-                    "relative flex min-w-0 scroll-mt-24 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 compact:py-2",
+                    "relative flex min-w-0 scroll-mt-24 flex-wrap items-center gap-x-4 gap-y-2 px-4",
+                    spacing === "compact" ? "py-1.5" : inlineStatus ? "py-3 sm:py-3.5" : "py-3.5",
                     item.href && "transition-colors hover:bg-surface-sunken/60",
                     item.muted && "text-ink-muted",
                   )}
                 >
-                  <div className="flex min-w-0 flex-1 basis-64 items-center gap-3 sm:gap-4">
+                  <div
+                    className={cn(
+                      "flex min-w-0 flex-1 items-center gap-3 sm:gap-4",
+                      inlineStatus ? "basis-0" : "basis-64",
+                    )}
+                  >
                     {item.leading && <div className="relative z-10 shrink-0">{item.leading}</div>}
-                    {item.visual && <div className="shrink-0">{item.visual}</div>}
+                    {/* With inline status a phone row gives the initials' width to the facts. */}
+                    {item.visual && (
+                      <div className={cn("shrink-0", inlineStatus && "hidden sm:block")}>
+                        {item.visual}
+                      </div>
+                    )}
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <Heading
                         className={cn(
@@ -216,18 +244,28 @@ export function CollectionView({
                       {item.subtitle && (
                         <p className="text-body-sm text-ink-muted">{item.subtitle}</p>
                       )}
-                      <Facts item={item} labels={labels} />
+                      <Facts
+                        item={item}
+                        labels={labels}
+                        status={inlineStatus ? item.status : undefined}
+                      />
                       {item.details && (
                         <div className="relative z-10 pt-1 text-body-sm">{item.details}</div>
                       )}
                     </div>
                   </div>
-                  {((item.status && item.status.length > 0) || item.actions) && (
-                    <div className="relative z-10 flex flex-wrap items-center gap-x-3 gap-y-1 sm:justify-end">
-                      <StatusPills status={item.status} />
-                      {item.actions}
-                    </div>
-                  )}
+                  {inlineStatus
+                    ? item.actions && (
+                        <div className="relative z-10 flex shrink-0 items-center self-start">
+                          {item.actions}
+                        </div>
+                      )
+                    : ((item.status && item.status.length > 0) || item.actions) && (
+                        <div className="relative z-10 flex flex-wrap items-center gap-x-3 gap-y-1 sm:justify-end">
+                          <StatusPills status={item.status} />
+                          {item.actions}
+                        </div>
+                      )}
                 </li>
               ))}
             </ul>
@@ -252,6 +290,7 @@ export function CollectionView({
                 key={item.key}
                 id={item.id}
                 data-testid={item.testId}
+                data-collection-row
                 className={cn(
                   "relative flex min-w-0 scroll-mt-24 flex-col overflow-hidden rounded-card border border-border-hairline bg-surface shadow-ambient-sm",
                   item.href && "transition-colors hover:border-border-control",
@@ -259,7 +298,7 @@ export function CollectionView({
                 )}
               >
                 {item.media}
-                <div className="flex flex-1 flex-col gap-3 p-5 compact:p-4">
+                <div className="flex flex-1 flex-col gap-3 p-5">
                   <div className="flex items-start gap-2">
                     {item.leading && <div className="relative z-10 shrink-0">{item.leading}</div>}
                     <div className="min-w-0 flex-1 space-y-1">
@@ -376,7 +415,8 @@ function CollectionTable({
   const bands = !sort && !flatGroups && sets.some((g) => g.heading);
 
   const head = "px-3 text-label-sm font-semibold uppercase text-ink-muted";
-  const sticky = "lg:sticky lg:top-0 lg:z-[2] bg-surface";
+  // Above the row cells that lift their actions (z-10), so a scrolled row never shows through.
+  const sticky = "lg:sticky lg:top-0 lg:z-20 bg-surface";
   const span =
     1 + (flatGroups ? 1 : 0) + (hasStatus ? 1 : 0) + columns.length + (hasActions ? 1 : 0);
   const headerLabels: Record<string, string> = {
@@ -499,6 +539,7 @@ function CollectionTable({
                   <tr
                     id={item.id}
                     data-testid={item.testId}
+                    data-collection-row
                     className={cn(
                       "group scroll-mt-24 border-t border-border-hairline hover:bg-surface-sunken sm:relative",
                       item.muted && "text-ink-muted",
@@ -641,12 +682,32 @@ const shownFields = (item: CollectionItem) =>
     (f) => !f.tableOnly && f.value !== null && f.value !== undefined && f.value !== "",
   );
 
-/** The list's one line of facts: an icon or a quiet label before each value, no colons. */
-function Facts({ item, labels }: { item: CollectionItem; labels: ReadonlyMap<string, string> }) {
+/**
+ * The list's one line of facts: an icon or a quiet label before each value, no colons. With
+ * `status`, the pills come first, named "Status" for screen readers.
+ */
+function Facts({
+  item,
+  labels,
+  status,
+}: {
+  item: CollectionItem;
+  labels: ReadonlyMap<string, string>;
+  status?: readonly CollectionStatus[] | undefined;
+}) {
   const shown = shownFields(item);
-  if (shown.length === 0) return null;
+  const pills = status && status.length > 0;
+  if (shown.length === 0 && !pills) return null;
   return (
     <dl className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5 text-body-sm">
+      {pills && (
+        <div className="flex items-center gap-1.5">
+          <dt className="sr-only">Status</dt>
+          <dd className="flex flex-wrap gap-1.5">
+            <StatusPills status={status} />
+          </dd>
+        </div>
+      )}
       {shown.map((f) => {
         const name = labels.get(f.key);
         const Icon = f.icon;

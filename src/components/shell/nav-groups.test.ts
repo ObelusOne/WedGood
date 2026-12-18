@@ -1,19 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { workspaceCrumbs, workspaceNavLocation, workspaceSections } from "./nav-groups";
+import {
+  sectionsFor,
+  workspaceCrumbs,
+  workspaceNavLocation,
+  workspaceSections,
+} from "./nav-groups";
 
 const items = {
   home: [{ path: "shared", label: "Shared with you" }],
   vendors: [
+    { path: "vendors", label: "My team", exact: true, aliases: ["discover"] },
     { path: "discover/venues", label: "Venues" },
-    { path: "discover/vendors", label: "Vendor list" },
-    { path: "discover/compare", label: "Compare quotes" },
-    { path: "design", label: "Mood boards" },
-    { path: "discover", label: "All saved" },
+    { path: "discover/vendors", label: "Vendors" },
+    { path: "discover/compare", label: "Compare" },
   ],
   plan: [
     { path: "plan", label: "Checklist", exact: true, aliases: ["plan/tasks", "plan/review-dates"] },
     { path: "plan/events", label: "Events" },
     { path: "plan/day-of", label: "Wedding day" },
+    { path: "design", label: "Mood boards" },
   ],
   guests: [
     { path: "guests", label: "Guest list" },
@@ -55,7 +60,8 @@ describe("workspace navigation", () => {
       expect(groupOf(path)).toBe("plan");
       expect(crumbs(path)).toContain("Plan");
     }
-    expect(crumbs("plan/tasks/123")).toEqual(["Home", "Plan", "Checklist", "Task details"]);
+    // Plan opens on the Checklist, so a task's parent is Plan itself, as My team is for Vendors.
+    expect(crumbs("plan/tasks/123")).toEqual(["Home", "Plan", "Task details"]);
     expect(groupOf("plan/budget/bookings/1")).toBe("money");
     expect(crumbs("plan/budget/bookings/1")).toEqual([
       "Home",
@@ -68,18 +74,58 @@ describe("workspace navigation", () => {
     expect(groupOf("plan/packages/1")).toBe("share");
   });
 
+  it("marks an event's tools as sections of the event, so a phone's back link returns to Events", () => {
+    const trail = (path: string) => workspaceCrumbs(path, items, workspaceSections);
+    for (const tool of ["guests", "meals", "seating", "agenda", "budget", "vendors", "shuttles"]) {
+      const route = trail(`plan/events/1/${tool}`);
+      expect(route.at(-1)?.section).toBe(true);
+      expect(route.at(-2)?.label).toBe("Event details");
+      expect(route.at(-3)?.label).toBe("Events");
+    }
+    expect(trail("plan/events/1").at(-1)?.section).toBeUndefined();
+    // A saved seating version is a page of the seating plan, not a tool: its parent stays.
+    expect(trail("plan/events/1/seating/versions/2").at(-1)?.section).toBeUndefined();
+  });
+
   it("places discovery tools and their details under Vendors", () => {
     for (const path of [
       "discover/venues",
       "discover/vendors",
       "discover/compare/123",
-      "design/123",
       "discover/123",
+      "discover",
     ]) {
       expect(groupOf(path)).toBe("vendors");
       expect(crumbs(path)).toContain("Vendors");
     }
     expect(workspaceSections.map((section) => section.key)).not.toContain("prepare");
+  });
+
+  it("lands Vendors on My team and files records directly under the section", () => {
+    expect(workspaceNavLocation("vendors", items, workspaceSections)?.item?.label).toBe("My team");
+    expect(crumbs("vendors")).toEqual(["Home", "Vendors"]);
+    expect(workspaceNavLocation("discover/123", items, workspaceSections)?.item?.label).toBe(
+      "My team",
+    );
+    expect(crumbs("discover/123")).toEqual(["Home", "Vendors", "Venue or vendor"]);
+    expect(crumbs("discover/123/book")).toEqual([
+      "Home",
+      "Vendors",
+      "Venue or vendor",
+      "Record a booking",
+    ]);
+    expect(crumbs("discover")).toEqual(["Home", "Vendors", "All saved"]);
+    expect(crumbs("discover/compare/9")).toEqual([
+      "Home",
+      "Vendors",
+      "Compare",
+      "Comparison details",
+    ]);
+  });
+
+  it("files mood boards under Plan", () => {
+    expect(groupOf("design")).toBe("plan");
+    expect(crumbs("design/123")).toEqual(["Home", "Plan", "Mood boards", "Mood board"]);
   });
 
   it("names the side-by-side pages under their list", () => {
@@ -92,19 +138,73 @@ describe("workspace navigation", () => {
     expect(crumbs("discover/vendors/compare")).toEqual([
       "Home",
       "Vendors",
-      "Vendor list",
+      "Vendors",
       "Side by side",
     ]);
   });
 
-  it("lands Guests on its overview and files guest details under the guest list", () => {
-    expect(workspaceNavLocation("guests/overview", items, workspaceSections)).toEqual({
-      group: expect.objectContaining({ key: "guests" }),
-    });
-    expect(crumbs("guests/overview")).toEqual(["Home", "Guests"]);
-    expect(crumbs("guests/abc")).toEqual(["Home", "Guests", "Guest list", "Guest details"]);
+  it("opens Plan on the Checklist and Guests on the Guest list, keeping both overview URLs", () => {
+    const sections = sectionsFor(items);
+    const href = (key: string) => sections.find((section) => section.key === key)?.segment;
+    expect(sections.map(({ key }) => key)).toEqual(workspaceSections.map(({ key }) => key));
+    expect([href("vendors"), href("plan"), href("guests"), href("money"), href("share")]).toEqual([
+      "vendors",
+      "plan",
+      "guests",
+      "money",
+      "share",
+    ]);
+    expect(workspaceNavLocation("plan", items, sections)?.item?.label).toBe("Checklist");
+    expect(crumbs("plan")).toEqual(["Home", "Plan"]);
+    expect(workspaceNavLocation("guests", items, sections)?.item?.label).toBe("Guest list");
+    expect(crumbs("guests")).toEqual(["Home", "Guests"]);
+    for (const [path, key] of [
+      ["plan/overview", "plan"],
+      ["guests/overview", "guests"],
+    ] as const) {
+      // The overview is still the section's landing: no tool is marked current on it.
+      expect(workspaceNavLocation(path, items, sections)).toEqual({
+        group: expect.objectContaining({ key }),
+      });
+    }
+    expect(crumbs("plan/overview")).toEqual(["Home", "Plan", "Overview"]);
+    expect(crumbs("guests/overview")).toEqual(["Home", "Guests", "Overview"]);
+    expect(crumbs("guests/abc")).toEqual(["Home", "Guests", "Guest details"]);
     expect(groupOf("guests/invitations")).toBe("guests");
     expect(crumbs("seating")).toEqual(["Home", "Guests", "Seating"]);
+  });
+
+  it("opens a section on the first page a member may open, then on its overview", () => {
+    // A viewer: no Guest list (private contact details), Meals left; a lodging-free Plan.
+    const viewer = {
+      ...items,
+      guests: [{ path: "plan/meals", label: "Meals" }],
+      plan: items.plan.filter(({ path }) => path !== "plan"),
+    };
+    const sections = sectionsFor(viewer);
+    const guests = sections.find(({ key }) => key === "guests");
+    expect(guests?.segment).toBe("plan/meals");
+    expect(sections.find(({ key }) => key === "plan")?.segment).toBe("plan/events");
+    expect(workspaceNavLocation("plan/meals", viewer, sections)).toEqual({
+      group: expect.objectContaining({ key: "guests" }),
+      item: expect.objectContaining({ label: "Meals" }),
+    });
+    // The Guest list URL still belongs to Guests for a member sent there directly.
+    expect(workspaceCrumbs("guests/overview", viewer, sections).map((c) => c.label)).toEqual([
+      "Home",
+      "Guests",
+      "Overview",
+    ]);
+    expect(workspaceNavLocation("guests", viewer, sections)?.group.key).toBe("guests");
+    expect(workspaceCrumbs("guests", viewer, sections).map((c) => c.label)).toEqual([
+      "Home",
+      "Guests",
+    ]);
+    const none = sectionsFor({ ...items, guests: [], share: [] });
+    expect(none.find(({ key }) => key === "guests")?.segment).toBe("guests/overview");
+    // Sections that open on an overview keep it even with no tools listed.
+    expect(none.find(({ key }) => key === "share")?.segment).toBe("share");
+    expect(sectionsFor(items, workspaceSections)).toEqual(sectionsFor(items));
   });
 
   it("keeps Shared with you under Home and wedding details under Settings", () => {

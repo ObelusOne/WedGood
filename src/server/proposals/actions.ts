@@ -88,6 +88,7 @@ const LINE_FIELDS = [
   "certainty",
   "includedIn",
   "evidence",
+  "need",
 ] as const;
 
 /** Only sends arguments that carry a value, so unknown stays null in the database. */
@@ -120,6 +121,7 @@ function lineArgs(v: {
   certainty: string;
   includedInLineId: string | null;
   evidence: string | null;
+  need: string | null;
 }) {
   return {
     p_description: v.description,
@@ -134,6 +136,8 @@ function lineArgs(v: {
     ...(v.rateBp !== null && { p_rate_bp: v.rateBp }),
     ...(v.includedInLineId !== null && { p_included_in_line_id: v.includedInLineId }),
     ...(v.evidence !== null && { p_evidence: v.evidence }),
+    // Left out, the need is null: an edit that clears "What does it cover?" untags the line.
+    ...(v.need !== null && { p_need: v.need }),
   };
 }
 
@@ -169,7 +173,7 @@ export async function setCandidateStage(
   });
   if (error) return fail(friendlyProposalError(error));
   refresh(parsed.data.workspaceId);
-  return { status: "ok", message: "Stage updated." };
+  return { status: "ok", message: "Status updated." };
 }
 
 // ---------------------------------------------------------------- proposals

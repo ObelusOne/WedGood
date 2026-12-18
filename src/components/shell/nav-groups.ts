@@ -1,19 +1,26 @@
 import type { WorkspaceCrumb } from "./breadcrumb-trail";
 
 /**
- * Static sections used by the sample workspace. Live navigation uses the
- * workspace sections below. All paths are relative to the workspace.
+ * Sections of the sample workspace at /preview. They use the live menu's names, order and tool
+ * labels (ADR-042, RD-03B) so the preview teaches the real vocabulary. The preview has one static
+ * page per section and no tool pages. All paths are relative to the workspace.
  */
-type PreviewGroupKey = "home" | "discover" | "plan" | "guests" | "more";
 export type PhaseKey = "vendors" | "plan" | "guests" | "money" | "share";
-export type NavGroupKey = PreviewGroupKey | PhaseKey | "settings";
+export type NavGroupKey = "home" | PhaseKey | "settings";
 
 export type NavTool = { name: string; description: string };
 
 export type NavSection = {
   key: NavGroupKey;
   label: string;
+  /** Where the section link opens. For a section that opens on one of its tools, that tool's path. */
   segment: string;
+  /**
+   * The section's overview page, when the section opens on a tool instead (RD-02A). The overview
+   * keeps its URL and still counts as the section's landing; it is also the last resort when the
+   * member may open none of the section's tools.
+   */
+  overview?: string;
 };
 
 export type NavGroup = NavSection & {
@@ -30,19 +37,17 @@ export const navGroups: readonly NavGroup[] = [
     tools: [],
   },
   {
-    key: "discover",
-    label: "Discover",
-    segment: "discover",
-    summary: "Gather venues and vendors you love, then compare them fairly.",
+    key: "vendors",
+    label: "Vendors",
+    segment: "vendors",
+    summary: "The team you've booked, the venues and vendors you've saved, and fair comparisons.",
     tools: [
-      {
-        name: "Venues & vendors",
-        description: "Save candidates with their source link, capacity and pricing details.",
-      },
+      { name: "My team", description: "Who you’ve booked, what’s due and what’s still to choose." },
+      { name: "Venues", description: "Find saved venues by location, capacity and price." },
+      { name: "Vendors", description: "Track inquiries, contacts and proposals." },
       {
         name: "Compare",
-        description:
-          "Line up two to four proposals on the same guest count, with unknown costs kept visible.",
+        description: "Compare quotes on the same guest count, with unknown costs kept visible.",
       },
     ],
   },
@@ -50,62 +55,94 @@ export const navGroups: readonly NavGroup[] = [
     key: "plan",
     label: "Plan",
     segment: "plan",
-    summary: "Tasks, money, vendors and the day itself, all in one place.",
+    summary: "Your checklist, events and the wedding day itself.",
     tools: [
       {
-        name: "Tasks & calendar",
-        description: "A date-aware checklist and agenda you can adjust.",
+        name: "Checklist",
+        description: "Track tasks, owners and deadlines that follow your date.",
       },
+      { name: "Events", description: "Organize each wedding event." },
       {
-        name: "Budget",
-        description: "Targets, estimates, commitments and recorded payments, kept distinct.",
+        name: "Wedding day",
+        description: "Schedule activities, assign owners and check guests in.",
       },
-      { name: "Vendor pipeline", description: "Track each vendor from first contact to booked." },
-      { name: "Mood boards", description: "Photos, palettes, links and notes." },
-      { name: "Wedding day", description: "An ordered timeline with owners and contacts." },
+      { name: "Mood boards", description: "Collect images, palettes and ideas." },
     ],
   },
   {
     key: "guests",
     label: "Guests",
     segment: "guests",
-    summary: "Households, invitations, responses and seating.",
+    summary: "Households, invitations, replies, seating and meals.",
     tools: [
       { name: "Guest list", description: "People and households, with private details protected." },
       {
         name: "Invitations & RSVPs",
         description: "Event-specific invitations guests answer without an account.",
       },
+      { name: "Guest website", description: "Share only the details you choose to publish." },
       {
         name: "Seating",
         description: "Tables within capacity, with meal counts that stay current.",
       },
-      { name: "Guest website", description: "Share only the details you choose to publish." },
+      { name: "Meals", description: "Meal choices and totals from your events." },
     ],
   },
   {
-    key: "more",
-    label: "More",
-    segment: "more",
-    summary: "Packages for the people helping you, and workspace settings.",
+    key: "money",
+    label: "Money",
+    segment: "money",
+    summary: "Estimates, bookings and payments, kept distinct.",
+    tools: [
+      { name: "Budget", description: "Track estimates, actual costs and event allocations." },
+      {
+        name: "Bookings & payments",
+        description:
+          "Commitments, invoices and payment deadlines. Recording a payment sends no money.",
+      },
+    ],
+  },
+  {
+    key: "share",
+    label: "Share",
+    segment: "share",
+    summary: "Hand the people helping you exactly what they need, and nothing more.",
     tools: [
       {
         name: "Packages",
-        description: "Preview and create recipient-specific PDF and CSV handoffs.",
+        description: "Preview and create recipient-specific PDFs and CSVs from the plan.",
       },
-      { name: "Settings", description: "Wedding details, collaborators and data export." },
+    ],
+  },
+  {
+    key: "settings",
+    label: "Settings",
+    segment: "settings",
+    summary: "Wedding details, display and who can see what.",
+    tools: [
+      { name: "Wedding details", description: "Set your date, location, guest target and budget." },
+      {
+        name: "Planning preferences",
+        description: "Dates, regions, priorities and how venue ratings are weighted.",
+      },
+      { name: "Display", description: "Choose how lists look: table, list or grid." },
+      {
+        name: "People & access",
+        description: "Invite collaborators and manage their permissions.",
+      },
     ],
   },
 ];
 
 /**
- * The five workspace sections between Home and Settings, in menu order. Each lands on an
- * overview page; the tools inside keep their own URLs (docs/04-UX-FLOWS.md, ADR-042).
+ * The five workspace sections between Home and Settings, in menu order. Vendors, Plan and Guests
+ * open on useful work (My team, Checklist, Guest list); Money and Share open on their overviews.
+ * The tools inside keep their own URLs (docs/04-UX-FLOWS.md, ADR-042, ADR-051).
  */
 export const planningPhases = {
   vendors: { key: "vendors", label: "Vendors", segment: "vendors" },
-  plan: { key: "plan", label: "Plan", segment: "plan/overview" },
-  guests: { key: "guests", label: "Guests", segment: "guests/overview" },
+  plan: { key: "plan", label: "Plan", segment: "plan", overview: "plan/overview" },
+  guests: { key: "guests", label: "Guests", segment: "guests", overview: "guests/overview" },
   money: { key: "money", label: "Money", segment: "money" },
   share: { key: "share", label: "Share", segment: "share" },
 } satisfies Record<PhaseKey, NavSection>;
@@ -116,11 +153,28 @@ export const workspaceSections: readonly NavSection[] = [
   { key: "settings", label: "Settings", segment: "settings" },
 ];
 
+/**
+ * The sections as one member sees them. A section that opens on a tool falls back to the first page
+ * this member may open there, then to its overview, which explains what to ask for. Pure: the
+ * listed items already reflect permissions and enabled features, and each page checks again.
+ */
+export function sectionsFor(
+  items: WorkspaceNavItems,
+  sections: readonly NavSection[] = workspaceSections,
+): NavSection[] {
+  return sections.map((section) => {
+    if (!section.overview) return section;
+    const pages = items[section.key] ?? [];
+    if (pages.some(({ path }) => path === section.segment)) return section;
+    return { ...section, segment: pages[0]?.path ?? section.overview };
+  });
+}
+
 export function navHref(basePath: string, group: NavSection): string {
   return group.segment ? `${basePath}/${group.segment}` : basePath;
 }
 
-export function getNavGroup(key: PreviewGroupKey): NavGroup {
+export function getNavGroup(key: NavGroupKey): NavGroup {
   const group = navGroups.find((candidate) => candidate.key === key);
   if (!group) throw new Error(`Unknown navigation group ${key}`);
   return group;
@@ -140,22 +194,42 @@ export function workspaceNavLocation(
   items: WorkspaceNavItems,
   sections: readonly NavSection[],
 ): { group: NavSection; item?: WorkspaceNavItem } | undefined {
+  const overview = sections.find((section) => section.overview === path);
+  if (overview) return { group: overview };
   const landing = sections.find(({ segment }) => path === segment);
-  if (landing) return { group: landing };
+  if (landing) {
+    // A section whose landing page is also listed as a subpage (Vendors › My team).
+    const item = items[landing.key]?.find((entry) => entry.path === path);
+    return item ? { group: landing, item } : { group: landing };
+  }
   const grouped = sections.flatMap((group) =>
     (items[group.key] ?? []).flatMap((item) =>
       [item.path, ...(item.aliases ?? [])].map((prefix) => ({ group, item, prefix })),
     ),
   );
-  return grouped
+  const match = grouped
     .filter(
       ({ item, prefix }) =>
         path === prefix || ((!item.exact || prefix !== item.path) && path.startsWith(prefix + "/")),
     )
     .sort((a, b) => b.prefix.length - a.prefix.length)[0];
+  if (match) return match;
+  // A page this member can't open from the menu, such as the Guest list for a viewer, still
+  // belongs to the section whose overview shares its root.
+  const owner = sections.find(({ overview }) => {
+    const root = overview?.split("/")[0];
+    return root !== undefined && (path === root || path.startsWith(root + "/"));
+  });
+  return owner ? { group: owner } : undefined;
 }
 
-const detailRoutes: readonly { match: RegExp; label: string }[] = [
+/**
+ * `section`: the page is one tool of the record before it (an event's Seating, Meals…), reached by
+ * that record's own section switcher, so a phone's short back link skips the record and goes to its
+ * list (RD-05E).
+ */
+const detailRoutes: readonly { match: RegExp; label: string; section?: true }[] = [
+  { match: /^discover$/, label: "All saved" },
   { match: /^discover\/new$/, label: "Save a venue or vendor" },
   {
     match: /^discover\/(?!compare$|venues$|vendors$|destinations$)[^/]+$/,
@@ -167,15 +241,16 @@ const detailRoutes: readonly { match: RegExp; label: string }[] = [
   { match: /^discover\/(venues|vendors)\/compare$/, label: "Side by side" },
   { match: /^discover\/compare\/new$/, label: "New comparison" },
   { match: /^discover\/compare\/[^/]+$/, label: "Comparison details" },
+  { match: /^(plan|guests)\/overview$/, label: "Overview" },
   { match: /^plan\/tasks\/[^/]+$/, label: "Task details" },
   { match: /^plan\/review-dates$/, label: "Review dates" },
-  { match: /^plan\/events\/[^/]+\/guests$/, label: "Event guest list" },
+  { match: /^plan\/events\/[^/]+\/guests$/, label: "Event guest list", section: true },
   { match: /^plan\/events\/[^/]+$/, label: "Event details" },
-  { match: /^plan\/events\/[^/]+\/shuttles$/, label: "Shuttles" },
-  { match: /^plan\/events\/[^/]+\/meals$/, label: "Meal plan" },
-  { match: /^plan\/events\/[^/]+\/vendors$/, label: "Vendors" },
-  { match: /^plan\/events\/[^/]+\/agenda$/, label: "Agenda" },
-  { match: /^plan\/events\/[^/]+\/budget$/, label: "Budget" },
+  { match: /^plan\/events\/[^/]+\/shuttles$/, label: "Shuttles", section: true },
+  { match: /^plan\/events\/[^/]+\/meals$/, label: "Meal plan", section: true },
+  { match: /^plan\/events\/[^/]+\/vendors$/, label: "Vendors", section: true },
+  { match: /^plan\/events\/[^/]+\/agenda$/, label: "Agenda", section: true },
+  { match: /^plan\/events\/[^/]+\/budget$/, label: "Budget", section: true },
   { match: /^plan\/day-of\/[^/]+$/, label: "Event timeline" },
   { match: /^plan\/day-of\/[^/]+\/check-in$/, label: "Check-in" },
   { match: /^plan\/day-of\/[^/]+\/handoff$/, label: "Handoff" },
@@ -185,7 +260,7 @@ const detailRoutes: readonly { match: RegExp; label: string }[] = [
   { match: /^plan\/packages\/[^/]+$/, label: "Package details" },
   { match: /^guests\/import$/, label: "Import guests" },
   { match: /^guests\/(?!invitations$|messages$|overview$)[^/]+$/, label: "Guest details" },
-  { match: /^plan\/events\/[^/]+\/seating$/, label: "Seating plan" },
+  { match: /^plan\/events\/[^/]+\/seating$/, label: "Seating plan", section: true },
   { match: /^plan\/events\/[^/]+\/seating\/versions\/[^/]+$/, label: "Saved version" },
   { match: /^design\/[^/]+$/, label: "Mood board" },
   { match: /^website\/preview$/, label: "Website preview" },
@@ -204,19 +279,25 @@ export function workspaceCrumbs(
   const crumbs: WorkspaceCrumb[] = [{ path: "", label: "Home" }];
   if (group.segment) crumbs.push({ path: group.segment, label: group.label });
   if (path === group.segment) return crumbs;
-  if (location?.item?.aliases?.some((prefix) => path === prefix || path.startsWith(prefix + "/"))) {
+  if (
+    location?.item &&
+    location.item.path !== group.segment &&
+    location.item.aliases?.some((prefix) => path === prefix || path.startsWith(prefix + "/"))
+  ) {
     crumbs.push(location.item);
   }
   const segments = path.split("/");
   for (let count = 1; count <= segments.length; count++) {
     const current = segments.slice(0, count).join("/");
     if (current === group.segment) continue;
-    // All saved is a sibling of the specialist directories.
-    if (current === "discover" && location?.item?.path !== current) continue;
-    const label =
-      items[group.key]?.find((item) => item.path === current && (!item.exact || current === path))
-        ?.label ?? detailRoutes.find(({ match }) => match.test(current))?.label;
-    if (label) crumbs.push({ path: current, label });
+    // All saved is a sibling of the specialist directories, not their parent.
+    if (current === "discover" && current !== path) continue;
+    const listed = items[group.key]?.find(
+      (item) => item.path === current && (!item.exact || current === path),
+    );
+    const detail = listed ? undefined : detailRoutes.find(({ match }) => match.test(current));
+    const label = listed?.label ?? detail?.label;
+    if (label) crumbs.push({ path: current, label, ...(detail?.section && { section: true }) });
   }
   return crumbs;
 }

@@ -3,8 +3,6 @@
 import {
   CalendarHeart,
   ChevronDown,
-  Compass,
-  Ellipsis,
   House,
   Send,
   Settings,
@@ -14,8 +12,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useId, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useId, useState } from "react";
+import { planReturn } from "@/domain/tasks/return-path";
 import { BreadcrumbTrail } from "./breadcrumb-trail";
 import { cn } from "@/lib/cn";
 import {
@@ -30,10 +29,8 @@ import {
 
 const icons: Record<NavGroupKey, LucideIcon> = {
   home: House,
-  discover: Compass,
   plan: CalendarHeart,
   guests: Users,
-  more: Ellipsis,
   vendors: Store,
   money: Wallet,
   share: Send,
@@ -156,15 +153,14 @@ export function SidebarNav({ basePath, items, sections }: NavProps) {
 }
 
 /** Mobile and tablet bottom navigation (<1024px). */
-export function BottomNav({ basePath, items, sections, phases }: NavProps & { phases: boolean }) {
+export function BottomNav({ basePath, items, sections }: NavProps) {
   const { group: activeGroup, path } = useLocation({ basePath, items, sections });
-  const destinations = phases
-    ? sections.filter(({ key }) => key !== "home" && key !== "settings")
-    : sections;
+  // Home and Settings sit in the masthead; the bar holds the five sections between them.
+  const destinations = sections.filter(({ key }) => key !== "home" && key !== "settings");
   return (
     <nav
       aria-label="Workspace"
-      className="glass fixed inset-x-0 bottom-0 z-30 border-t border-border-hairline pb-[env(safe-area-inset-bottom)] lg:hidden"
+      className="glass fixed inset-x-0 bottom-0 z-30 border-t border-border-hairline pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
     >
       <ul className="mx-auto grid max-w-xl grid-cols-5">
         {destinations.map((group) => {
@@ -204,20 +200,56 @@ export function BottomNav({ basePath, items, sections, phases }: NavProps & { ph
   );
 }
 
+/**
+ * Sections whose tool pages carry their own row of the section's pages (VendorsTabs on My team,
+ * Venues, Vendors and Compare). There the shell adds no second control for the same level.
+ */
+const sectionsWithTabs: ReadonlySet<NavGroupKey> = new Set(["vendors"]);
+
+/**
+ * The page-level navigation above each workspace page, one control per level (RD-02A,
+ * docs/04-UX-FLOWS.md). The sidebar owns sections on desktop and the bottom bar on phones.
+ * - A section's landing, overview or one of its pages: on phones a labeled chooser of the section's
+ *   pages; on desktop the breadcrumb. Neither when the page has the section's own tab row.
+ * - Anything deeper: on phones a short link to the parent; on desktop the full breadcrumb. Both come
+ *   from the route, not history, so a direct link still has a safe way up.
+ */
 export function WorkspaceNavigation({ basePath, items, sections }: NavProps) {
   const { path, group, item } = useLocation({ basePath, items, sections });
   const crumbs = workspaceCrumbs(path, items, sections);
-  const subpages = group ? items[group.key] : undefined;
   if (crumbs.length === 0) return null;
-  const hasNamedBreadcrumbs = /^discover\/[0-9a-f-]{36}(?:\/quotes\/[0-9a-f-]{36})?$/i.test(path);
+  // Record pages under /discover and a guest's page draw their own breadcrumb naming the record
+  // (a guest's returns to the list as it was left).
+  if (/^discover\/[0-9a-f-]{36}(?:\/quotes\/[0-9a-f-]{36}|\/book)?$/i.test(path)) return null;
+  if (/^guests\/[0-9a-f-]{36}$/i.test(path)) return null;
+  const subpages = group ? (items[group.key] ?? []) : [];
+  const sectionPage =
+    !!group && (path === group.segment || path === group.overview || item?.path === path);
+  if (!sectionPage) {
+    return (
+      <div className="mb-5">
+        {/* Static pages (the sample) have no request query, so they keep the route's trail. */}
+        <Suspense fallback={<BreadcrumbTrail basePath={basePath} crumbs={crumbs} />}>
+          <TrailWithOrigin basePath={basePath} crumbs={crumbs} />
+        </Suspense>
+      </div>
+    );
+  }
+  if (sectionsWithTabs.has(group.key)) return null;
+  const current = item?.path === path ? item : undefined;
   return (
-    <div className={cn("mb-5 space-y-2", hasNamedBreadcrumbs && "lg:hidden")}>
-      {!hasNamedBreadcrumbs && <BreadcrumbTrail basePath={basePath} crumbs={crumbs} />}
-      {group && !!subpages?.length && (
+    <div className="mb-5">
+      <div className="hidden lg:block">
+        <BreadcrumbTrail basePath={basePath} crumbs={crumbs} />
+      </div>
+      {subpages.length > 0 && (
         <details key={path} className="lg:hidden">
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-control border border-border-control bg-surface px-3 text-body-sm font-semibold [&::-webkit-details-marker]:hidden">
-            {group.label} pages
-            <ChevronDown aria-hidden="true" className="size-4" />
+            <span className="min-w-0 truncate">
+              <span>{group.label} pages</span>
+              {current && <span className="font-normal text-ink-muted">: {current.label}</span>}
+            </span>
+            <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
           </summary>
           <nav
             aria-label={`${group.label} pages`}
@@ -231,4 +263,29 @@ export function WorkspaceNavigation({ basePath, items, sections }: NavProps) {
       )}
     </div>
   );
+}
+
+/**
+ * A deeper page opened from the Checklist or Needs attention (`?back=…`, RD-03C): the way up
+ * returns to that list as it was left, on the row, instead of the route's parent. Anything else in
+ * `back` is ignored and the route's trail stays.
+ */
+function TrailWithOrigin({
+  basePath,
+  crumbs,
+}: {
+  basePath: string;
+  crumbs: ReturnType<typeof workspaceCrumbs>;
+}) {
+  const origin = planReturn(useSearchParams().get("back"));
+  const trail =
+    origin && crumbs.length > 1
+      ? [
+          crumbs[0]!,
+          { path: origin.path, label: origin.label },
+          // The origin list is the way up, even from one tool of a record.
+          { path: crumbs[crumbs.length - 1]!.path, label: crumbs[crumbs.length - 1]!.label },
+        ]
+      : crumbs;
+  return <BreadcrumbTrail basePath={basePath} crumbs={trail} />;
 }

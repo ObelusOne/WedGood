@@ -222,6 +222,8 @@ export async function decideComparison(
   form: FormData,
 ): Promise<ComparisonActionState> {
   const note = str(form, "note");
+  // Kept on failure so the quote picked stays picked.
+  const kept = { note, proposalId: str(form, "proposalId") };
   const ids = z
     .object({ workspaceId: uuid, comparisonId: uuid, proposalId: uuid, version, key: idemKey })
     .safeParse({
@@ -231,14 +233,14 @@ export async function decideComparison(
       version: form.get("version"),
       key: form.get("idempotencyKey"),
     });
-  if (!ids.success) return fail("Choose one of the quotes, then try again.", {}, { note });
+  if (!ids.success) return fail("Pick a quote, then try again.", {}, kept);
   const denied = await authorize(ids.data.workspaceId);
   if (denied) return denied;
-  if (note.length > 1000) return fail("Keep the note under 1,000 characters.", {}, { note });
+  if (note.length > 1000) return fail("Keep the note under 1,000 characters.", {}, kept);
 
   const cmp = await loadComparison(ids.data.workspaceId, ids.data.comparisonId);
   if (!cmp || cmp.version !== ids.data.version) {
-    return fail(friendlyComparisonError({ code: "55000" }), {}, { note });
+    return fail(friendlyComparisonError({ code: "55000" }), {}, kept);
   }
   const evaluation = evaluateComparison({
     guestCount: cmp.guestCount,
@@ -249,11 +251,11 @@ export async function decideComparison(
   });
   const chosen = evaluation.options.find((o) => o.proposalId === ids.data.proposalId);
   if (!chosen || !chosen.comparable) {
-    return fail("That quote can't be chosen from this comparison.", {}, { note });
+    return fail("That quote can't be preferred in this comparison.", {}, kept);
   }
   const acknowledged = str(form, "acknowledged") === "on";
   if (decisionWarnings(evaluation, ids.data.proposalId).length > 0 && !acknowledged) {
-    return fail("Please confirm you've read the warnings on this option first.", {}, { note });
+    return fail("Please confirm you've read the warnings on this option first.", {}, kept);
   }
 
   const supabase = await createUserClient();
@@ -267,9 +269,9 @@ export async function decideComparison(
     p_idempotency_key: ids.data.key,
     ...(note.trim() !== "" && { p_note: note.trim() }),
   });
-  if (error) return fail(friendlyComparisonError(error), {}, { note });
+  if (error) return fail(friendlyComparisonError(error), {}, kept);
   refresh(ids.data.workspaceId);
-  return { status: "ok", message: "Decision recorded. Nothing has been booked." };
+  return { status: "ok", message: "Preferred quote saved. Nothing has been chosen or booked." };
 }
 
 export async function archiveComparison(

@@ -7,6 +7,7 @@
  * are never treated as zero and never win.
  */
 import type { PriceBasis } from "./categories";
+import { candidateListQuery } from "./list-return";
 
 export const SIDE_BY_SIDE_MIN = 2;
 export const SIDE_BY_SIDE_MAX = 4;
@@ -30,6 +31,40 @@ export function sideBySideQuery(ids: readonly string[]): string {
   const query = new URLSearchParams();
   for (const id of ids) query.append("ids", id);
   return query.toString();
+}
+
+/**
+ * The comparison link from a list's selection bar: the picks, and the list's own query as `back`
+ * so "Back to the selection" can return to the same search, filters and layout (RD-04C).
+ */
+export function sideBySideHref(comparePath: string, ids: readonly string[], listQuery: string) {
+  const query = sideBySideQuery(ids);
+  const back = listQuery ? `&${new URLSearchParams({ back: listQuery })}` : "";
+  return `${comparePath}?${query}${back}`;
+}
+
+/**
+ * Where "Back to the selection" goes: the list with its kept query (only the list's own
+ * parameters survive, see `candidateListQuery`) and the picks still ticked (`?picked=`).
+ */
+export function selectionReturnHref(
+  listPath: string,
+  back: string | string[] | undefined,
+  ids: readonly string[],
+): string {
+  const raw = typeof back === "string" ? back.slice(0, 2000) : "";
+  const params = new URLSearchParams(
+    candidateListQuery(Object.fromEntries(new URLSearchParams(raw).entries())),
+  );
+  if (ids.length > 0) params.set("picked", ids.join(","));
+  const query = params.toString();
+  return query ? `${listPath}?${query}` : listPath;
+}
+
+/** The kept list query from `back`, for carrying on the comparison's own links. */
+export function cleanSelectionBack(back: string | string[] | undefined): string {
+  const raw = typeof back === "string" ? back.slice(0, 2000) : "";
+  return candidateListQuery(Object.fromEntries(new URLSearchParams(raw).entries()));
 }
 
 type Ranked = { id: string; value: number | null };

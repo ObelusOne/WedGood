@@ -38,10 +38,13 @@ export function AddCommentForm({
   workspaceId,
   kind,
   subjectId,
+  noun = "comment",
 }: {
   workspaceId: string;
   kind: CommentKind;
   subjectId: string;
+  /** What one entry is called here: "comment", or "note" where the thread holds dated notes. */
+  noun?: "comment" | "note";
 }) {
   const [base] = useState(() => crypto.randomUUID());
   const [attempt, setAttempt] = useState(0);
@@ -65,15 +68,15 @@ export function AddCommentForm({
     >
       <Hidden values={{ workspaceId, kind, subjectId, idempotencyKey: `${base}-${attempt}` }} />
       <RichNoteField
-        label="Add a comment"
+        label={`Add a ${noun}`}
         name="body"
         required
         maxLength={MAX_COMMENT_LENGTH}
         defaultValue={state.status === "error" ? state.body : ""}
-        hint="Everyone in this workspace can read comments."
+        hint={`Everyone in this workspace can read ${noun}s.`}
       />
       <Button type="submit" disabled={pending}>
-        {pending ? "Posting…" : "Post comment"}
+        {pending ? "Posting…" : `Post ${noun}`}
       </Button>
       <Feedback state={state} />
     </form>

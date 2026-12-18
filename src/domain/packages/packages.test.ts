@@ -276,6 +276,27 @@ describe("buildDocument", () => {
     expect(text).not.toContain("$0.00 target");
   });
 
+  it("labels an unconfirmed cancellation as held, not owed (RD-01A)", () => {
+    const budget = summarizeBudget({
+      targetMinor: null,
+      reserveBp: null,
+      guestCount: null,
+      categories: [],
+      items: [],
+      payments: [
+        { id: "p", commitmentId: "u", budgetItemId: null, kind: "charge", amountMinor: 400_000 },
+      ],
+      cancelled: [{ id: "u", keptMinor: 1_000_000, known: false, categoryShares: [] }],
+    });
+    const text = all(buildDocument(request({ sections: ["budget"] }), input({ budget })));
+    expect(text).toContain("Cancellation amount not confirmed");
+    expect(text).toContain("$10,000.00 held for a cancelled booking");
+    expect(text).toMatch(/Still owed on commitments\W+\$0\.00/);
+    expect(text).toMatch(/Paid so far \(recorded\)\W+\$4,000\.00/);
+    expect(text).not.toContain("$6,000.00");
+    expect(text).not.toContain("exceed commitments");
+  });
+
   it("lists only active bookings and computes balances from recorded payments", () => {
     const doc = buildDocument(
       request({ sections: ["payments"] }),
@@ -340,6 +361,28 @@ describe("buildDocument", () => {
     expect(text).toContain("Garden Hall");
     expect(text).not.toContain("Skipped");
     expect(text).toContain("1 passed or cancelled option is not listed");
+  });
+
+  it("lists a chosen option after booked ones and says it is not yet booked", () => {
+    const doc = buildDocument(
+      request({ sections: ["vendors"] }),
+      input({
+        vendors: [
+          {
+            name: "Maybe",
+            kind: "vendor",
+            category: "florist",
+            stage: "considering",
+            location: null,
+          },
+          { name: "Hill House", kind: "venue", category: "venue", stage: "chosen", location: null },
+        ],
+      }),
+    );
+    const text = all(doc);
+    expect(text).toContain("Chosen, not yet booked");
+    expect(text).not.toContain("passed or cancelled");
+    expect(text.indexOf("Hill House")).toBeLessThan(text.indexOf("Maybe"));
   });
 
   it("changes the digest when content changes and not otherwise", () => {

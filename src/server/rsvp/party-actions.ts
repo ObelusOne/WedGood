@@ -18,7 +18,13 @@ import {
 export type PartyRsvpActionState =
   | { status: "idle" }
   | { status: "ok"; message: string; view: RsvpPartyView }
-  | { status: "error"; message: string; view?: RsvpPartyView };
+  | {
+      status: "error";
+      message: string;
+      view?: RsvpPartyView;
+      /** The Send met a newer saved reply; the page keeps the guest's draft where it can (RD-05D). */
+      stale?: true;
+    };
 
 const BROKEN = "This link isn't working. Ask the couple for a new one.";
 const MAX_PAYLOAD = 64_000;
@@ -171,9 +177,12 @@ export async function submitPartyRsvp(
     }
     const message =
       error.code === "RS410"
-        ? "The reply date for one of these events has passed. We've loaded the latest. Please check your answers and send again."
+        ? "The reply date for one of these events has passed, so its saved answers are shown. Your other answers are still here. Please check them and send again."
         : friendlyRsvpError(error);
-    return view ? { status: "error", message, view } : { status: "error", message };
+    if (!view) return { status: "error", message };
+    return error.code === "55000"
+      ? { status: "error", message, view, stale: true }
+      : { status: "error", message, view };
   }
   if (data === null) return { status: "error", message: BROKEN };
   const parsed = rsvpPartyViewSchema.safeParse(data);

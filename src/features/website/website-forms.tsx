@@ -1,31 +1,17 @@
 "use client";
 
-import { RichNoteField } from "@/components/ui/rich-note-field";
+import type { ReactNode } from "react";
 import { useTrayActionState } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
-import { SelectField } from "@/components/ui/select-field";
-import { TextAreaField } from "@/components/ui/text-area-field";
 import { TextField } from "@/components/ui/text-field";
-import { EVENT_KIND_LABELS, formatEventDate, type EventKind } from "@/domain/events/event";
-import {
-  FAQ_SLOTS,
-  LIMITS,
-  REGISTRY_SLOTS,
-  TEMPLATES,
-  TEMPLATE_LABELS,
-  VISIBILITIES,
-  VISIBILITY_LABELS,
-  eventField,
-  type SiteDraft,
-} from "@/domain/website/site";
 import { GUEST_THEMES, GUEST_THEME_LABELS, type GuestTheme } from "@/domain/display/theme";
 import {
   publishSite,
   saveGuestTheme,
-  saveSite,
   unpublishSite,
   type WebsiteActionState,
 } from "@/server/website/actions";
+import { UnsavedNotice, useSiteWorkspace } from "./site-workspace";
 
 const idle: WebsiteActionState = { status: "idle" };
 
@@ -44,236 +30,101 @@ function Feedback({ state }: { state: WebsiteActionState }) {
   );
 }
 
-export type EventChoice = { id: string; name: string; kind: string; localDate: string | null };
+const checkbox = "mt-1 size-5 shrink-0 accent-action-secondary";
 
-export function SiteForm({
+/**
+ * Publishing (RD-07A). Audience and content are reviewed one after the other, each with its own
+ * confirmation, and the address and the button come last. The reviews describe the saved draft, so
+ * the button waits while the editor has unsaved changes.
+ */
+export function PublishForm({
   workspaceId,
   version,
-  draft,
-  events,
-  lodging = null,
+  suggestedSlug,
+  currentSlug,
+  republish,
+  audience,
+  content,
 }: {
   workspaceId: string;
   version: number;
-  draft: SiteDraft;
-  events: EventChoice[];
-  /** UX-17: present when lodging is on; how many hotels are marked for guests. */
-  lodging?: { shown: number } | null;
+  suggestedSlug: string;
+  currentSlug: string | null;
+  republish: boolean;
+  audience: ReactNode;
+  content: ReactNode;
 }) {
-  const [state, formAction, pending] = useTrayActionState(saveSite, idle);
+  const [state, formAction, pending] = useTrayActionState(publishSite, idle);
+  const { dirty } = useSiteWorkspace();
   const echoed = state.status === "error" ? state.values : undefined;
   const errors = state.status === "error" ? state.fieldErrors : {};
-  const val = (name: string, fallback: string | undefined) => echoed?.[name] ?? fallback ?? "";
-
+  const confirm = (name: "confirmAudience" | "confirm", children: ReactNode) => (
+    <div className="space-y-1.5">
+      <label className="flex min-h-11 items-start gap-3 text-body-md">
+        <input
+          type="checkbox"
+          name={name}
+          value="yes"
+          className={checkbox}
+          aria-describedby={errors[name] ? `${name}-error` : undefined}
+        />
+        <span>{children}</span>
+      </label>
+      {errors[name] && (
+        <p id={`${name}-error`} role="alert" className="text-body-md text-danger">
+          {errors[name]}
+        </p>
+      )}
+    </div>
+  );
   return (
-    <form action={formAction} className="space-y-8" noValidate>
+    <form action={formAction} className="space-y-6" noValidate>
       <input type="hidden" name="workspaceId" value={workspaceId} />
       <input type="hidden" name="version" value={version} />
+      <UnsavedNotice id="publish-unsaved" />
 
-      <fieldset className="space-y-4">
-        <legend className="font-serif text-headline-sm">The basics</legend>
-        <SelectField
-          label="Template"
-          name="template"
-          defaultValue={val("template", draft.template)}
-          error={errors.template}
-        >
-          {TEMPLATES.map((t) => (
-            <option key={t} value={t}>
-              {TEMPLATE_LABELS[t]}
-            </option>
-          ))}
-        </SelectField>
+      <section aria-labelledby="review-audience" className="space-y-3">
+        <h3 id="review-audience" className="font-serif text-headline-sm">
+          1. Who will see what
+        </h3>
+        {audience}
+        {confirm(
+          "confirmAudience",
+          "I've checked who can see each part, including the events shown to invited guests only.",
+        )}
+      </section>
+
+      <section aria-labelledby="review-content" className="space-y-3">
+        <h3 id="review-content" className="font-serif text-headline-sm">
+          2. What the page says
+        </h3>
+        {content}
+        {confirm(
+          "confirm",
+          "I've previewed the saved draft and checked what it says. It will be public.",
+        )}
+      </section>
+
+      <div className="space-y-4">
         <TextField
-          label="Title"
-          name="title"
+          label="Web address"
+          hint="Your page will be at /w/ followed by this. Lowercase letters, numbers and hyphens."
+          name="slug"
           required
-          maxLength={LIMITS.title}
+          maxLength={40}
           autoComplete="off"
-          defaultValue={val("title", draft.title)}
-          error={errors.title}
+          autoCapitalize="none"
+          spellCheck={false}
+          defaultValue={echoed?.slug ?? currentSlug ?? suggestedSlug}
+          error={errors.slug}
         />
-        <TextField
-          label="Tagline"
-          name="tagline"
-          maxLength={LIMITS.tagline}
-          autoComplete="off"
-          defaultValue={val("tagline", draft.tagline)}
-          error={errors.tagline}
-        />
-        <TextField
-          label="Date to show"
-          hint="Leave blank to keep the date off the website."
-          name="date"
-          type="date"
-          defaultValue={val("date", draft.date)}
-          error={errors.date}
-        />
-        <TextField
-          label="Place to show"
-          hint="A city or venue name. Add an address only if you want everyone to have it."
-          name="location"
-          maxLength={LIMITS.location}
-          autoComplete="off"
-          defaultValue={val("location", draft.location)}
-          error={errors.location}
-        />
-        <TextAreaField
-          label="Our story"
-          name="story"
-          rows={5}
-          maxLength={LIMITS.story}
-          defaultValue={val("story", draft.story)}
-          error={errors.story}
-        />
-        <TextAreaField
-          label="Travel and stay"
-          name="travel"
-          rows={4}
-          maxLength={LIMITS.travel}
-          defaultValue={val("travel", draft.travel)}
-          error={errors.travel}
-        />
-        {lodging && (
-          <label className="flex min-h-11 items-start gap-3 text-body-md">
-            <input
-              type="checkbox"
-              name="hotels"
-              defaultChecked={echoed ? echoed.hotels === "on" : draft.hotels === true}
-              className="mt-1 size-5 shrink-0 accent-action-secondary"
-            />
-            <span>
-              Show the hotels you marked for guests
-              <span className="block text-body-sm text-ink-muted">
-                {lodging.shown === 0
-                  ? "No hotels are marked for guests yet. Mark them in Lodging."
-                  : `${lodging.shown} ${lodging.shown === 1 ? "hotel" : "hotels"} marked for guests in Lodging. Names, addresses, booking details and book-by dates are shown; rooms held and bookings never are.`}
-              </span>
-            </span>
-          </label>
-        )}
-      </fieldset>
-
-      <fieldset className="space-y-4">
-        <legend className="font-serif text-headline-sm">Events</legend>
-        <p className="text-body-md text-ink-muted">
-          Choose which events appear and who can see them. Guests only ever see events they are
-          allowed to, and only the details written here.
-        </p>
-        {events.length === 0 && (
-          <p className="text-body-md">
-            You haven&apos;t added any events yet. Add them under Guests, then Events and
-            invitations.
-          </p>
-        )}
-        {events.map((e) => {
-          const existing = draft.events.find((x) => x.eventId === e.id);
-          const date = formatEventDate(e.localDate);
-          const kind = (e.kind in EVENT_KIND_LABELS ? e.kind : "other") as EventKind;
-          return (
-            <div
-              key={e.id}
-              role="group"
-              aria-label={e.name}
-              className="space-y-3 rounded-card border border-border-hairline p-4"
-            >
-              <p className="font-semibold break-words">{e.name}</p>
-              <p className="text-body-sm text-ink-muted">
-                {EVENT_KIND_LABELS[kind]}
-                {date ? ` · ${date}` : ""}
-              </p>
-              <SelectField
-                label="Who can see it"
-                name={eventField(e.id, "visibility")}
-                defaultValue={val(eventField(e.id, "visibility"), existing?.visibility ?? "hidden")}
-                error={errors[`event_${e.id}`]}
-              >
-                {VISIBILITIES.map((v) => (
-                  <option key={v} value={v}>
-                    {VISIBILITY_LABELS[v]}
-                  </option>
-                ))}
-              </SelectField>
-              <TextField
-                label="Time"
-                name={eventField(e.id, "when")}
-                maxLength={LIMITS.eventWhen}
-                autoComplete="off"
-                defaultValue={val(eventField(e.id, "when"), existing?.when)}
-              />
-              <TextField
-                label="Where"
-                name={eventField(e.id, "where")}
-                maxLength={LIMITS.eventWhere}
-                autoComplete="off"
-                defaultValue={val(eventField(e.id, "where"), existing?.where)}
-              />
-              <RichNoteField
-                label="Notes"
-                hint="For example dress code or parking."
-                name={eventField(e.id, "notes")}
-                maxLength={LIMITS.eventNotes}
-                defaultValue={val(eventField(e.id, "notes"), existing?.notes)}
-              />
-            </div>
-          );
-        })}
-      </fieldset>
-
-      <fieldset className="space-y-4">
-        <legend className="font-serif text-headline-sm">Questions and answers</legend>
-        {Array.from({ length: FAQ_SLOTS }, (_, i) => (
-          <div key={i} className="space-y-3 rounded-card border border-border-hairline p-4">
-            <TextField
-              label={`Question ${i + 1}`}
-              name={`faq_q_${i}`}
-              maxLength={LIMITS.faqQuestion}
-              autoComplete="off"
-              defaultValue={val(`faq_q_${i}`, draft.faq[i]?.q)}
-              error={errors[`faq_${i}`]}
-            />
-            <TextAreaField
-              label={`Answer ${i + 1}`}
-              name={`faq_a_${i}`}
-              rows={2}
-              maxLength={LIMITS.faqAnswer}
-              defaultValue={val(`faq_a_${i}`, draft.faq[i]?.a)}
-            />
-          </div>
-        ))}
-      </fieldset>
-
-      <fieldset className="space-y-4">
-        <legend className="font-serif text-headline-sm">Registry links</legend>
-        <p className="text-body-md text-ink-muted">
-          Links open in a new tab and must start with https://. We never open them for you.
-        </p>
-        {Array.from({ length: REGISTRY_SLOTS }, (_, i) => (
-          <div key={i} className="space-y-3 rounded-card border border-border-hairline p-4">
-            <TextField
-              label={`Registry name ${i + 1}`}
-              name={`reg_label_${i}`}
-              maxLength={LIMITS.registryLabel}
-              autoComplete="off"
-              defaultValue={val(`reg_label_${i}`, draft.registry[i]?.label)}
-              error={errors[`reg_${i}`]}
-            />
-            <TextField
-              label={`Registry link ${i + 1}`}
-              name={`reg_url_${i}`}
-              type="url"
-              inputMode="url"
-              maxLength={LIMITS.url}
-              autoComplete="off"
-              defaultValue={val(`reg_url_${i}`, draft.registry[i]?.url)}
-            />
-          </div>
-        ))}
-      </fieldset>
-
-      <div className="space-y-2">
-        <Button type="submit" variant="primary" disabled={pending}>
-          {pending ? "Saving…" : "Save draft"}
+        <Button
+          type="submit"
+          variant="emphasis"
+          disabled={pending || dirty}
+          aria-describedby={dirty ? "publish-unsaved" : undefined}
+        >
+          {pending ? "Publishing…" : republish ? "Publish changes" : "Publish website"}
         </Button>
         <Feedback state={state} />
       </div>
@@ -281,72 +132,35 @@ export function SiteForm({
   );
 }
 
-export function PublishForm({
-  workspaceId,
-  version,
-  suggestedSlug,
-  currentSlug,
-  republish,
-}: {
-  workspaceId: string;
-  version: number;
-  suggestedSlug: string;
-  currentSlug: string | null;
-  republish: boolean;
-}) {
-  const [state, formAction, pending] = useTrayActionState(publishSite, idle);
-  const echoed = state.status === "error" ? state.values : undefined;
+/** Taking the website down says what stops working and what is kept, then asks once. */
+export function UnpublishForm({ workspaceId, version }: { workspaceId: string; version: number }) {
+  const [state, formAction, pending] = useTrayActionState(unpublishSite, idle);
   const errors = state.status === "error" ? state.fieldErrors : {};
   return (
-    <form action={formAction} className="space-y-4" noValidate>
+    <form action={formAction} className="space-y-3">
       <input type="hidden" name="workspaceId" value={workspaceId} />
       <input type="hidden" name="version" value={version} />
-      <TextField
-        label="Web address"
-        hint="Your page will be at /w/ followed by this. Lowercase letters, numbers and hyphens."
-        name="slug"
-        required
-        maxLength={40}
-        autoComplete="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        defaultValue={echoed?.slug ?? currentSlug ?? suggestedSlug}
-        error={errors.slug}
-      />
+      <ul className="list-disc space-y-1 pl-5 text-body-md">
+        <li>The public page and the website view of invitation links stop working at once.</li>
+        <li>RSVP links keep working. Your draft stays saved, and you can publish it again.</li>
+      </ul>
       <div className="space-y-1.5">
         <label className="flex min-h-11 items-start gap-3 text-body-md">
           <input
             type="checkbox"
             name="confirm"
             value="yes"
-            className="mt-1 size-5 shrink-0 accent-action-secondary"
-            aria-describedby={errors.confirm ? "confirm-error" : undefined}
+            className={checkbox}
+            aria-describedby={errors.confirm ? "unpublish-confirm-error" : undefined}
           />
-          <span>
-            I&apos;ve previewed the saved draft and I want it to be public. Anyone with the web
-            address can read it.
-          </span>
+          <span>I understand guests will no longer be able to open the website.</span>
         </label>
         {errors.confirm && (
-          <p id="confirm-error" role="alert" className="text-body-md text-danger">
-            Please confirm before publishing.
+          <p id="unpublish-confirm-error" role="alert" className="text-body-md text-danger">
+            {errors.confirm}
           </p>
         )}
       </div>
-      <Button type="submit" variant="emphasis" disabled={pending}>
-        {pending ? "Publishing…" : republish ? "Publish changes" : "Publish website"}
-      </Button>
-      <Feedback state={state} />
-    </form>
-  );
-}
-
-export function UnpublishForm({ workspaceId, version }: { workspaceId: string; version: number }) {
-  const [state, formAction, pending] = useTrayActionState(unpublishSite, idle);
-  return (
-    <form action={formAction} className="space-y-2">
-      <input type="hidden" name="workspaceId" value={workspaceId} />
-      <input type="hidden" name="version" value={version} />
       <Button type="submit" variant="outline" disabled={pending}>
         {pending ? "Unpublishing…" : "Unpublish website"}
       </Button>

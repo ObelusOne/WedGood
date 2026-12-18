@@ -257,6 +257,8 @@ export type PreviewRow = {
   errors: GuestErrors;
   /** Why a row is a possible duplicate. */
   duplicateOf: string | null;
+  /** The name as written, so a row that needs fixing can still be found in the spreadsheet. */
+  label: string;
 };
 export type ImportPreview = {
   rows: PreviewRow[];
@@ -294,9 +296,20 @@ export function buildPreview(
       dietary: pick("dietary"),
       accessibility: pick("accessibility"),
     });
+    const label = cleanLine(pick("fullName") || `${pick("firstName")} ${pick("lastName")}`).slice(
+      0,
+      GUEST_LIMITS.name,
+    );
     if (!result.ok) {
       counts.invalid++;
-      out.push({ line, status: "invalid", guest: null, errors: result.errors, duplicateOf: null });
+      out.push({
+        line,
+        status: "invalid",
+        guest: null,
+        errors: result.errors,
+        duplicateOf: null,
+        label,
+      });
       return;
     }
     const g = result.guest;
@@ -306,10 +319,10 @@ export function buildPreview(
     if (!byName.has(nameKey(g.fullName))) byName.set(nameKey(g.fullName), `row ${line}`);
     if (dup) {
       counts.duplicate++;
-      out.push({ line, status: "duplicate", guest: g, errors: {}, duplicateOf: dup });
+      out.push({ line, status: "duplicate", guest: g, errors: {}, duplicateOf: dup, label });
     } else {
       counts.ready++;
-      out.push({ line, status: "ready", guest: g, errors: {}, duplicateOf: null });
+      out.push({ line, status: "ready", guest: g, errors: {}, duplicateOf: null, label });
     }
   });
   return { rows: out, counts };
@@ -337,4 +350,42 @@ export function toGuestPayload(guest: GuestInput, notes: string | null = null) {
     accessibility: guest.accessibility,
     notes,
   };
+}
+
+// ---------------------------------------------------------------- what an import changes
+
+export type ImportHouseholdPlan = {
+  /** Existing households people will join, with the stored spelling. */
+  joining: { name: string; people: number }[];
+  /** Households the import will create, spelled as their first row. */
+  creating: { name: string; people: number }[];
+  withoutHousehold: number;
+};
+
+/**
+ * Which households the rows to import join or create (RD-05B). Mirrors `resolve_household`:
+ * an active household with the same name, ignoring case, is joined; otherwise the first row's
+ * spelling creates one and later rows join it.
+ */
+export function planImportHouseholds(
+  households: readonly (string | null)[],
+  existing: readonly string[],
+): ImportHouseholdPlan {
+  const stored = new Map(existing.map((name) => [name.toLowerCase(), name]));
+  const joining = new Map<string, { name: string; people: number }>();
+  const creating = new Map<string, { name: string; people: number }>();
+  let withoutHousehold = 0;
+  for (const household of households) {
+    if (!household) {
+      withoutHousehold++;
+      continue;
+    }
+    const key = household.toLowerCase();
+    const known = stored.get(key);
+    const bucket = known ? joining : creating;
+    const entry = bucket.get(key) ?? { name: known ?? household, people: 0 };
+    entry.people++;
+    bucket.set(key, entry);
+  }
+  return { joining: [...joining.values()], creating: [...creating.values()], withoutHousehold };
 }

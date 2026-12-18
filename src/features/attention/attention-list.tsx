@@ -8,6 +8,7 @@ import {
   type AttentionItem,
 } from "@/domain/attention/attention";
 import type { HistoryLine } from "@/domain/attention/history";
+import { planBack, withBack } from "@/domain/tasks/return-path";
 import { AttentionButton } from "./attention-button";
 
 /**
@@ -25,6 +26,7 @@ export function AttentionList({
   empty,
   testId = "attention-list",
   history,
+  returnHere = false,
 }: {
   items: readonly AttentionItem[];
   base: string;
@@ -36,7 +38,13 @@ export function AttentionList({
   testId?: string;
   /** When given, each row gets a Details tray with what happened, a suggested fix and history (UX-12). */
   history?: { byKey: ReadonlyMap<string, readonly HistoryLine[]>; partial: boolean };
+  /** On the Needs attention page: each row has an anchor and its link returns to it (RD-03C). */
+  returnHere?: boolean;
 }) {
+  const hrefFor = (item: AttentionItem) =>
+    returnHere
+      ? withBack(`${base}/${item.path}`, planBack("attention", "", `attention-${item.key}`))
+      : `${base}/${item.path}`;
   if (items.length === 0) {
     return (
       <p className="text-body-md text-ink-muted" data-testid={`${testId}-empty`}>
@@ -52,7 +60,8 @@ export function AttentionList({
         return (
           <li
             key={item.key}
-            className="space-y-2 py-4 first:pt-0 last:pb-0"
+            id={returnHere ? `attention-${item.key}` : undefined}
+            className="scroll-mt-24 space-y-2 py-4 first:pt-0 last:pb-0"
             data-testid="attention-item"
             data-kind={item.kind}
           >
@@ -78,7 +87,7 @@ export function AttentionList({
             </p>
             <div className="flex flex-wrap items-center gap-x-2">
               <ButtonLink
-                href={`${base}/${item.path}`}
+                href={hrefFor(item)}
                 variant="outline"
                 size="sm"
                 aria-label={`${item.cta}: ${item.title}`}
@@ -107,7 +116,7 @@ export function AttentionList({
                 >
                   <AttentionDetail
                     item={item}
-                    base={base}
+                    href={hrefFor(item)}
                     workspaceId={workspaceId}
                     canAct={canAct}
                     mode={mode}
@@ -130,7 +139,7 @@ export function AttentionList({
  */
 function AttentionDetail({
   item,
-  base,
+  href,
   workspaceId,
   canAct,
   mode,
@@ -138,7 +147,7 @@ function AttentionDetail({
   partial,
 }: {
   item: AttentionItem;
-  base: string;
+  href: string;
   workspaceId: string;
   canAct: boolean;
   mode: "active" | "dismissed";
@@ -162,7 +171,7 @@ function AttentionDetail({
         ))}
       </dl>
       <div className="flex flex-wrap items-center gap-2">
-        <ButtonLink href={`${base}/${item.path}`} size="sm">
+        <ButtonLink href={href} size="sm">
           {item.cta}
         </ButtonLink>
         {canAct && (

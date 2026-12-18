@@ -198,3 +198,18 @@ export const ROLE_LABELS: Record<MembershipRole, string> = {
   editor: "Planner / editor",
   viewer: "Family / viewer",
 };
+
+/**
+ * One plain sentence per role for the people page and the invitation form. These describe the
+ * matrix above (an editor reads everything and changes only what an owner opens to them) and do
+ * not grant anything; the database still decides. Keep them in step with `capabilitiesFor`.
+ */
+export const ROLE_DESCRIPTIONS: Record<MembershipRole, string> = {
+  owner:
+    "Full control: wedding details, people, publishing the guest website and every part of the plan.",
+  partner:
+    "Plans every part of the wedding and can publish the guest website. Can invite and manage people only if an owner allows it.",
+  editor:
+    "Reads the plan, budget amounts and checklist. Changes only the areas an owner opens up for them.",
+  viewer: "Reads the plan, budget amounts and checklist. Cannot change anything.",
+};

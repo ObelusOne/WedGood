@@ -17,6 +17,7 @@ import {
   type ImportField,
   type RowStatus,
 } from "@/domain/guests/import";
+import type { RemovalEffects } from "@/domain/guests/removal";
 import {
   ForbiddenError,
   hasCapability,
@@ -26,6 +27,7 @@ import {
 import { createUserClient } from "@/server/supabase/server";
 import { friendlyGuestError } from "./errors";
 import { loadGuestPrivateDetails } from "./queries";
+import { readRemovalPreview } from "./removal-read";
 
 export type GuestActionState =
   | { status: "idle" }
@@ -252,6 +254,45 @@ export async function setGuestArchived(
   };
 }
 
+export type RemovalPreviewData =
+  { status: "ok"; effects: RemovalEffects } | { status: "error"; message: string };
+
+/**
+ * What "Remove from [event]" (eventId) or "Remove from wedding" (no eventId) will change, read when
+ * the confirmation opens (RD-05B). Read-only; the removal itself re-checks versions.
+ */
+export async function loadRemovalPreview(
+  workspaceId: string,
+  guestId: string,
+  eventId: string | null,
+): Promise<RemovalPreviewData> {
+  const ids = z
+    .object({ workspaceId: uuid, guestId: uuid, eventId: uuid.nullable() })
+    .safeParse({ workspaceId, guestId, eventId });
+  if (!ids.success) return { status: "error", message: "Reload the page and try again." };
+  const denied = await authorize(workspaceId);
+  if (denied) return { status: "error", message: "You don't have access to remove guests." };
+  try {
+    const effects = await readRemovalPreview(
+      await createUserClient(),
+      workspaceId,
+      guestId,
+      eventId,
+    );
+    if (!effects) {
+      return {
+        status: "error",
+        message: eventId
+          ? "This guest is no longer on this event's list. Reload the page."
+          : "This guest is no longer on your list. Reload the page.",
+      };
+    }
+    return { status: "ok", effects };
+  } catch {
+    return { status: "error", message: "Could not load what this changes." };
+  }
+}
+
 export type HouseholdEditData = {
   id: string;
   version: number;
@@ -360,6 +401,8 @@ export type ImportPreviewResult =
       mappingError?: string;
       rows: PreviewRowView[];
       counts: { ready: number; duplicate: number; invalid: number };
+      /** Active household names, so the review can say which households rows join or create. */
+      existingHouseholds?: string[];
     }
   | { ok: false; error: string };
 
@@ -413,18 +456,22 @@ export async function previewGuestImport(input: {
       counts: { ready: 0, duplicate: 0, invalid: 0 },
     };
   }
-  const existing = await loadExisting(parsed.data.workspaceId);
-  if (!existing) return { ok: false, error: friendlyGuestError({}) };
+  const [existing, households] = await Promise.all([
+    loadExisting(parsed.data.workspaceId),
+    loadHouseholdNames(parsed.data.workspaceId),
+  ]);
+  if (!existing || !households) return { ok: false, error: friendlyGuestError({}) };
   const preview = buildPreview(csv.rows, mapping, existing);
   return {
     ok: true,
     headers: csv.headers,
     mapping,
     counts: preview.counts,
+    existingHouseholds: households,
     rows: preview.rows.map((r) => ({
       line: r.line,
       status: r.status,
-      name: r.guest?.fullName ?? "",
+      name: r.guest?.fullName ?? r.label,
       email: r.guest?.email ?? null,
       household: r.guest?.household ?? null,
       hasPrivateDetails: Boolean(r.guest?.dietary || r.guest?.accessibility),
@@ -443,6 +490,17 @@ async function loadExisting(workspaceId: string) {
     .limit(2500);
   if (error) return null;
   return data.map((g) => ({ fullName: g.full_name, email: g.email }));
+}
+
+async function loadHouseholdNames(workspaceId: string) {
+  const supabase = await createUserClient();
+  const { data, error } = await supabase
+    .from("households")
+    .select("name")
+    .eq("wedding_id", workspaceId)
+    .is("archived_at", null)
+    .limit(2500);
+  return error ? null : data.map((h) => h.name);
 }
 
 export type ImportCommitResult =

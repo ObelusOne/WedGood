@@ -83,6 +83,8 @@ export function SearchSelect({
   const trigger = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const hidden = useRef<HTMLInputElement>(null);
+  const picked = useRef(false);
 
   const selected = options.find((o) => o.value === current);
 
@@ -131,11 +133,18 @@ export function SearchSelect({
       onCreate?.(row.query);
     } else {
       if (value === undefined) setOwn(row.option.value);
+      picked.current = row.option.value !== current;
       onChange?.(row.option.value);
     }
     close();
   }
 
+  // Like a native select, a pick fires `change` on the submitted value, so a form can react to it.
+  useEffect(() => {
+    if (!picked.current) return;
+    picked.current = false;
+    hidden.current?.dispatchEvent(new Event("change", { bubbles: true }));
+  }, [current]);
   // Focus the search box when opened; keep the active option in view.
   useEffect(() => {
     if (open) input.current?.focus();
@@ -195,7 +204,7 @@ export function SearchSelect({
         {label}
         {required && <span className="font-normal text-ink-muted"> (required)</span>}
       </span>
-      {name !== undefined && <input type="hidden" name={name} value={current} />}
+      {name !== undefined && <input ref={hidden} type="hidden" name={name} value={current} />}
       <button
         ref={trigger}
         type="button"

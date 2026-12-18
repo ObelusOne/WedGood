@@ -1,17 +1,16 @@
 import { ChevronRight, ClipboardList, Users, Wallet } from "lucide-react";
 import Link from "next/link";
-import { ButtonLink } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { daysBetween, formatDateOnly, parseDateOnly, todayInZone } from "@/domain/dates/date-only";
 import { formatMinor } from "@/domain/money/money";
-import { nextActions, type HomeAction } from "@/domain/home/next-actions";
-import { QuickSetForm } from "@/features/workspace/quick-set-form";
+import { nextActions } from "@/domain/home/next-actions";
+import { chooseNextUp } from "@/domain/home/next-up";
+import { nextEvent } from "@/domain/events/next";
+import { NextUpCard } from "@/features/home/next-up-card";
 import { previewReschedule } from "@/domain/tasks/schedule";
-import { groupTasks, nextSteps, progress } from "@/domain/tasks/summary";
-import { dueLabel } from "@/features/plan/format";
+import { groupTasks, progress } from "@/domain/tasks/summary";
 import { toScheduled, toSummary } from "@/features/plan/mappers";
 import { loadTasks } from "@/server/plan/queries";
-import { ProgressBar } from "@/components/ui/progress-bar";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadEventLabels } from "@/server/timeline/queries";
 import { loadHomeCounts, loadWeddingSettings } from "@/server/workspace/queries";
@@ -23,6 +22,9 @@ import { ReplyStripCard } from "@/features/home/reply-strip-card";
 import { loadEventDemand } from "@/server/events/demand";
 import { loadReplyDeadlines } from "@/server/events/reply-dates";
 import { loadBudgetInputs, summarizeBudgetInputs } from "@/server/budget/view";
+import { buildJourney, permittedJourney } from "@/domain/home/journey";
+import { JourneyStrip } from "@/features/home/journey-strip";
+import { loadJourneyInput } from "@/server/home/journey";
 import {
   DashboardHero,
   DashboardMetric,
@@ -50,7 +52,6 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
     canManageGuests ? loadReplyDeadlines(access.wedding.id) : new Map<string, string[]>(),
     loadBudgetInputs(access.wedding.id),
   ]);
-  const ATTENTION_SHOWN = 3;
   const replyStrip = buildReplyStrip(
     events.map((e) => ({
       id: e.id,
@@ -63,19 +64,46 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
     new Date(),
   );
   const base = `/app/${access.wedding.id}`;
+  const journey = permittedJourney(
+    buildJourney(
+      await loadJourneyInput({
+        workspaceId: access.wedding.id,
+        today: todayInZone(s.timezone),
+        settings: {
+          date: s.date,
+          targetGuestCount: s.targetGuestCount,
+          targetBudgetMinor: s.targetBudgetMinor,
+        },
+        eventIds: events.map((e) => e.id),
+        // Guest figures only for those who manage guests (the list is private).
+        guests:
+          canManageGuests && demand.visible
+            ? { onList: counts.guestCount, byEvent: demand.byEvent }
+            : null,
+        ledger: budgetInputs.ledger,
+        currency: s.baseCurrency,
+      }),
+    ),
+    {
+      settings: hasCapability(access, "settings.edit"),
+      vendors: hasCapability(access, "vendors.manage"),
+      guests: canManageGuests,
+      budget: hasCapability(access, "budget.manage"),
+    },
+  );
 
   const date = s.date ? parseDateOnly(s.date) : null;
   const today = todayInZone(s.timezone);
   const days = date ? daysBetween(today, date) : null;
   const summaries = tasks.map(toSummary);
-  const steps = nextSteps(summaries, today, 3);
   const { done, total } = progress(summaries);
-  const drift = previewReschedule(s.date, tasks.map(toScheduled)).moves.length;
-  const byId = new Map(tasks.map((t) => [t.id, t]));
   const canEditPlan = hasCapability(access, "plan.edit");
+  const canSettings = hasCapability(access, "settings.edit");
+  const canBudget = hasCapability(access, "budget.manage");
+  const drift = canEditPlan ? previewReschedule(s.date, tasks.map(toScheduled)).moves.length : 0;
 
   // Missing facts become gentle, ordered prompts, never defaults (src/domain/home).
-  const actions = nextActions({
+  const setup = nextActions({
     hasDate: s.date !== null,
     hasBudgetTarget: s.targetBudgetMinor !== null,
     hasGuestTarget: s.targetGuestCount !== null,
@@ -84,13 +112,49 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
     venueCount: counts.venueCount,
     guestCount: counts.guestCount,
     can: {
-      settings: hasCapability(access, "settings.edit"),
+      settings: canSettings,
       plan: canEditPlan,
       guests: canManageGuests,
       vendors: hasCapability(access, "vendors.manage"),
     },
   });
-  const [primary, ...others] = actions;
+
+  // One ranked list from reminders, tasks, setup and the journey (RD-03A): no suggestion twice.
+  const nextUp = chooseNextUp({
+    today,
+    attention: attention.visible,
+    tasks: tasks.map((t) => ({
+      id: t.id,
+      title: t.title,
+      status: t.status,
+      dueDate: t.dueDate,
+      order: t.sortOrder,
+      templateKey: t.templateKey,
+    })),
+    setup,
+    journey,
+    // A cancellation whose final amount isn't known is a review, never a bill (RD-01A).
+    cancellations: canBudget
+      ? budgetInputs.ledger.commitments
+          .filter((c) => c.status === "cancelled" && c.cancelOwedMinor === null)
+          .map((c) => ({
+            commitmentId: c.id,
+            title: c.title,
+            heldMinor: c.amountMinor,
+            currency: c.currency,
+          }))
+      : [],
+    datesToReview: drift,
+    nextEvent: nextEvent(
+      events.flatMap((e) =>
+        e.localDate ? [{ id: e.id, name: e.name, localDate: e.localDate }] : [],
+      ),
+      today,
+    ),
+  });
+  const ATTENTION_SHOWN = 3;
+  const attentionRest = attention.visible.filter((i) => !nextUp.shownAttention.has(i.key));
+  const attentionInNextUp = attention.visible.length - attentionRest.length;
 
   const budget = summarizeBudgetInputs(budgetInputs, s);
   const money = (minor: number) => formatMinor(minor, s.baseCurrency);
@@ -99,31 +163,21 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
   const forecast = hasForecast
     ? `${budget.incomplete ? "At least " : ""}${money(budget.forecastMinor)}`
     : null;
+  const forecastNote = [
+    forecast && budgetTarget ? `Target ${budgetTarget}` : null,
+    budget.unconfirmedCancellationCount > 0
+      ? `Cancellation amount not confirmed: ${money(budget.unconfirmedCancellationMinor)} held in forecast`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(". ");
   const guestTarget = s.targetGuestCount;
   const guestCount = canManageGuests ? counts.guestCount : null;
   const eventSettings = `${base}/settings/event`;
   const planHref = `${base}/plan`;
 
-  const nextUp = primary && (
-    <Card as="section" aria-labelledby="next-up">
-      <CardTitle id="next-up">Next up</CardTitle>
-      <div className="mt-3">
-        <ActionBlock action={primary} base={base} s={s} workspaceId={access.wedding.id} lead />
-      </div>
-      {others.length > 0 && (
-        <ul className="mt-3 divide-y divide-border-hairline border-t border-border-hairline">
-          {others.map((a) => (
-            <li key={a.id} className="py-2 last:pb-0">
-              <ActionBlock action={a} base={base} s={s} workspaceId={access.wedding.id} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-
   return (
-    <div className="space-y-6">
+    <div className="space-y-3 sm:space-y-4">
       <DashboardHero
         name={s.name}
         date={date ? formatDateOnly(date) : null}
@@ -131,121 +185,38 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
         days={days}
         settings={{
           href: eventSettings,
-          label: hasCapability(access, "settings.edit")
-            ? "Edit event details"
-            : "View event details",
+          label: canSettings ? "Edit event details" : "View event details",
         }}
       />
-      <DashboardMetrics>
-        <DashboardMetric
-          icon={ClipboardList}
-          label="Tasks completed"
-          value={total > 0 ? `${done} / ${total}` : "No tasks yet"}
-          href={planHref}
-        />
-        <DashboardMetric
-          icon={Wallet}
-          label={forecast ? "Budget forecast" : "Budget target"}
-          value={forecast ?? budgetTarget ?? "To be set"}
-          note={forecast && budgetTarget ? `Target ${budgetTarget}` : undefined}
-          href={`${planHref}/budget`}
-        />
-        <DashboardMetric
-          icon={Users}
-          label={guestCount !== null ? "Guests on your list" : "Guest target"}
-          value={guestCount !== null ? String(guestCount) : String(guestTarget ?? "To be set")}
-          note={guestCount !== null && guestTarget !== null ? `Target ${guestTarget}` : undefined}
-          href={canManageGuests ? `${base}/guests` : eventSettings}
-        />
-      </DashboardMetrics>
 
-      {drift > 0 && (
-        <section
-          aria-labelledby="home-date-change"
-          className="flex flex-wrap items-center justify-between gap-x-5 rounded-card border border-border-hairline bg-surface px-4 py-2"
-        >
-          <div>
-            <h2 id="home-date-change" className="text-body-md font-semibold">
-              Your wedding date changed
-            </h2>
-            <p className="text-body-sm text-ink-muted">
-              {drift} checklist {drift === 1 ? "date needs" : "dates need"} review.
-            </p>
-          </div>
-          <Link href={`${planHref}/review-dates`} className={linkClass}>
-            Review the new dates
-          </Link>
-        </section>
-      )}
-
-      <div className="grid items-start gap-5 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="min-w-0 space-y-5">
-          {total === 0 && nextUp}
-          <Card as="section" aria-labelledby="home-next-steps">
-            <div className="flex flex-wrap items-center justify-between gap-x-4">
-              <CardTitle id="home-next-steps">Next steps</CardTitle>
-              <Link href={planHref} className={linkClass}>
-                {total === 0 && canEditPlan ? "Start your checklist" : "Open checklist"}
-              </Link>
-            </div>
-            {total === 0 ? (
-              <p className="mt-2 text-body-md text-ink-muted">No tasks yet.</p>
-            ) : (
-              <div className="mt-3 space-y-4">
-                <ProgressBar
-                  label="Checklist progress"
-                  value={done}
-                  max={total}
-                  valueText={`${done} of ${total} done`}
-                />
-                {steps.length === 0 ? (
-                  <p className="text-body-md text-ink-muted">
-                    Everything on your checklist is done.
-                  </p>
-                ) : (
-                  <ol className="divide-y divide-border-hairline border-t border-border-hairline">
-                    {steps.map((step) => (
-                      <li key={step.id}>
-                        <Link
-                          href={`${planHref}#task-${step.id}`}
-                          className="flex min-h-11 items-center gap-3 rounded-hairline py-2 hover:text-action-emphasis"
-                        >
-                          <span className="min-w-0 grow">
-                            <span className="block text-body-md font-semibold wrap-anywhere">
-                              {step.title}
-                            </span>
-                            <span className="block text-body-sm text-ink-muted">
-                              {dueLabel(byId.get(step.id)?.dueDate ?? null, today)}
-                            </span>
-                          </span>
-                          <ChevronRight
-                            aria-hidden="true"
-                            className="size-4 shrink-0 text-action-emphasis"
-                          />
-                        </Link>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </div>
-            )}
-          </Card>
-          {replyStrip.rows.length > 0 && (
-            <ReplyStripCard strip={replyStrip} base={base} canManageGuests={canManageGuests} />
-          )}
-        </div>
-
-        <div className="min-w-0 space-y-5">
-          {total > 0 && nextUp}
+      <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:gap-5">
+        <div className="min-w-0 space-y-3 sm:space-y-4">
+          <JourneyStrip steps={journey} base={base} />
+          <NextUpCard
+            nextUp={nextUp}
+            base={base}
+            quickSet={{
+              workspaceId: access.wedding.id,
+              version: s.version,
+              currency: s.baseCurrency,
+            }}
+            checklistHref={total > 0 ? planHref : null}
+          />
           <Card as="section" aria-labelledby="home-attention" data-testid="home-attention">
             <CardTitle id="home-attention">Needs attention</CardTitle>
             <p className="mt-1 text-body-sm text-ink-muted">
               {attentionSummary(attention.visible.length)}
+              {attentionInNextUp > 0 &&
+                (attentionInNextUp === attention.visible.length
+                  ? attentionInNextUp === 1
+                    ? " It's in Next up."
+                    : " They're in Next up."
+                  : ` ${attentionInNextUp} ${attentionInNextUp === 1 ? "is" : "are"} in Next up.`)}
             </p>
-            {attention.visible.length > 0 && (
+            {attentionRest.length > 0 && (
               <div className="mt-3">
                 <AttentionList
-                  items={attention.visible.slice(0, ATTENTION_SHOWN)}
+                  items={attentionRest.slice(0, ATTENTION_SHOWN)}
                   base={base}
                   workspaceId={access.wedding.id}
                   canAct={attention.canAct}
@@ -255,10 +226,40 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
             <SeeAllLink
               base={base}
               total={attention.visible.length}
-              shown={ATTENTION_SHOWN}
+              shown={Math.min(attentionRest.length, ATTENTION_SHOWN)}
               hidden={attention.canAct ? attention.dismissed.length : 0}
             />
           </Card>
+        </div>
+
+        <div className="min-w-0 space-y-4" data-testid="home-rail">
+          <DashboardMetrics stacked>
+            <DashboardMetric
+              icon={ClipboardList}
+              label="Tasks completed"
+              value={total > 0 ? `${done} / ${total}` : "No tasks yet"}
+              href={planHref}
+            />
+            <DashboardMetric
+              icon={Wallet}
+              label={forecast ? "Budget forecast" : "Budget target"}
+              value={forecast ?? budgetTarget ?? "To be set"}
+              note={forecastNote || undefined}
+              href={`${planHref}/budget`}
+            />
+            <DashboardMetric
+              icon={Users}
+              label={guestCount !== null ? "Guests on your list" : "Guest target"}
+              value={guestCount !== null ? String(guestCount) : String(guestTarget ?? "To be set")}
+              note={
+                guestCount !== null && guestTarget !== null ? `Target ${guestTarget}` : undefined
+              }
+              href={canManageGuests ? `${base}/guests` : eventSettings}
+            />
+          </DashboardMetrics>
+          {replyStrip.rows.length > 0 && (
+            <ReplyStripCard strip={replyStrip} base={base} canManageGuests={canManageGuests} />
+          )}
           <Card as="section" aria-labelledby="home-events">
             <div className="flex flex-wrap items-center justify-between gap-x-3">
               <CardTitle id="home-events">Your events</CardTitle>
@@ -299,53 +300,6 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
           </nav>
         </div>
       </div>
-    </div>
-  );
-}
-
-function ActionBlock({
-  action,
-  base,
-  s,
-  workspaceId,
-  lead = false,
-}: {
-  action: HomeAction;
-  base: string;
-  s: Awaited<ReturnType<typeof loadWeddingSettings>>;
-  workspaceId: string;
-  lead?: boolean;
-}) {
-  return (
-    <div className="space-y-2">
-      <p className={lead ? "font-serif text-headline-sm" : "text-body-lg font-semibold"}>
-        {action.title}
-      </p>
-      <p className="text-body-md text-ink-muted">{action.reason}</p>
-      {action.inline === "budget" ? (
-        <QuickSetForm
-          which="targetBudget"
-          workspaceId={workspaceId}
-          version={s.version}
-          label={`Budget target (${s.baseCurrency})`}
-          hint="A rough number is fine. You can change it any time."
-          inputMode="decimal"
-          currency={s.baseCurrency}
-        />
-      ) : action.inline === "guests" ? (
-        <QuickSetForm
-          which="targetGuestCount"
-          workspaceId={workspaceId}
-          version={s.version}
-          label="Guest count target"
-          hint="A rough number is fine."
-          inputMode="numeric"
-        />
-      ) : (
-        <ButtonLink href={`${base}/${action.path}`} variant={lead ? "primary" : "quiet"} size="sm">
-          {action.cta}
-        </ButtonLink>
-      )}
     </div>
   );
 }

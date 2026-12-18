@@ -6,7 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
-import { IMPORT_FIELD_LABELS, IMPORT_FIELDS, type ImportField } from "@/domain/guests/import";
+import {
+  IMPORT_FIELD_LABELS,
+  IMPORT_FIELDS,
+  planImportHouseholds,
+  type ImportField,
+} from "@/domain/guests/import";
 import {
   commitGuestImport,
   previewGuestImport,
@@ -94,6 +99,14 @@ export function ImportWizard({ workspaceId, listHref }: { workspaceId: string; l
   const ok = preview?.ok ? preview : null;
   const usable = ok && !ok.mappingError;
   const importCount = ok ? ok.counts.ready + (includeDuplicates ? ok.counts.duplicate : 0) : 0;
+  const households = ok
+    ? planImportHouseholds(
+        ok.rows
+          .filter((r) => r.status === "ready" || (includeDuplicates && r.status === "duplicate"))
+          .map((r) => r.household),
+        ok.existingHouseholds ?? [],
+      )
+    : null;
 
   if (result?.ok) {
     return (
@@ -232,6 +245,74 @@ export function ImportWizard({ workspaceId, listHref }: { workspaceId: string; l
               Showing the first 100 of {ok.rows.length} rows. All rows are checked.
             </p>
           )}
+
+          <Card as="section" aria-labelledby="changes" className="space-y-3">
+            <CardTitle as="h3" id="changes">
+              What this import changes
+            </CardTitle>
+            {importCount === 0 ? (
+              <p className="text-body-md" data-testid="import-nothing-new">
+                {ok.counts.ready === 0 && ok.counts.duplicate > 0
+                  ? "Everyone in this file looks like someone already on your list, so nothing new would be added. If you imported this file before, those guests are already there. To add them anyway, include the possible duplicates below."
+                  : "No row is ready to import. Fix the rows marked “Needs fixing” in your spreadsheet, then choose the file again."}
+              </p>
+            ) : (
+              <ul className="list-disc space-y-1 pl-5 text-body-md" data-testid="import-changes">
+                <li>
+                  Adds {importCount} {importCount === 1 ? "person" : "people"} to your master guest
+                  list.
+                </li>
+                {households && households.joining.length > 0 && (
+                  <li className="break-words">
+                    Joins{" "}
+                    {households.joining.length === 1
+                      ? "an existing household"
+                      : "existing households"}
+                    : {households.joining.map((h) => `${h.name} (${h.people})`).join(", ")}.
+                  </li>
+                )}
+                {households && households.creating.length > 0 && (
+                  <li className="break-words">
+                    Creates {households.creating.length}{" "}
+                    {households.creating.length === 1 ? "household" : "households"}:{" "}
+                    {households.creating
+                      .slice(0, 8)
+                      .map((h) => `${h.name} (${h.people})`)
+                      .join(", ")}
+                    {households.creating.length > 8
+                      ? ` and ${households.creating.length - 8} more`
+                      : ""}
+                    .
+                  </li>
+                )}
+                {households && households.withoutHousehold > 0 && (
+                  <li>
+                    {households.withoutHousehold}{" "}
+                    {households.withoutHousehold === 1 ? "person has" : "people have"} no household.
+                  </li>
+                )}
+                <li>
+                  No event changes. Imported people aren’t invited to anything yet: add them from
+                  each event’s guest list.
+                </li>
+                {(ok.counts.invalid > 0 || (ok.counts.duplicate > 0 && !includeDuplicates)) && (
+                  <li>
+                    Leaves out{" "}
+                    {[
+                      ok.counts.invalid > 0 &&
+                        `${ok.counts.invalid} ${ok.counts.invalid === 1 ? "row that needs" : "rows that need"} fixing`,
+                      ok.counts.duplicate > 0 &&
+                        !includeDuplicates &&
+                        `${ok.counts.duplicate} possible ${ok.counts.duplicate === 1 ? "duplicate" : "duplicates"}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" and ")}
+                    .
+                  </li>
+                )}
+              </ul>
+            )}
+          </Card>
 
           <Card>
             <div className="space-y-4">

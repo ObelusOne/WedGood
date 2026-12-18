@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -9,13 +8,22 @@ import { MessageActions, PrepareMessages } from "@/features/guests/message-contr
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadEventRecords } from "@/server/events/queries";
 import { loadGuests } from "@/server/guests/queries";
-import { loadGuestMessages, type GuestMessageRecord } from "@/server/guests/messages";
+import {
+  guestEmailNote,
+  mailMode,
+  recipientsText,
+  withoutEmailText,
+} from "@/domain/events/invitation-overview";
+import {
+  eventRecipients,
+  loadGuestMessages,
+  type GuestMessageRecord,
+} from "@/server/guests/messages";
 import { getMailProvider } from "@/server/mail/provider";
 import { guestEmailEnabled } from "@/server/rsvp/flags";
 
 export const metadata: Metadata = { title: "Guest emails" };
 
-const link = "font-semibold text-action-emphasis underline underline-offset-4";
 const KIND_LABEL = {
   rsvp_confirmation: "Reply confirmation",
   reply_reminder: "Reply reminder",
@@ -88,9 +96,13 @@ export default async function GuestMessagesPage({
   const canSend = hasCapability(access, "external.send");
   const now = new Date();
 
-  const [messages, guestData] = event
-    ? await Promise.all([loadGuestMessages(wid, event.id), loadGuests(wid)])
-    : [[], { guests: [] }];
+  const [messages, guestData, recipients] = event
+    ? await Promise.all([
+        loadGuestMessages(wid, event.id),
+        loadGuests(wid),
+        eventRecipients(wid, event.id, access.wedding, now),
+      ])
+    : [[], { guests: [] }, null];
   const guestName = new Map(guestData.guests.map((g) => [g.id, g.fullName]));
   const open = messages.filter(
     (m) => m.status === "draft" || m.status === "failed" || m.status === "sending",
@@ -104,27 +116,12 @@ export default async function GuestMessagesPage({
           Guest emails
         </h1>
         <p className="text-body-lg text-ink-muted">
-          Prepare a confirmation for guests who have replied, or a reminder for people you&apos;re
-          still waiting on. Read each one first: nothing goes out until the workspace owner approves
-          that email.
+          Prepare reply confirmations and reminders, read each one, then approve it. Nothing goes
+          out until the workspace owner approves that email.
         </p>
         <p className="text-body-md" data-testid="guest-mail-status">
-          {!provider.configured
-            ? "Email sending isn't set up yet. You can prepare and read emails here, but none can be sent."
-            : provider.captureOnly
-              ? "Test mode: an approved email is captured here and is not delivered to anyone."
-              : "Email sending is set up. An approved email is handed to the email service; we can't tell whether it was delivered or read."}
+          {guestEmailNote(mailMode(provider))}
         </p>
-        <p className="text-body-md text-ink-muted">
-          Emails don&apos;t contain the guest&apos;s reply link, because links are only shown once
-          when you make them. They ask guests to use the link from their invitation.
-        </p>
-        <Link
-          href={`${base}/guests/invitations`}
-          className={`${link} inline-flex min-h-11 items-center`}
-        >
-          Back to events and invitations
-        </Link>
       </header>
 
       {!event ? (
@@ -144,10 +141,36 @@ export default async function GuestMessagesPage({
             />
             <Card className="space-y-3">
               <CardTitle id="prepare-heading">{event.name}</CardTitle>
-              <p className="text-body-md text-ink-muted">
-                Only guests with an email address are included, one email per address. Preparing
-                again skips anyone who already has an email for the same replies (or a reminder
-                today).
+              {recipients?.invited === 0 && (
+                <p className="text-body-md" data-testid="recipients">
+                  No one has a working invitation to {event.name} yet, so there’s no one to email.
+                </p>
+              )}
+              {recipients && recipients.invited > 0 && (
+                <dl
+                  className="grid gap-x-6 gap-y-3 text-body-md sm:grid-cols-2"
+                  data-testid="recipients"
+                >
+                  <div>
+                    <dt className="text-label-md font-semibold text-ink-muted">
+                      Reply confirmations
+                    </dt>
+                    <dd>{recipientsText("rsvp_confirmation", recipients.confirmations)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-label-md font-semibold text-ink-muted">Reply reminders</dt>
+                    <dd>{recipientsText("reply_reminder", recipients.reminders)}</dd>
+                  </div>
+                </dl>
+              )}
+              {recipients && withoutEmailText(recipients.withoutEmail) && (
+                <p className="text-body-md">{withoutEmailText(recipients.withoutEmail)}</p>
+              )}
+              <p className="text-body-sm text-ink-muted">
+                One email per address. Preparing again skips anyone who already has an email for the
+                same replies (or a reminder today). Emails don&apos;t contain the reply link,
+                because a link is shown only once when you make it; they ask guests to use the link
+                from their invitation.
               </p>
               <PrepareMessages workspaceId={wid} eventId={event.id} eventName={event.name} />
             </Card>
@@ -160,6 +183,11 @@ export default async function GuestMessagesPage({
             {!canSend && open.length > 0 && (
               <p className="text-body-md text-ink-muted">
                 Only the workspace owner can approve sending. You can read and discard emails.
+              </p>
+            )}
+            {canSend && !provider.configured && open.length > 0 && (
+              <p className="text-body-md text-ink-muted">
+                Email sending isn&apos;t set up, so these can be read and discarded but not sent.
               </p>
             )}
             {open.length === 0 ? (

@@ -2,6 +2,8 @@ import type { FilterableCandidate } from "./filter";
 
 export type PlanningFitTargets = {
   regions?: string | undefined;
+  /** The longest airport trip the couple wants guests to face, in minutes. */
+  airportMinutes?: number | undefined;
   targetGuestCount: number | null;
   targetBudgetMinor: number | null;
   baseCurrency: string;
@@ -55,6 +57,20 @@ export function planningFit(candidate: FilterableCandidate, targets: PlanningFit
         capacity === null
           ? "No seated capacity entered"
           : `${capacity} seats against a target of ${guestTarget} guests`,
+    });
+  }
+  const airportLimit = targets.airportMinutes;
+  if (candidate.kind === "venue" && airportLimit !== undefined) {
+    const minutes = candidate.airportMinutes ?? null;
+    checks.push({
+      label: "Airport",
+      state: minutes === null ? "unknown" : minutes <= airportLimit ? "match" : "miss",
+      reason:
+        minutes === null
+          ? "No airport travel time entered"
+          : minutes <= airportLimit
+            ? `${minutes} minutes from the airport, within your ${airportLimit}-minute limit`
+            : `${minutes} minutes from the airport, over your ${airportLimit}-minute limit`,
     });
   }
   if (targets.targetBudgetMinor !== null) {

@@ -1,11 +1,6 @@
-import type { Metadata } from "next";
-import { getNavGroup } from "@/components/shell/nav-groups";
-import { SectionOverview } from "@/components/shell/section-overview";
+import { redirect } from "next/navigation";
 
-const group = getNavGroup("more");
-
-export const metadata: Metadata = { title: group.label };
-
+/** The live menu retired More (ADR-042); its packages moved to Share and its settings to Settings. */
 export default function PreviewMorePage() {
-  return <SectionOverview group={group} />;
+  redirect("/preview");
 }

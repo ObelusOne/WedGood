@@ -1,11 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Card } from "@/components/ui/card";
+import { BreadcrumbTrail } from "@/components/shell/breadcrumb-trail";
+import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select-field";
+import { todayInZone } from "@/domain/dates/date-only";
+import {
+  bookingCategoryChoices,
+  budgetCategoryFor,
+  defaultBookingCategory,
+} from "@/domain/ledger/booking-cost";
 import { formatMinor } from "@/domain/money/money";
 import { normalizeProposal } from "@/domain/proposals/normalize";
 import { minorToMajorInput } from "@/domain/wedding/settings";
-import { BookingForm } from "@/features/ledger/ledger-forms";
+import { BookingForm } from "@/features/ledger/booking-form";
 import { freeCosts } from "@/features/ledger/view";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadBudget } from "@/server/budget/queries";
@@ -43,10 +51,22 @@ export default async function BookPage({
   if (!candidate) notFound();
   const back = `${base}/discover/${candidate.id}`;
   const currency = settings.baseCurrency;
+  const crumbs = (
+    <BreadcrumbTrail
+      basePath={base}
+      crumbs={[
+        { path: "", label: "Home" },
+        { path: "vendors", label: "Vendors" },
+        { path: `discover/${candidate.id}`, label: candidate.name },
+        { path: `discover/${candidate.id}/book`, label: "Record a booking" },
+      ]}
+    />
+  );
 
   if (!hasCapability(access, "budget.manage") || !hasCapability(access, "vendors.manage")) {
     return (
       <div className="max-w-xl space-y-4">
+        {crumbs}
         <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
           Record a booking
         </h1>
@@ -65,6 +85,7 @@ export default async function BookPage({
   if (candidate.stage === "booked" || existing) {
     return (
       <div className="max-w-xl space-y-4">
+        {crumbs}
         <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
           Already booked
         </h1>
@@ -83,12 +104,14 @@ export default async function BookPage({
   if (candidate.stage === "declined" || candidate.stage === "cancelled") {
     return (
       <div className="max-w-xl space-y-4">
+        {crumbs}
         <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
           Can&apos;t book yet
         </h1>
         <p className="text-body-md text-ink-muted">
-          {candidate.name} is marked as passed. Move it back to considering first if you want to
-          book it.
+          {candidate.stage === "cancelled"
+            ? `A booking with ${candidate.name} was cancelled, so it can't be booked again from here.`
+            : `${candidate.name} is marked as passed. Move it back to Considering first if you want to book it.`}
         </p>
         <Link href={back} className={link}>
           Back to {candidate.name}
@@ -97,40 +120,76 @@ export default async function BookPage({
     );
   }
 
-  const selected = quotes.find((q) => q.id === proposal && q.status === "open");
+  const openQuotes = quotes.filter((q) => q.status === "open");
+  const selected = openQuotes.find((q) => q.id === proposal);
   const norm = selected ? normalizeProposal(selected.lines, settings.targetGuestCount) : null;
-  const prefillAmount =
-    norm?.complete === true && selected?.currency === currency ? norm.requiredKnownMinor : null;
-  const costs = freeCosts(budget.items, budget.categories, ledger);
+  const sameCurrency = selected?.currency === currency;
+  const prefillAmount = norm?.complete === true && sameCurrency ? norm.requiredKnownMinor : null;
+  const costs = freeCosts(budget.items, budget.categories, ledger, undefined, {
+    includePaid: true,
+  });
+  const kindKey = candidate.kind === "venue" ? "venue" : candidate.category;
+  const suggested = budgetCategoryFor(kindKey);
+  const matchingCategory = budget.categories.find(
+    (c) => c.name.toLocaleLowerCase() === suggested.toLocaleLowerCase(),
+  );
+  const matching = matchingCategory
+    ? costs.find((c) => c.categoryId === matchingCategory.id)
+    : undefined;
+  const today = todayInZone(settings.timezone);
+
+  const quotePicker = openQuotes.length > 0 && (
+    <div className="space-y-3 rounded-card border border-border-hairline bg-surface p-4">
+      <form method="get" className="flex items-end gap-3">
+        <div className="min-w-0 grow sm:max-w-md">
+          <SelectField
+            key={selected?.id ?? "none"}
+            label="Which quote did you agree to?"
+            name="proposal"
+            defaultValue={selected?.id ?? ""}
+          >
+            <option value="">No quote, I&apos;ll enter the total</option>
+            {openQuotes.map((q) => (
+              <option key={q.id} value={q.id}>
+                {q.title}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+        <Button type="submit" variant="outline" className="shrink-0">
+          Use this
+        </Button>
+      </form>
+      <p className="text-body-sm text-ink-muted">
+        Changing the quote starts this form again with its figures.
+      </p>
+      {selected && norm && (
+        <p className="text-body-md" data-testid="quote-note">
+          {!sameCurrency
+            ? `This quote is in ${selected.currency}, so enter the total from your contract in ${currency}.`
+            : prefillAmount !== null
+              ? `Every required cost in it has a figure, so the total below starts at ${formatMinor(prefillAmount, currency)}. Check it against your contract.`
+              : `Known so far: ${formatMinor(norm.requiredKnownMinor, currency)}, plus ${norm.unknownRequiredCount} ${norm.unknownRequiredCount === 1 ? "cost" : "costs"} without a figure. Enter the total from your contract.`}
+        </p>
+      )}
+    </div>
+  );
 
   return (
-    <div className="max-w-2xl space-y-6">
-      <header className="workspace-page-summary space-y-2">
+    <div className="max-w-5xl space-y-6">
+      {crumbs}
+      <header className="space-y-1">
         <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Record a booking with {candidate.name}
+          Record your booking with {candidate.name}
         </h1>
-        <p className="text-body-lg text-ink-muted">
+        <p className="text-body-md text-ink-muted">
           Use this once you&apos;ve signed or explicitly agreed. Choosing a quote doesn&apos;t book
           anything; this step does.
         </p>
       </header>
-      {selected && (
-        <Card>
-          <p className="text-body-md">
-            From the quote <strong>{selected.title}</strong>.{" "}
-            {prefillAmount !== null
-              ? `Every required cost in it has a figure, so the total below starts at ${formatMinor(prefillAmount, currency)}. Check it against your contract.`
-              : "It still has unknown costs, so enter the total from your contract."}
-          </p>
-        </Card>
-      )}
-      {!selected && quotes.some((q) => q.status === "open") && (
-        <p className="text-body-md text-ink-muted">
-          Booking from a quote? Open it from the quote list to link it here. You can also record a
-          booking without one.
-        </p>
-      )}
       <BookingForm
+        // A different quote starts a fresh form with its own figures.
+        key={selected?.id ?? "none"}
         action={bookCommitment}
         workspaceId={wid}
         currency={currency}
@@ -138,19 +197,26 @@ export default async function BookPage({
         defaults={{
           title: selected ? `${candidate.name} · ${selected.title}` : candidate.name,
           amount: prefillAmount === null ? "" : minorToMajorInput(prefillAmount, currency),
+          allocItem0: matching?.id ?? "",
         }}
         hidden={{
           candidateId: candidate.id,
           version: candidate.version,
           proposalId: selected?.id ?? "",
         }}
-        submitLabel="Record this booking"
+        submitLabel="Record booking"
         pendingLabel="Recording…"
         confirmLabel={`I've signed or explicitly agreed to this with ${candidate.name}.`}
+        cancelHref={back}
+        newCost={{
+          defaultName: candidate.name,
+          defaultCategory: defaultBookingCategory(budget.categories, suggested),
+          categories: bookingCategoryChoices(budget.categories, suggested),
+          defaultMode: matching ? "existing" : "new",
+        }}
+        depositToday={today}
+        review={{ today, quoteMinor: prefillAmount, lead: quotePicker || undefined }}
       />
-      <Link href={back} className={link}>
-        Cancel and go back
-      </Link>
     </div>
   );
 }

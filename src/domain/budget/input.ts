@@ -1,3 +1,4 @@
+import { isNeedKey, type NeedKey } from "@/domain/inclusions/needs";
 import { parseMajorToMinor } from "@/domain/wedding/settings";
 import { isCountSource, type BudgetCostMode, type CountSource } from "./summary";
 
@@ -85,7 +86,8 @@ export type ItemField =
   | "notes"
   | "countSource"
   | "countEvent"
-  | "countTyped";
+  | "countTyped"
+  | "need";
 export type RawItemInput = Partial<Record<ItemField, string | null | undefined>>;
 export type ItemInput = {
   name: string;
@@ -99,6 +101,8 @@ export type ItemInput = {
   countSource: CountSource;
   countEventId: string | null;
   countTyped: number | null;
+  /** The need this cost is the estimate for (VEN-2), or null. */
+  need: NeedKey | null;
 };
 export type ItemParseResult =
   { ok: true; value: ItemInput } | { ok: false; errors: Partial<Record<ItemField, string>> };
@@ -166,6 +170,10 @@ export function parseItemInput(raw: RawItemInput, currency: string): ItemParseRe
   if (notes.length > MAX_ITEM_NOTES)
     errors.notes = `Keep notes under ${MAX_ITEM_NOTES} characters.`;
 
+  const needText = t(raw.need);
+  const need = isNeedKey(needText) ? needText : null;
+  if (needText !== "" && need === null) errors.need = "Choose what this covers, or leave it blank.";
+
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,
@@ -180,6 +188,7 @@ export function parseItemInput(raw: RawItemInput, currency: string): ItemParseRe
       countSource,
       countEventId: countEventId === "" ? null : countEventId,
       countTyped,
+      need,
     },
   };
 }
@@ -197,6 +206,7 @@ export const EMPTY_ITEM: Record<ItemField, string> = {
   countSource: "guest_target",
   countEvent: "",
   countTyped: "",
+  need: "",
 };
 
 /**

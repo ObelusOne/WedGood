@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { parseLineInput, parsePercentToBp, parseProposalInput } from "./input";
 import { normalizeProposal, percentOf, type ProposalLine } from "./normalize";
-import { canMoveStage, isActiveStage, MOVABLE_STAGES } from "./stages";
+import {
+  canChoose,
+  canHold,
+  canMoveStage,
+  isActiveStage,
+  isDecidedStage,
+  MOVABLE_STAGES,
+} from "./stages";
 
 let n = 0;
 function line(over: Partial<ProposalLine>): ProposalLine {
@@ -36,6 +43,28 @@ describe("stages", () => {
     expect(canMoveStage("booked", "saved")).toBe(false);
     expect(canMoveStage("cancelled", "contacted")).toBe(false);
     expect(MOVABLE_STAGES).not.toContain("booked");
+  });
+  it("reaches chosen only by choosing, and lets a chosen record move back", () => {
+    expect(MOVABLE_STAGES).not.toContain("chosen");
+    expect(canMoveStage("considering", "chosen")).toBe(false);
+    expect(canMoveStage("chosen", "considering")).toBe(true);
+    expect(canMoveStage("chosen", "declined")).toBe(true);
+    expect(canChoose("considering")).toBe(true);
+    expect(canChoose("declined")).toBe(true);
+    expect(canChoose("booked")).toBe(false);
+    expect(canChoose("cancelled")).toBe(false);
+  });
+  it("keeps holds on open, unbooked stages only", () => {
+    expect(canHold("saved")).toBe(true);
+    expect(canHold("chosen")).toBe(true);
+    expect(canHold("booked")).toBe(false);
+    expect(canHold("declined")).toBe(false);
+    expect(canHold("cancelled")).toBe(false);
+  });
+  it("counts chosen and booked as decided", () => {
+    expect(isDecidedStage("chosen")).toBe(true);
+    expect(isDecidedStage("booked")).toBe(true);
+    expect(isDecidedStage("considering")).toBe(false);
   });
   it("treats passed and cancelled as inactive", () => {
     expect(isActiveStage("considering")).toBe(true);

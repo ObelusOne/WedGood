@@ -106,7 +106,8 @@ export default async function EventGuestListPage({
           )}
         </div>
         <p className="text-body-md text-ink-muted">
-          Choose who is invited to this event from your master guest list.
+          Choose who is invited to this event from your master guest list. Removing someone here
+          takes them off {event.name} only; they stay on your guest list.
         </p>
         <nav aria-label="Guest tools" className="tool-nav">
           <Link href={`${base}/guests`} className="tool-link">
@@ -117,7 +118,12 @@ export default async function EventGuestListPage({
           </Link>
         </nav>
         {roster.length > 0 ? (
-          <EventRosterList workspaceId={id} eventId={eventId} guests={roster} />
+          <EventRosterList
+            workspaceId={id}
+            eventId={eventId}
+            eventName={event.name}
+            guests={roster}
+          />
         ) : (
           <Card className="space-y-2">
             <CardTitle as="h3">No guests invited yet</CardTitle>

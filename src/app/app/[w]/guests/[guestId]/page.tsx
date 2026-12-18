@@ -1,3 +1,4 @@
+import { BreadcrumbTrail } from "@/components/shell/breadcrumb-trail";
 import { RichNoteContent } from "@/components/ui/rich-note-content";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -21,6 +22,7 @@ import {
   describeReplySource,
   groupReplyChanges,
 } from "@/domain/guests/history";
+import { guestHref, guestListReturn } from "@/domain/guests/list-return";
 
 export const metadata: Metadata = { title: "Guest" };
 
@@ -35,10 +37,15 @@ const link = "font-semibold text-action-emphasis underline underline-offset-4";
 
 export default async function GuestPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ w: string; guestId: string }>;
+  searchParams: Promise<{ back?: string | string[] }>;
 }) {
   const { w, guestId } = await params;
+  const { back: rawBack } = await searchParams;
+  // The list as it was left (search, event, filters, view), cleaned to the list's own parameters.
+  const back = typeof rawBack === "string" ? rawBack : undefined;
   const access = await requireWorkspace(w);
   const wid = access.wedding.id;
   const base = `/app/${wid}`;
@@ -61,12 +68,16 @@ export default async function GuestPage({
 
   return (
     <div className="max-w-3xl space-y-8">
+      {/* The shell leaves this page's trail to it, so "Guest list" can return to the same view. */}
+      <BreadcrumbTrail
+        basePath={base}
+        crumbs={[
+          { path: "", label: "Home" },
+          { path: guestListReturn(back, guest.id), label: "Guest list" },
+          { path: `guests/${guest.id}`, label: guest.fullName },
+        ]}
+      />
       <header className="workspace-page-summary space-y-2">
-        <p className="text-body-md">
-          <Link href={`${base}/guests`} className={`${link} inline-flex min-h-11 items-center`}>
-            Back to the guest list
-          </Link>
-        </p>
         <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
           {guest.fullName}
         </h1>
@@ -85,13 +96,13 @@ export default async function GuestPage({
               size="sm"
               title="Edit guest"
               description={guest.fullName}
+              confirmDiscard
             >
               <GuestForm
                 workspaceId={wid}
                 householdNames={data.households.map((h) => h.name)}
                 guest={{ id: guest.id, version: guest.version }}
                 showPrivate={canSeePrivate}
-                submitLabel="Save guest"
                 initial={{
                   fullName: guest.fullName,
                   email: guest.email ?? "",
@@ -201,7 +212,7 @@ export default async function GuestPage({
                 {housemates.map((m, i) => (
                   <span key={m.id}>
                     {i > 0 && ", "}
-                    <Link href={`${base}/guests/${m.id}`} className={link}>
+                    <Link href={guestHref(base, m.id, back ?? "")} className={link}>
                       {m.fullName}
                     </Link>
                   </span>

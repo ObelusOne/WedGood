@@ -25,26 +25,28 @@ export function workspaceNavigation(access: WorkspaceAccess): WorkspaceNavItems 
     ],
     vendors: [
       {
+        path: "vendors",
+        label: "My team",
+        description: "Who you’ve booked, what’s due and what’s still to choose.",
+        exact: true,
+        // Venue and vendor records, and the full "All saved" list, still live under /discover.
+        aliases: ["discover"],
+      },
+      {
         path: "discover/venues",
         label: "Venues",
         description: "Find saved venues by location, capacity and price.",
       },
       {
         path: "discover/vendors",
-        label: "Vendor list",
+        label: "Vendors",
         description: "Track inquiries, contacts and proposals.",
       },
       {
         path: "discover/compare",
-        label: "Compare quotes",
-        description: "Compare options against the same planning scenario.",
+        label: "Compare",
+        description: "Compare quotes against the same planning scenario.",
       },
-      {
-        path: "design",
-        label: "Mood boards",
-        description: "Collect images, palettes and ideas.",
-      },
-      { path: "discover", label: "All saved" },
     ],
     plan: [
       {
@@ -60,6 +62,11 @@ export function workspaceNavigation(access: WorkspaceAccess): WorkspaceNavItems 
         label: "Wedding day",
         description: "Schedule activities, assign owners and check guests in.",
       },
+      {
+        path: "design",
+        label: "Mood boards",
+        description: "Collect images, palettes and ideas.",
+      },
       ...(guests && lodgingEnabled()
         ? [
             {
@@ -70,14 +77,16 @@ export function workspaceNavigation(access: WorkspaceAccess): WorkspaceNavItems 
           ]
         : []),
     ],
+    // Guest list holds private contact details (guests.manage). Without it, the Guests section opens
+    // on the first page left here (sectionsFor), and the Guest list URL explains who to ask.
     guests: [
-      {
-        path: "guests",
-        label: "Guest list",
-        description: "Manage people and households.",
-      },
       ...(guests
         ? [
+            {
+              path: "guests",
+              label: "Guest list",
+              description: "Manage people and households.",
+            },
             {
               path: "guests/invitations",
               label: "Invitations & RSVPs",
@@ -147,6 +156,11 @@ export function workspaceNavigation(access: WorkspaceAccess): WorkspaceNavItems 
         description: "Set your date, location, guest target and budget.",
       },
       {
+        path: "settings/planning-preferences",
+        label: "Planning preferences",
+        description: "Dates, regions, priorities, travel time and how venue ratings are weighted.",
+      },
+      {
         path: "settings/regions",
         label: "Regions",
         description: "Your own groupings for venues and vendors, like “Wine country”.",
@@ -154,7 +168,7 @@ export function workspaceNavigation(access: WorkspaceAccess): WorkspaceNavItems 
       {
         path: "settings/display",
         label: "Display",
-        description: "Choose how lists look: table, list or grid, and spacing.",
+        description: "Light or dark, and whether lists open as a table, list or grid.",
       },
       ...(hasCapability(access, "members.view")
         ? [

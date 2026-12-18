@@ -77,6 +77,7 @@ export default async function EventsPage({
             <TrayButton
               label="Add an event"
               title="Add an event"
+              openOnParam="add"
               description="Such as your ceremony or reception. Guests are invited to each event separately."
             >
               <EventForm
@@ -139,7 +140,8 @@ export default async function EventsPage({
                         <span className="sr-only">Venue: </span>
                         <span className={place ? "wrap-anywhere" : "text-ink-muted"}>
                           {place
-                            ? [place.venue.name, place.space?.name].filter(Boolean).join(" · ")
+                            ? [place.venue.name, place.space?.name].filter(Boolean).join(" · ") +
+                              (place.venue.booked ? "" : " (tentative)")
                             : "Venue not chosen yet"}
                         </span>
                       </li>
@@ -202,7 +204,8 @@ export default async function EventsPage({
                       key: "venue",
                       icon: MapPin,
                       value: place
-                        ? [place.venue.name, place.space?.name].filter(Boolean).join(" · ")
+                        ? [place.venue.name, place.space?.name].filter(Boolean).join(" · ") +
+                          (place.venue.booked ? "" : " (tentative)")
                         : "Not chosen yet",
                     },
                     {

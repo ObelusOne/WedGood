@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { chooseImportAddress } from "@/domain/places/import";
 import { extractPageDetails, extractPageImages, toPlainText } from "./extract";
 
 const page = new URL("https://www.gardenhouse.com/weddings");
@@ -62,6 +63,29 @@ describe("extractPageDetails", () => {
     expect(extractPageDetails(html, page).addresses).toMatchObject([
       { text: "1 Vine Rd, Napa, CA", kind: "venue" },
     ]);
+  });
+
+  it("reads a plain-text address written on several lines into fields", () => {
+    const html = `<script type="application/ld+json">${JSON.stringify({
+      "@context": "http://schema.org",
+      "@type": "LocalBusiness",
+      name: "Palm Hall",
+      address: "5965 Washington Boulevard\nCulver City, CA, 90232\nUnited States",
+    })}</script>`;
+    const d = extractPageDetails(html, new URL("https://example.test/"));
+    expect(d.addresses).toHaveLength(1);
+    expect(d.addresses[0]?.text).toBe(
+      "5965 Washington Boulevard, Culver City, CA, 90232, United States",
+    );
+    const r = chooseImportAddress(d.addresses);
+    expect(r.status).toBe("clear");
+    expect(r.fields).toMatchObject({
+      street: "5965 Washington Boulevard",
+      locality: "Culver City",
+      postalCode: "90232",
+      countryCode: "US",
+      subdivisionCode: "US-CA",
+    });
   });
 
   it("reads a structured email and maximum attendee capacity", () => {

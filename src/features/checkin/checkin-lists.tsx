@@ -1,8 +1,9 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { TextField } from "@/components/ui/text-field";
+import { SearchField } from "@/components/ui/search-field";
 import {
   MAX_CHECKIN_BATCH,
   REPLY_LABELS,
@@ -45,32 +46,70 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "everyone", label: "Everyone invited" },
 ];
 
+type Recorded = { name: string; message: string; ok: boolean };
+
+/**
+ * Wraps a server action so its outcome is also handed to the list. A checked-in row can leave the
+ * filtered list as soon as the page refreshes, so a row-local effect would unmount before it spoke.
+ */
+function reporting(
+  action: (prev: EventActionState, form: FormData) => Promise<EventActionState>,
+  name: string,
+  onRecorded: (r: Recorded) => void,
+) {
+  return async (prev: EventActionState, form: FormData) => {
+    const result = await action(prev, form);
+    if (result.status === "ok" || result.status === "error") {
+      onRecorded({ name, message: result.message, ok: result.status === "ok" });
+    }
+    return result;
+  };
+}
+
 function GuestRow({
   workspaceId,
   eventId,
   guest,
   householdMates,
+  onRecorded,
 }: {
   workspaceId: string;
   eventId: string;
   guest: GuestRowData;
   /** Other guests in this household who have not arrived (not including this guest). */
   householdMates: GuestRowData[];
+  /** Reports the outcome upward: a checked-in row can leave the filtered list and take its own line with it. */
+  onRecorded: (r: Recorded) => void;
 }) {
-  const [inState, checkIn, inPending] = useActionState(checkInGuests, idle);
-  const [outState, undo, outPending] = useActionState(undoGuestCheckIn, idle);
-  const [groupState, checkInGroup, groupPending] = useActionState(checkInGuests, idle);
+  const [inState, checkIn, inPending] = useActionState(
+    reporting(checkInGuests, guest.name, onRecorded),
+    idle,
+  );
+  const [outState, undo, outPending] = useActionState(
+    reporting(undoGuestCheckIn, guest.name, onRecorded),
+    idle,
+  );
+  const [groupState, checkInGroup, groupPending] = useActionState(
+    reporting(checkInGuests, guest.name, onRecorded),
+    idle,
+  );
   const arrived = guest.arrivedAt !== null;
   const groupIds = [guest.id, ...householdMates.map((m) => m.id)];
-  const state = outState.status !== "idle" ? outState : inState;
+  const error = [groupState, outState, inState].find((x) => x.status === "error");
   return (
     <li className="space-y-1 py-2" data-testid="checkin-guest" data-arrived={arrived}>
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-body-md font-semibold break-words">{guest.name}</p>
-          <p className="text-body-sm text-ink-muted break-words">
-            {[guest.household, REPLY_LABELS[guest.reply]].filter(Boolean).join(" · ")}
-            {arrived && guest.arrivedLabel ? ` · Arrived ${guest.arrivedLabel}` : ""}
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5 text-body-sm text-ink-muted break-words">
+            {arrived ? (
+              <Badge tone="confirmed">
+                {guest.arrivedLabel ? `Arrived ${guest.arrivedLabel}` : "Arrived"}
+              </Badge>
+            ) : (
+              <Badge tone="neutral">Not arrived</Badge>
+            )}
+            <span>{[guest.household, REPLY_LABELS[guest.reply]].filter(Boolean).join(" · ")}</span>
           </p>
         </div>
         {arrived ? (
@@ -102,7 +141,7 @@ function GuestRow({
           </Button>
         </form>
       )}
-      <Result state={groupState.status !== "idle" ? groupState : state} />
+      {error && <Result state={error} />}
     </li>
   );
 }
@@ -115,13 +154,17 @@ export function GuestCheckInList({
   workspaceId,
   eventId,
   guests,
+  summary,
 }: {
   workspaceId: string;
   eventId: string;
   guests: GuestRowData[];
+  /** The arrival sentence, shown between the search and the filters. */
+  summary: string;
 }) {
   const [filter, setFilter] = useState<Filter>("expected");
   const [query, setQuery] = useState("");
+  const [recorded, setRecorded] = useState<Recorded | null>(null);
   const searching = query.trim() !== "";
 
   const shown = useMemo(() => {
@@ -145,20 +188,24 @@ export function GuestCheckInList({
 
   return (
     <div className="space-y-4">
-      <TextField
+      <SearchField
         label="Find a guest"
-        type="search"
-        autoComplete="off"
+        placeholder="Find a guest by name or household"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        hint="Search by name or household. Searching looks at everyone invited."
+        hint="Searching looks at everyone invited."
+        className="max-w-xl"
       />
-      <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
+      <p className="text-body-lg font-semibold" data-testid="checkin-guest-summary">
+        {summary}
+      </p>
+      <div role="group" aria-label="Show" className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
         {FILTERS.map((f) => (
           <Button
             key={f.id}
             variant={filter === f.id ? "emphasis" : "outline"}
             size="sm"
+            className="min-h-11 px-2 sm:px-4"
             aria-pressed={filter === f.id}
             onClick={() => setFilter(f.id)}
           >
@@ -168,6 +215,13 @@ export function GuestCheckInList({
       </div>
       <p className="text-body-sm text-ink-muted" aria-live="polite" data-testid="checkin-shown">
         {shown.length} {shown.length === 1 ? "guest" : "guests"} shown
+      </p>
+      <p
+        className={`text-body-md font-semibold ${recorded && !recorded.ok ? "text-danger" : ""}`}
+        role="status"
+        data-testid="checkin-recorded"
+      >
+        {recorded ? `${recorded.name}: ${recorded.message}` : ""}
       </p>
       {shown.length === 0 ? (
         <p className="text-body-md text-ink-muted">
@@ -188,6 +242,7 @@ export function GuestCheckInList({
               eventId={eventId}
               guest={g}
               householdMates={mates(g)}
+              onRecorded={setRecorded}
             />
           ))}
         </ul>
@@ -222,8 +277,12 @@ function VendorRow({
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-body-md font-semibold break-words">{vendor.name}</p>
-          <p className="text-body-sm text-ink-muted">
-            {arrived ? `Arrived ${vendor.arrivedLabel ?? ""}`.trim() : "Not arrived yet"}
+          <p className="pt-0.5">
+            {arrived ? (
+              <Badge tone="confirmed">{`Arrived ${vendor.arrivedLabel ?? ""}`.trim()}</Badge>
+            ) : (
+              <Badge tone="neutral">Not arrived yet</Badge>
+            )}
           </p>
         </div>
         {canEdit && (

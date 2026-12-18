@@ -6,7 +6,7 @@ import { assertMinorUnits } from "@/domain/money/money";
  * standalone expenses belong to the budget model (R1-06).
  */
 
-export type CommitmentStatus = "active" | "superseded" | "cancelled";
+export type CommitmentStatus = "active" | "superseded" | "cancelled" | "voided";
 
 export type Commitment = {
   id: string;

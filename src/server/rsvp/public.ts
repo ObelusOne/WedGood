@@ -129,7 +129,7 @@ export async function clientKey(): Promise<string | null> {
 
 /** Shown when a reply named no form version although the event's questions are published. */
 export const FORM_CHANGED =
-  "The couple's questions have been updated. We've loaded them. Please check your answers and send again.";
+  "The couple's questions have been updated. Your answers are still here. Please answer any new questions and send again.";
 
 export function tokenDigest(raw: string): string | null {
   return isWellFormedInviteToken(raw) ? hashInviteToken(raw) : null;

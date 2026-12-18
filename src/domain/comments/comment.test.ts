@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_COMMENT_LENGTH,
   canDeleteComment,
+  commentHref,
+  commentRowId,
   isCommentKind,
   parseCommentBody,
   subjectPath,
@@ -49,5 +51,31 @@ describe("helpers", () => {
     expect(canDeleteComment("editor", false)).toBe(false);
     expect(canDeleteComment("partner", false)).toBe(true);
     expect(canDeleteComment("owner", false)).toBe(true);
+  });
+});
+
+describe("commentHref", () => {
+  const w = "0b6c1a52-8f0e-4c55-9c39-6f7d7d1c2a01";
+  const subject = "0b6c1a52-8f0e-4c55-9c39-6f7d7d1c2a02";
+  const id = "0b6c1a52-8f0e-4c55-9c39-6f7d7d1c2a03";
+  const back = `back=shared%23comment-${id}`;
+
+  it("opens the board's comments and carries the way back to the comment", () => {
+    expect(commentHref(w, "design_board", subject, id)).toBe(
+      `/app/${w}/design/${subject}?${back}#comments-heading`,
+    );
+  });
+
+  it("opens a venue's Notes section and a comparison's page", () => {
+    expect(commentHref(w, "candidate", subject, id)).toBe(
+      `/app/${w}/discover/${subject}?tab=comments&${back}#comments-heading`,
+    );
+    expect(commentHref(w, "comparison", subject, id)).toBe(
+      `/app/${w}/discover/compare/${subject}?${back}#comments-heading`,
+    );
+  });
+
+  it("gives the row its own anchor", () => {
+    expect(commentRowId(id)).toBe(`comment-${id}`);
   });
 });

@@ -57,25 +57,45 @@ export function viewCommitment(
   };
 }
 
-/** Planned costs a booking could cover: not covered by another booking, no payments of their own. */
+export type FreeCost = {
+  id: string;
+  label: string;
+  categoryId: string;
+  /** Net paid on the cost itself, before any booking. Only non-zero with `includePaid`. */
+  paidMinor: number;
+  hasPayments: boolean;
+};
+
+/**
+ * Planned costs a booking could cover: not covered by another booking. Costs with payments of their
+ * own are left out unless `includePaid` (a new booking moves those payments onto itself, FLOW-1;
+ * an amendment can't).
+ */
 export function freeCosts(
   items: readonly { id: string; name: string; categoryId: string }[],
   categories: readonly { id: string; name: string }[],
   ledger: LedgerData,
   ignoreCommitment?: string,
-): { id: string; label: string }[] {
+  options: { includePaid?: boolean } = {},
+): FreeCost[] {
   const covered = new Set(
     ledger.allocations
       .filter((a) => a.active && a.commitmentId !== ignoreCommitment)
       .map((a) => a.budgetItemId),
   );
-  const paid = new Set(
-    ledger.payments.filter((p) => !p.voided && p.budgetItemId !== null).map((p) => p.budgetItemId),
-  );
+  const direct = ledger.payments.filter((p) => p.budgetItemId !== null);
+  const live = new Set(direct.filter((p) => !p.voided).map((p) => p.budgetItemId));
+  const any = new Set(direct.map((p) => p.budgetItemId));
   const cat = new Map(categories.map((c) => [c.id, c.name]));
   return items
-    .filter((i) => !covered.has(i.id) && !paid.has(i.id))
-    .map((i) => ({ id: i.id, label: `${cat.get(i.categoryId) ?? "Other"} · ${i.name}` }));
+    .filter((i) => !covered.has(i.id) && (options.includePaid || !live.has(i.id)))
+    .map((i) => ({
+      id: i.id,
+      label: `${cat.get(i.categoryId) ?? "Other"} · ${i.name}`,
+      categoryId: i.categoryId,
+      paidMinor: netPaid(direct.filter((p) => p.budgetItemId === i.id)),
+      hasPayments: any.has(i.id),
+    }));
 }
 
 /** Unbooked costs a standalone payment could be recorded against (no booking covers them). */
@@ -89,4 +109,38 @@ export function payableCosts(
   return items
     .filter((i) => !covered.has(i.id))
     .map((i) => ({ id: i.id, label: `${cat.get(i.categoryId) ?? "Other"} · ${i.name}` }));
+}
+
+/** Every schedule row of the active bookings, with what recorded payments leave uncovered (FLOW-3). */
+export function scheduledPayments(ledger: LedgerData, today: DateOnly) {
+  return ledger.commitments
+    .filter((c) => c.status === "active")
+    .flatMap((c) => {
+      const view = viewCommitment(ledger, c, today);
+      const labels = new Map(view.installments.map((i) => [i.id, i.label]));
+      return view.schedule.rows.map((r) => ({
+        id: r.id,
+        commitmentId: c.id,
+        bookingTitle: c.title,
+        currency: c.currency,
+        dueOn: r.dueOn,
+        label: labels.get(r.id) ?? null,
+        outstandingMinor: r.amountMinor - r.coveredMinor,
+        overdue: r.status === "overdue",
+      }));
+    });
+}
+
+/**
+ * Where to review unconfirmed cancellation amounts: the booking itself when there is one, else the
+ * cancelled list on Bookings and payments (RD-06C). Null when every cancellation is confirmed.
+ */
+export function unconfirmedCancellationHref(ledger: LedgerData, base: string): string | null {
+  const open = ledger.commitments.filter(
+    (c) => c.status === "cancelled" && c.cancelOwedMinor === null,
+  );
+  if (open.length === 0) return null;
+  return open.length === 1
+    ? `${base}/plan/budget/bookings/${open[0]!.id}`
+    : `${base}/plan/budget/bookings#cancelled`;
 }

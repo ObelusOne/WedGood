@@ -17,12 +17,15 @@ import { CountStrip } from "@/features/events/count-strip";
 import { RsvpAnswers } from "@/features/events/rsvp-answers";
 import { RsvpFormBuilder } from "@/features/events/rsvp-form-builder";
 import { PartyLinkControls } from "@/features/events/party-forms";
+import { EventForm, InviteForm } from "@/features/events/event-forms";
+import { InvitationRowActions } from "@/features/events/invitation-row-actions";
 import {
-  EventForm,
-  InvitationActions,
-  InviteForm,
-  OverrideForm,
-} from "@/features/events/event-forms";
+  invitationMailNote,
+  invitationOverview,
+  linkCountsText,
+  mailMode,
+  stillToInviteText,
+} from "@/domain/events/invitation-overview";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadEventDemand } from "@/server/events/demand";
 import { loadEventData, loadInvitationSubmissions } from "@/server/events/queries";
@@ -139,10 +142,12 @@ export default async function InvitationsPage({
     <div className="space-y-6">
       <WorkspacePageHeading
         title="Events and invitations"
-        description="Manage invitation links and replies for each event."
+        description="Invite guests to each event, share their links and follow their replies."
         actions={
           <TrayButton
             label="Add an event"
+            // The event's Invite guests is the main action once there is an event.
+            variant={data.events.length > 0 ? "outline" : "primary"}
             title="Add an event"
             description="Such as your ceremony or reception. Guests are invited to each event separately."
           >
@@ -155,21 +160,6 @@ export default async function InvitationsPage({
           </TrayButton>
         }
       />
-      <nav className="tool-nav" aria-label="Invitation tools">
-        <Link href={`${base}/guests`} className="tool-link">
-          Back to the guest list
-        </Link>
-        {guestEmailEnabled() && (
-          <Link href={`${base}/guests/messages`} className="tool-link">
-            Guest emails
-          </Link>
-        )}
-      </nav>
-      <p className="text-body-md text-ink-muted" data-testid="mail-status">
-        {mail.configured && !mail.captureOnly
-          ? "Email sending is set up, but nothing is sent unless you approve it."
-          : `${mail.captureOnly ? "Email is in test mode and reaches no one" : "Email sending isn't set up"}, so copy each link and share it yourself. “Shared” means you told us you shared it, not that it was delivered or read.`}
-      </p>
       {tabs.length > 1 && (
         <SectionTabs
           label="Events and invitation links"
@@ -200,8 +190,6 @@ export default async function InvitationsPage({
           }}
           weddingZone={access.wedding.timezone}
           view={view}
-          basePath={`${base}/guests/invitations`}
-          query={query}
         />
       )}
 
@@ -254,29 +242,55 @@ export default async function InvitationsPage({
             value: a.value,
             guestName: guestById.get(a.guestId)?.fullName ?? "Guest",
           }));
+        const stillToInvite =
+          householdPicks.reduce((n, h) => n + h.invitable, 0) + soloPicks.length;
+        const overview = invitationOverview(invitations, now);
+        const dateFact = (iso: string) => (
+          <ZonedDate iso={iso} timeZone={eventZone} month="short" />
+        );
+        const without = (n: number) => (n > 0 ? ` · ${n} without a date` : "");
+        const fact = "text-label-md font-semibold text-ink-muted";
         return (
-          <section key={event.id} aria-labelledby={eventHeading} className="space-y-4">
+          <section key={event.id} aria-labelledby={eventHeading} className="space-y-6">
+            {/* RD-05C: the event, replies, reply-by date, links and email state together, with
+                Invite guests as the one main action. */}
             <Card className="space-y-4">
-              <div>
-                <CardTitle>
-                  <span id={eventHeading} className="scroll-mt-24">
-                    {event.name}
-                  </span>
-                </CardTitle>
-                <p className="text-body-md text-ink-muted">
-                  {[
-                    EVENT_KIND_LABELS[event.kind].toLowerCase() === event.name.toLowerCase()
-                      ? null
-                      : EVENT_KIND_LABELS[event.kind],
-                    formatEventDate(event.localDate) ?? "Date not set",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  {event.capacity !== null ? ` · capacity ${event.capacity}` : ""}
-                  {event.targetAttendance !== null
-                    ? ` · planning for ${event.targetAttendance}`
-                    : ""}
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <CardTitle>
+                    <span id={eventHeading} className="scroll-mt-24 wrap-anywhere">
+                      {event.name}
+                    </span>
+                  </CardTitle>
+                  <p className="text-body-md text-ink-muted">
+                    {[
+                      EVENT_KIND_LABELS[event.kind].toLowerCase() === event.name.toLowerCase()
+                        ? null
+                        : EVENT_KIND_LABELS[event.kind],
+                      formatEventDate(event.localDate) ?? "Date not set",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    {event.capacity !== null ? ` · capacity ${event.capacity}` : ""}
+                    {event.targetAttendance !== null
+                      ? ` · planning for ${event.targetAttendance}`
+                      : ""}
+                  </p>
+                </div>
+                <TrayButton
+                  label="Invite guests"
+                  title={`Invite guests to ${event.name}`}
+                  description="Creating a link sends nothing. You share it yourself."
+                >
+                  <InviteForm
+                    workspaceId={wid}
+                    eventId={event.id}
+                    households={householdPicks}
+                    guests={soloPicks}
+                    defaultExpires={defaultExpires}
+                    zoneLabel={zoneLabel(eventZone, now)}
+                  />
+                </TrayButton>
               </div>
               {counts && (
                 <CountStrip demand={counts} eventName={event.name} capacity={event.capacity} />
@@ -296,85 +310,53 @@ export default async function InvitationsPage({
                   </ul>
                 </div>
               )}
+              <dl
+                className="grid gap-x-6 gap-y-3 border-t border-border-hairline pt-4 text-body-md sm:grid-cols-2"
+                aria-label={`Invitations for ${event.name} at a glance`}
+              >
+                <div>
+                  <dt className={fact}>Reply by</dt>
+                  <dd data-testid="reply-by">
+                    {overview.replyBy.kind === "none" ? (
+                      "No date set"
+                    ) : overview.replyBy.kind === "one" ? (
+                      <>
+                        {dateFact(overview.replyBy.iso)}
+                        {without(overview.replyBy.withoutDate)}
+                      </>
+                    ) : (
+                      <>
+                        Several dates, earliest {dateFact(overview.replyBy.earliest)}
+                        {without(overview.replyBy.withoutDate)}
+                      </>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt className={fact}>Links</dt>
+                  <dd data-testid="link-counts">{linkCountsText(overview.links)}</dd>
+                </div>
+                <div>
+                  <dt className={fact}>Still to invite</dt>
+                  <dd>{stillToInviteText(stillToInvite)}</dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className={fact}>Email</dt>
+                  <dd className="space-y-1">
+                    <p data-testid="mail-status">{invitationMailNote(mailMode(mail))}</p>
+                    {guestEmailEnabled() && (
+                      <Link
+                        href={`${base}/guests/messages?event=${event.id}`}
+                        className={`${link} inline-flex min-h-11 items-center`}
+                      >
+                        Prepare reply confirmations and reminders
+                        <span className="sr-only"> for {event.name}</span>
+                      </Link>
+                    )}
+                  </dd>
+                </div>
+              </dl>
             </Card>
-
-            <div className="flex flex-wrap gap-3">
-              <TrayButton
-                label="Invite guests"
-                size="sm"
-                title={`Invite guests to ${event.name}`}
-                description="Creating a link sends nothing. You share it yourself."
-              >
-                <InviteForm
-                  workspaceId={wid}
-                  eventId={event.id}
-                  households={householdPicks}
-                  guests={soloPicks}
-                  defaultExpires={defaultExpires}
-                  zoneLabel={zoneLabel(
-                    effectiveEventZone(event.timeZone, access.wedding.timezone),
-                    now,
-                  )}
-                />
-              </TrayButton>
-              {/* Meals belong to the event; this invitation asks about whatever the event offers. */}
-              <ButtonLink
-                href={`${base}/plan/events/${event.id}/meals`}
-                variant="outline"
-                size="sm"
-              >
-                {`Meal choices (${activeMeals.length})`}
-                <span className="sr-only"> for {event.name}</span>
-              </ButtonLink>
-              {form && (
-                <TrayButton
-                  label={`Guest questions (${form.published?.definition.questions.length ?? 0})`}
-                  variant="outline"
-                  size="sm"
-                  title="Guest questions"
-                  description={event.name}
-                >
-                  <RsvpFormBuilder
-                    workspaceId={wid}
-                    eventId={event.id}
-                    eventName={event.name}
-                    version={form.version}
-                    draft={form.draft}
-                    published={
-                      form.published
-                        ? {
-                            version: form.published.version,
-                            definition: form.published.definition,
-                            publishedOn: dayFmt(form.published.publishedAt),
-                          }
-                        : null
-                    }
-                    lockedTypes={Object.fromEntries(lockedTypes(form.history))}
-                  />
-                </TrayButton>
-              )}
-              {form?.published && form.published.definition.questions.length > 0 && (
-                <TrayButton
-                  label="Answers"
-                  ariaLabel={`Answers to your questions for ${event.name}`}
-                  variant="outline"
-                  size="sm"
-                  title="Answers to your questions"
-                  description={event.name}
-                >
-                  <RsvpAnswers
-                    summaries={summarizeAnswers(form.published.definition, shownAnswers)}
-                    hiddenCount={eventAnswers.length - shownAnswers.length}
-                  />
-                </TrayButton>
-              )}
-              <Link
-                href={`${base}/plan/events/${event.id}`}
-                className={`${link} inline-flex min-h-11 items-center`}
-              >
-                Open the event page<span className="sr-only"> for {event.name}</span>
-              </Link>
-            </div>
 
             <div className="space-y-3">
               <h3 className="font-serif text-headline-sm">Invitations ({invitations.length})</h3>
@@ -386,6 +368,8 @@ export default async function InvitationsPage({
                     const state = invitationState(inv, now);
                     const invMembers = data.members.filter((m) => m.invitationId === inv.id);
                     const sends = submissions.get(inv.id) ?? [];
+                    const inAllEventsLink =
+                      inv.partyId !== null && livePartyIds.has(inv.partyId) && state !== "revoked";
                     return {
                       inv,
                       attending: invMembers.filter((m) => m.active && m.status === "accepted")
@@ -403,27 +387,38 @@ export default async function InvitationsPage({
                           : []),
                         { tone: STATE_TONE[state], label: STATE_LABEL[state] },
                       ],
-                      also:
-                        inv.partyId && livePartyIds.has(inv.partyId) && state !== "revoked" ? (
-                          <p className="text-body-sm text-ink-muted">
-                            Also answered through the link for all events.
-                          </p>
-                        ) : null,
-                      meta: (
-                        <p className="text-body-sm text-ink-muted">
-                          Link works until{" "}
-                          <ZonedDate iso={inv.expiresAt} timeZone={eventZone} month="short" />
-                          {inv.deadline && (
-                            <>
-                              {" · reply by "}
-                              <ZonedDate iso={inv.deadline} timeZone={eventZone} month="short" />
-                            </>
+                      also: (
+                        <>
+                          {inAllEventsLink && (
+                            <p className="text-body-sm text-ink-muted">
+                              Also answered through the link for all events.
+                            </p>
                           )}
-                          {inv.plusOneQuota > 0
-                            ? ` · plus-ones ${inv.plusOnesUsed} of ${inv.plusOneQuota} used`
-                            : ""}
-                        </p>
+                          {state === "expired" && (
+                            <p className="text-body-sm">
+                              Guests can’t open this link any more, and a new link would end on the
+                              same date. Record an answer they give you with Change an answer, or
+                              revoke it and invite them again.
+                            </p>
+                          )}
+                        </>
                       ),
+                      meta:
+                        state === "revoked" ? null : (
+                          <p className="text-body-sm text-ink-muted">
+                            {state === "expired" ? "Link ended " : "Link works until "}
+                            <ZonedDate iso={inv.expiresAt} timeZone={eventZone} month="short" />
+                            {inv.deadline && (
+                              <>
+                                {" · reply by "}
+                                <ZonedDate iso={inv.deadline} timeZone={eventZone} month="short" />
+                              </>
+                            )}
+                            {inv.plusOneQuota > 0
+                              ? ` · plus-ones ${inv.plusOnesUsed} of ${inv.plusOneQuota} used`
+                              : ""}
+                          </p>
+                        ),
                       guests: (
                         <ul className="space-y-1">
                           {invMembers.map((m) => {
@@ -432,8 +427,10 @@ export default async function InvitationsPage({
                               <li key={m.id} className="text-body-md">
                                 {guest?.fullName ?? "Guest"}
                                 {m.isPlusOne ? " (plus-one)" : ""}:{" "}
-                                <span className="font-semibold">{STATUS_LABEL[m.status]}</span>
-                                {m.mealOptionId ? ` · ${mealName(m.mealOptionId)}` : ""}
+                                <span className="font-semibold">
+                                  {m.active ? STATUS_LABEL[m.status] : "No longer invited"}
+                                </span>
+                                {m.active && m.mealOptionId ? ` · ${mealName(m.mealOptionId)}` : ""}
                               </li>
                             );
                           })}
@@ -494,42 +491,27 @@ export default async function InvitationsPage({
                             </TrayButton>
                           )}
                           {state !== "revoked" && (
-                            <>
-                              <TrayButton
-                                triggerStyle="link"
-                                label="Change an answer"
-                                ariaLabel={`Change an answer for ${inv.label}`}
-                                title="Change an answer"
-                                description={inv.label}
-                              >
-                                <div className="space-y-4">
-                                  {invMembers
-                                    .filter((m) => m.active)
-                                    .map((m) => (
-                                      <OverrideForm
-                                        key={`${m.id}-${m.status}-${m.mealOptionId ?? ""}`}
-                                        workspaceId={wid}
-                                        member={{
-                                          id: m.id,
-                                          name: guestById.get(m.guestId)?.fullName ?? "guest",
-                                          status: m.status,
-                                          mealOptionId: m.mealOptionId,
-                                        }}
-                                        meals={activeMeals}
-                                      />
-                                    ))}
-                                </div>
-                              </TrayButton>
-                              <InvitationActions
-                                workspaceId={wid}
-                                invitation={{
-                                  id: inv.id,
-                                  version: inv.version,
-                                  label: inv.label,
-                                  shared: inv.deliveryStatus === "shared_manually",
-                                }}
-                              />
-                            </>
+                            <InvitationRowActions
+                              workspaceId={wid}
+                              eventName={event.name}
+                              invitation={{
+                                id: inv.id,
+                                version: inv.version,
+                                label: inv.label,
+                                shared: inv.deliveryStatus === "shared_manually",
+                                state,
+                                inAllEventsLink,
+                              }}
+                              people={invMembers
+                                .filter((m) => m.active)
+                                .map((m) => ({
+                                  memberId: m.id,
+                                  name: guestById.get(m.guestId)?.fullName ?? "Guest",
+                                  status: m.status,
+                                  mealOptionId: m.mealOptionId,
+                                }))}
+                              meals={activeMeals.map((m) => ({ id: m.id, name: m.name }))}
+                            />
                           )}
                         </>
                       ),
@@ -595,6 +577,75 @@ export default async function InvitationsPage({
                 })()
               )}
             </div>
+
+            {/* Setting up what guests are asked is separate from making and sharing links. */}
+            <section aria-labelledby={`asked-${event.id}`} className="space-y-2">
+              <h3 id={`asked-${event.id}`} className="font-serif text-headline-sm">
+                What guests are asked
+              </h3>
+              <p className="text-body-sm text-ink-muted">
+                Every invitation to {event.name} asks these. Changing them sends nothing.
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                {/* Meals belong to the event; this invitation asks about whatever the event offers. */}
+                <ButtonLink
+                  href={`${base}/plan/events/${event.id}/meals`}
+                  variant="outline"
+                  size="sm"
+                >
+                  {`Meal choices (${activeMeals.length})`}
+                  <span className="sr-only"> for {event.name}</span>
+                </ButtonLink>
+                {form && (
+                  <TrayButton
+                    label={`Guest questions (${form.published?.definition.questions.length ?? 0})`}
+                    variant="outline"
+                    size="sm"
+                    title="Guest questions"
+                    description={event.name}
+                  >
+                    <RsvpFormBuilder
+                      workspaceId={wid}
+                      eventId={event.id}
+                      eventName={event.name}
+                      version={form.version}
+                      draft={form.draft}
+                      published={
+                        form.published
+                          ? {
+                              version: form.published.version,
+                              definition: form.published.definition,
+                              publishedOn: dayFmt(form.published.publishedAt),
+                            }
+                          : null
+                      }
+                      lockedTypes={Object.fromEntries(lockedTypes(form.history))}
+                    />
+                  </TrayButton>
+                )}
+                {form?.published && form.published.definition.questions.length > 0 && (
+                  <TrayButton
+                    label="Answers"
+                    ariaLabel={`Answers to your questions for ${event.name}`}
+                    variant="outline"
+                    size="sm"
+                    title="Answers to your questions"
+                    description={event.name}
+                  >
+                    <RsvpAnswers
+                      summaries={summarizeAnswers(form.published.definition, shownAnswers)}
+                      hiddenCount={eventAnswers.length - shownAnswers.length}
+                    />
+                  </TrayButton>
+                )}
+                <Link
+                  href={`${base}/plan/events/${event.id}`}
+                  className={`${link} inline-flex min-h-11 items-center`}
+                >
+                  Open the event page<span className="sr-only"> for {event.name}</span>
+                </Link>
+              </div>
+            </section>
           </section>
         );
       })}
@@ -616,16 +667,12 @@ function PartyLinksSection({
   eventName,
   weddingZone,
   view,
-  basePath,
-  query,
 }: {
   workspaceId: string;
   groups: PartyGroup[];
   eventName: (invitationId: string) => string;
   weddingZone: string;
   view: ListView;
-  basePath: string;
-  query: Readonly<Record<string, string | string[] | undefined>>;
 }) {
   const parts = groups.map((g) => {
     const covered = g.party
@@ -666,6 +713,7 @@ function PartyLinksSection({
           invitationIds={g.invitationIds}
           canCreate={g.blocked === null}
           party={g.party ? { id: g.party.id, version: g.party.version } : null}
+          events={covered.map(eventName)}
         />
       ),
     };

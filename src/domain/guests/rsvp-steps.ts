@@ -321,6 +321,132 @@ export function validateStep(
   return null;
 }
 
+// ---------------------------------------------------------------- keeping a draft after a refusal
+
+/** What survives when the server refuses a Send and returns the latest saved state (RD-05D). */
+export type CarriedDraft = {
+  draft: RsvpDraft;
+  /**
+   * People whose saved answer changed elsewhere (another device, another household member or the
+   * couple) and whose draft differed from it. They now show the latest saved answer.
+   */
+  replaced: string[];
+};
+
+const sameStay = (a: StayAnswer | null | undefined, b: StayAnswer | null | undefined) =>
+  (a?.kind ?? null) === (b?.kind ?? null) && (a?.hotelId ?? null) === (b?.hotelId ?? null);
+
+/**
+ * Three-way merge of the guest's unsent draft onto the latest saved state. `before` is what the
+ * page showed when the guest started; `after` is what the server holds now.
+ *
+ * A person nobody else changed keeps the guest's answer (a meal that is no longer offered is
+ * cleared). A person whose saved answer moved on shows the latest, so a stale page never saves
+ * over someone else's reply. A guest being added is kept only while no one else has added a guest
+ * in the meantime and a place is still free. Typed notes and answers to questions that still exist
+ * are kept; nothing typed is ever read back from the server.
+ */
+export function carryDraft(before: RsvpFacts, after: RsvpFacts, draft: RsvpDraft): CarriedDraft {
+  const latest = draftFromFacts(after);
+  const meals = new Set(after.mealOptions.map((o) => o.id));
+  const was = new Map(before.members.map((m) => [m.id, m]));
+  const replaced: string[] = [];
+  const answers = { ...latest.answers };
+  let staysMoved = false;
+  for (const m of after.members) {
+    const b = was.get(m.id);
+    const mine = draft.answers[m.id];
+    if (!b) continue;
+    if (!sameStay(b.stay, m.stay)) staysMoved = true;
+    const untouchedElsewhere = b.status === m.status && b.mealOptionId === m.mealOptionId;
+    if (untouchedElsewhere) {
+      if (mine) {
+        answers[m.id] = {
+          status: mine.status,
+          mealOptionId:
+            mine.mealOptionId && meals.has(mine.mealOptionId) ? mine.mealOptionId : null,
+        };
+      }
+      continue;
+    }
+    const theirs = latest.answers[m.id];
+    const differs =
+      (mine?.status ?? null) !== (theirs?.status ?? null) ||
+      (mine?.status === "accepted" &&
+        (mine.mealOptionId ?? null) !== (theirs?.mealOptionId ?? null));
+    if (mine?.status && differs) replaced.push(m.name);
+  }
+  // Answered for someone who is no longer on the invitation: say so rather than drop it silently.
+  const present = new Set(after.members.map((m) => m.id));
+  for (const b of before.members) {
+    if (!present.has(b.id) && draft.answers[b.id]?.status) replaced.push(b.name);
+  }
+
+  const plusOnesBefore = before.members.filter((m) => m.isPlusOne).length;
+  const plusOnesAfter = after.members.filter((m) => m.isPlusOne).length;
+  const keepGuest = plusOnesAfter <= plusOnesBefore;
+  const plusOne = keepGuest
+    ? {
+        ...draft.plusOne,
+        mealOptionId:
+          draft.plusOne.mealOptionId && meals.has(draft.plusOne.mealOptionId)
+            ? draft.plusOne.mealOptionId
+            : null,
+      }
+    : latest.plusOne;
+  const typedGuest = draft.plusOne.bringing ? draft.plusOne.name.trim() : "";
+  if (!keepGuest && typedGuest !== "") replaced.push(typedGuest);
+
+  const details: Record<string, DetailsDraft> = {};
+  const custom: Record<string, AnswersDraft> = {};
+  const questions = after.form ? { questions: [...after.form.questions] } : null;
+  for (const id of [...present, ...(keepGuest ? [NEW_PLUS_ONE] : [])]) {
+    const typed = draft.details[id];
+    if (typed) details[id] = typed;
+    const typedAnswers = draft.custom[id];
+    if (questions && typedAnswers) {
+      const still = cleanAnswers(questions, typedAnswers);
+      if (Object.keys(still).length > 0) custom[id] = still;
+    }
+  }
+
+  // "" (Not sure yet) is a choice too; a hotel that is no longer offered falls back to the latest.
+  const stillOffered = draft.stay === "" || stayFromValue(after, draft.stay) !== null;
+  const stay = !staysMoved && stillOffered ? draft.stay : latest.stay;
+  return { draft: { answers, details, plusOne, custom, stay }, replaced };
+}
+
+/** The first step the merged draft can't pass, so the guest lands where something is needed. */
+export function firstUnfinishedStep(
+  facts: RsvpFacts,
+  draft: RsvpDraft,
+): { step: RsvpStep; problem: StepProblem } | null {
+  for (const step of applicableSteps(facts, draft)) {
+    if (step === "review") return null;
+    const problem = validateStep(facts, draft, step);
+    if (problem) return { step, problem };
+  }
+  return null;
+}
+
+const nameList = (names: readonly string[]) =>
+  names.length <= 1
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+
+/** What a guest is told when their Send met a newer saved reply (RD-05D). */
+export function staleMessage(replaced: readonly string[]): string {
+  const opening = "This invitation was updated since you opened it.";
+  if (replaced.length === 0) {
+    return `${opening} Your answers are still here. Please check them and send again.`;
+  }
+  return `${opening} The latest saved answer is shown for ${nameList([...new Set(replaced)])}. Your other answers are still here. Please check them and send again.`;
+}
+
+/** Shown when the Send never got an answer from the server; nothing on the page is lost. */
+export const SEND_FAILED =
+  "We couldn't reach the server, so your reply may not have been sent. Your answers are still here. Check your connection and press Send again.";
+
 /** Only present when the guest typed something; blank answers are left out entirely. */
 export type SubmittedDetails = { dietary?: string; accessibility?: string };
 

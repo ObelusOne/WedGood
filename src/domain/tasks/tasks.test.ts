@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { addDays, parseDateOnly } from "@/domain/dates/date-only";
 import { parseTaskInput } from "./input";
-import { previewReschedule, relativeDueDate, type ScheduledTask } from "./schedule";
+import {
+  previewReschedule,
+  relativeDueDate,
+  reviewIsCurrent,
+  type ScheduledTask,
+} from "./schedule";
 import { bucketFor, groupTasks, nextSteps, progress, type SummaryTask } from "./summary";
 import { CHECKLIST_TEMPLATE, MAX_OFFSET_DAYS, PHASES } from "./templates";
 
@@ -80,6 +85,20 @@ describe("previewReschedule (T13)", () => {
     const cleared = previewReschedule(null, [task({})]);
     expect(cleared.moves[0]?.to).toBeNull();
   });
+  it("lists open fixed deadlines that stay put, by date, apart from the moves (RD-03C)", () => {
+    const fixed = (id: string, dueDate: string | null, status: "open" | "done" = "open") =>
+      task({ id, dateKind: "fixed", offsetDays: null, dueDate, status });
+    const p = previewReschedule("2027-07-12", [
+      fixed("late", "2027-03-01"),
+      task({ id: "a" }),
+      fixed("early", "2027-02-01"),
+      fixed("undated", null),
+      fixed("closed", "2027-01-01", "done"),
+    ]);
+    expect(p.kept.map((t) => t.id)).toEqual(["early", "late"]);
+    expect(p.moves.map((m) => m.task.id)).toEqual(["a"]);
+    expect(p.unchanged.fixed).toBe(4);
+  });
 });
 
 function s(over: Partial<SummaryTask>): SummaryTask {
@@ -145,5 +164,39 @@ describe("parseTaskInput", () => {
       }),
     });
     expect(parseTaskInput({ title: "x".repeat(161) }).ok).toBe(false);
+  });
+});
+
+describe("reviewIsCurrent (RD-03C stale previews)", () => {
+  const current = previewReschedule("2027-07-12", [task({ id: "a" }), task({ id: "b" })]);
+  const reviewed = {
+    weddingDate: "2027-07-12",
+    moves: [
+      { id: "b", version: 1, to: "2027-06-12" },
+      { id: "a", version: 1, to: "2027-06-12" },
+    ],
+  };
+  it("accepts the same date, tasks, versions and targets in any order", () => {
+    expect(reviewIsCurrent(reviewed, "2027-07-12", current)).toBe(true);
+  });
+  it("refuses a changed wedding date, version, target or set of tasks", () => {
+    expect(reviewIsCurrent(reviewed, "2027-08-01", current)).toBe(false);
+    expect(
+      reviewIsCurrent(
+        { ...reviewed, moves: [reviewed.moves[0]!, { id: "a", version: 2, to: "2027-06-12" }] },
+        "2027-07-12",
+        current,
+      ),
+    ).toBe(false);
+    expect(
+      reviewIsCurrent(
+        { ...reviewed, moves: [reviewed.moves[0]!, { id: "a", version: 1, to: null }] },
+        "2027-07-12",
+        current,
+      ),
+    ).toBe(false);
+    expect(
+      reviewIsCurrent({ ...reviewed, moves: [reviewed.moves[0]!] }, "2027-07-12", current),
+    ).toBe(false);
   });
 });

@@ -23,7 +23,10 @@ export function QuoteList({
   guestCount,
   selectedId,
   label,
+  preferredIds = new Set(),
 }: {
+  /** Quotes that are a comparison's preferred quote. */
+  preferredIds?: ReadonlySet<string>;
   quotes: readonly ProposalRecord[];
   base: string;
   candidateId: string;
@@ -62,6 +65,7 @@ export function QuoteList({
                       {q.title}
                     </span>
                     {q.status === "declined" && <Badge tone="neutral">Passed</Badge>}
+                    {preferredIds.has(q.id) && <Badge tone="pending">Preferred quote</Badge>}
                   </span>
                   <span className="block text-body-md">
                     {q.lines.length === 0 ? (

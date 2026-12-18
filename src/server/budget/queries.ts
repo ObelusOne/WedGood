@@ -1,4 +1,5 @@
 import "server-only";
+import { isNeedKey, type NeedKey } from "@/domain/inclusions/needs";
 import {
   isCountSource,
   isReplyBased,
@@ -10,7 +11,14 @@ import {
 import { createUserClient } from "@/server/supabase/server";
 
 export type BudgetCategoryRecord = BudgetCategory & { version: number };
-export type BudgetItemRecord = BudgetItem & { notes: string | null; version: number };
+export type BudgetItemRecord = BudgetItem & {
+  notes: string | null;
+  /** The need this cost is the estimate for (VEN-2). */
+  need: NeedKey | null;
+  /** "booking" when a booking created this cost (FLOW-1): labelled, otherwise an ordinary cost. */
+  origin: "manual" | "booking";
+  version: number;
+};
 export type BudgetData = {
   categories: BudgetCategoryRecord[];
   items: BudgetItemRecord[];
@@ -35,7 +43,7 @@ export async function loadBudget(workspaceId: string): Promise<BudgetData> {
     supabase
       .from("budget_items")
       .select(
-        "id, category_id, name, cost_mode, amount_minor, quantity, min_qty, notes, count_source, count_event_id, count_typed, version, created_at",
+        "id, category_id, name, cost_mode, amount_minor, quantity, min_qty, notes, count_source, count_event_id, count_typed, need, origin, version, created_at",
       )
       .eq("wedding_id", workspaceId)
       .is("archived_at", null)
@@ -67,6 +75,8 @@ export async function loadBudget(workspaceId: string): Promise<BudgetData> {
       countSource: isCountSource(i.count_source) ? i.count_source : "guest_target",
       countEventId: i.count_event_id,
       countTyped: i.count_typed,
+      need: isNeedKey(i.need) ? i.need : null,
+      origin: i.origin === "booking" ? "booking" : "manual",
       version: i.version,
     })),
     reserveBp: settings.data?.reserve_bp ?? null,

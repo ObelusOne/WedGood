@@ -12,6 +12,9 @@ export function friendlyCandidateError(error: { code?: string; message?: string 
     case "23503":
       return "That region no longer exists. Reload, then choose another or none.";
     case "22023":
+      if ((error.message ?? "").includes("candidate is booked"))
+        return "This one has an active booking, so it can't be removed. Open the booking to change it first.";
+      return "Please check the details and try again.";
     case "23514":
       return "Please check the details and try again.";
     default:

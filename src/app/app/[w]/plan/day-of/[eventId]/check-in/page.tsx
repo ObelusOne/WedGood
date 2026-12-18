@@ -12,7 +12,8 @@ import { timeLabel, zoneName } from "@/features/timeline/format";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { checkInEnabled } from "@/server/checkin/flag";
 import { loadGuestArrivals, loadVendorArrivals } from "@/server/checkin/queries";
-import { loadEventLabels } from "@/server/timeline/queries";
+import { NowStrip } from "@/features/timeline/now-strip";
+import { loadEventLabels, loadTimeline } from "@/server/timeline/queries";
 
 export const metadata: Metadata = { title: "Check-in" };
 
@@ -36,9 +37,10 @@ export default async function CheckInPage({
   const tz = label.effectiveTimeZone;
   const canGuests = hasCapability(access, "guests.manage");
   const canVendors = hasCapability(access, "plan.edit");
-  const [guests, vendors] = await Promise.all([
+  const [guests, vendors, items] = await Promise.all([
     canGuests ? loadGuestArrivals(wid, eventId) : Promise.resolve([]),
     loadVendorArrivals(wid, eventId),
+    loadTimeline(wid, eventId),
   ]);
   const at = (iso: string | null) => (iso ? timeLabel(iso, tz) : null);
   const guestRows = guests.map((g) => ({ ...g, arrivedLabel: at(g.arrivedAt) }));
@@ -60,10 +62,7 @@ export default async function CheckInPage({
         <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
           Check-in for {label.name}
         </h1>
-        <p className="text-body-lg text-ink-muted">
-          Record who has actually arrived. This is separate from who said yes, and nothing is sent
-          to anyone. Each arrival is stamped with the time you tap, in {zone}.
-        </p>
+        <NowStrip items={items} timeZone={tz} />
       </header>
 
       {canGuests ? (
@@ -71,10 +70,16 @@ export default async function CheckInPage({
           <CardTitle>
             <span id="guests-heading">Guests</span>
           </CardTitle>
-          <p className="text-body-lg font-semibold" data-testid="checkin-guest-summary">
-            {guestArrivalSentence(summary)}
+          <GuestCheckInList
+            workspaceId={wid}
+            eventId={eventId}
+            guests={guestRows}
+            summary={guestArrivalSentence(summary)}
+          />
+          <p className="text-body-sm text-ink-muted">
+            Arrival is recorded apart from replies, and nothing is sent to anyone. Each arrival is
+            stamped with the time you tap, in {zone}.
           </p>
-          <GuestCheckInList workspaceId={wid} eventId={eventId} guests={guestRows} />
           {guests.length > 0 && (
             <p>
               <a

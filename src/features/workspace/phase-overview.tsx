@@ -1,25 +1,25 @@
-import { CalendarDays, ChevronRight, CircleDollarSign, Users } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { planningPhases, type PhaseKey } from "@/components/shell/nav-groups";
 import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
 import { Card } from "@/components/ui/card";
-import { TrayButton } from "@/components/ui/tray";
 import { formatDateOnly, parseDateOnly, todayInZone } from "@/domain/dates/date-only";
 import { formatMinor } from "@/domain/money/money";
 import { nextSteps, progress } from "@/domain/tasks/summary";
-import { planningTextFields } from "@/domain/wedding/planning-preferences";
-import { DashboardMetric, DashboardMetrics } from "@/features/home/dashboard-overview";
-import { viewCommitment } from "@/features/ledger/view";
+import { moneyStanding } from "@/domain/budget/standing";
+import { paymentsDue } from "@/domain/ledger/payments-due";
+import { NextPayment, StandingFigures } from "@/features/budget/money-standing";
+import { scheduledPayments, unconfirmedCancellationHref } from "@/features/ledger/view";
 import { toSummary } from "@/features/plan/mappers";
+import { PRESETS } from "@/domain/packages/catalog";
+import { RecentPackages } from "@/features/packages/recent-packages";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
+import { loadPackages, packageFreshness } from "@/server/packages/queries";
 import { loadBudgetInputs, summarizeBudgetInputs } from "@/server/budget/view";
 import { loadTasks } from "@/server/plan/queries";
 import { loadEventLabels } from "@/server/timeline/queries";
 import { workspaceNavigation } from "@/server/workspace/navigation";
 import { loadWeddingSettings } from "@/server/workspace/queries";
-import { AirportForm } from "./airport-form";
-import { PlanningPreferencesForm } from "./planning-preferences-form";
-import { SCORE_CATEGORIES } from "@/domain/venues/scorecard";
 
 const descriptions: Record<PhaseKey, string> = {
   vendors: "Find, compare and book the venue and vendors that fit your plans.",
@@ -32,12 +32,9 @@ const descriptions: Record<PhaseKey, string> = {
 export async function PhaseOverview({
   phase,
   workspaceId,
-  openWeights = false,
 }: {
   phase: PhaseKey;
   workspaceId: string;
-  /** Vendors only: open Planning preferences at the venue scoring weights (?weights=1). */
-  openWeights?: boolean;
 }) {
   const access = await requireWorkspace(workspaceId);
   const id = access.wedding.id;
@@ -47,16 +44,11 @@ export async function PhaseOverview({
   return (
     <div className="space-y-6">
       <WorkspacePageHeading title={planningPhases[phase].label} description={descriptions[phase]} />
-      {phase === "vendors" && (
-        <PreferencesSummary
-          id={id}
-          base={base}
-          canEdit={hasCapability(access, "settings.edit")}
-          openWeights={openWeights}
-        />
-      )}
       {phase === "plan" && <PlanSummary id={id} base={base} timezone={access.wedding.timezone} />}
       {phase === "money" && <MoneySummary id={id} base={base} />}
+      {phase === "share" && hasCapability(access, "exports.create") && (
+        <ShareSummary id={id} base={base} />
+      )}
       {tools.length > 0 ? (
         <ul
           aria-label={`${planningPhases[phase].label} tools`}
@@ -91,130 +83,41 @@ export async function PhaseOverview({
   );
 }
 
-async function PreferencesSummary({
-  id,
-  base,
-  canEdit,
-  openWeights,
-}: {
-  id: string;
-  base: string;
-  canEdit: boolean;
-  openWeights: boolean;
-}) {
-  const settings = await loadWeddingSettings(id);
-  const preferences = settings.planningPreferences;
-  const facts: { label: string; value: string }[] = planningTextFields.flatMap(({ key, label }) => {
-    const value = preferences[key];
-    if (!value) return [];
-    // Once a date is chosen, the earlier wish is kept for reference only.
-    if (key === "dates" && settings.date) {
-      return [{ label: `${label} (before your date was set)`, value }];
-    }
-    return [{ label, value }];
-  });
-  if (preferences.airportMinutes !== undefined) {
-    facts.push({
-      label: "Travel time from major airports",
-      value: `Up to ${preferences.airportMinutes} minutes`,
-    });
-  }
-  const airportEstimate = settings.airportTravelMinutes;
-  const weights = settings.venueScoreWeights;
-  facts.push({
-    label: "Venue scoring weights",
-    value: SCORE_CATEGORIES.filter((c) => weights[c.key] > 0)
-      .map((c) => `${c.label} ${weights[c.key]}%`)
-      .join(" · "),
-  });
-  const hasPreferences = facts.length > 1;
+/**
+ * Share's first view (RD-07B): who a package is for, then the copies already made with their
+ * downloads and whether the plan has moved since. Only owners and partners can make or read them.
+ */
+async function ShareSummary({ id, base }: { id: string; base: string }) {
+  const recent = (await loadPackages(id)).slice(0, 3);
+  const freshness = await packageFreshness(id, recent);
   return (
     <>
-      <DashboardMetrics>
-        <DashboardMetric
-          icon={CalendarDays}
-          label="Wedding date"
-          value={settings.date ? formatDateOnly(parseDateOnly(settings.date)) : "Still deciding"}
-          note={settings.location ?? undefined}
-          href={`${base}/settings/event`}
-        />
-        <DashboardMetric
-          icon={Users}
-          label="Guest target"
-          value={settings.targetGuestCount?.toLocaleString("en-US") ?? "Set a target"}
-          href={`${base}/settings/event`}
-        />
-        <DashboardMetric
-          icon={CircleDollarSign}
-          label="Budget target"
-          value={
-            settings.targetBudgetMinor === null
-              ? "Set a target"
-              : formatMinor(settings.targetBudgetMinor, settings.baseCurrency)
-          }
-          href={`${base}/settings/event`}
-        />
-      </DashboardMetrics>
-      <Card as="section" aria-labelledby="planning-preferences" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="planning-preferences" className="font-serif text-headline-sm">
-            Planning preferences
-          </h2>
-          {canEdit && (
-            <TrayButton
-              label={hasPreferences ? "Edit preferences" : "Set preferences"}
-              title="Planning preferences"
-              variant="outline"
-              size="sm"
-              openOnParam="weights"
-            >
-              <PlanningPreferencesForm
-                workspaceId={id}
-                version={settings.version}
-                defaults={preferences}
-                weights={weights}
-                openWeights={openWeights}
-              />
-            </TrayButton>
-          )}
-        </div>
-        {facts.length ? (
-          <dl className="grid gap-4 sm:grid-cols-2">
-            {facts.map(({ label, value }) => (
-              <div key={label}>
-                <dt className="font-semibold">{label}</dt>
-                <dd className="text-body-sm text-ink-muted whitespace-pre-line wrap-anywhere">
-                  {value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
-          <p className="text-body-md text-ink-muted">Your saved preferences will appear here.</p>
-        )}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-hairline pt-3">
-          <div>
-            <h3 id="airport-estimate" className="font-semibold">
-              Estimated airport travel time
-            </h3>
-            <p className="text-body-sm text-ink-muted">
-              {airportEstimate === null
-                ? "How long it takes from the nearest major airports to your wedding location."
-                : `About ${airportEstimate} min from the nearest major airports`}
-            </p>
-          </div>
-          {canEdit && (
-            <TrayButton
-              label={airportEstimate === null ? "Add travel time" : "Edit travel time"}
-              title="Estimated airport travel time"
-              variant="outline"
-              size="sm"
-              description="Estimate the trip from the nearest major airports to your wedding location."
-            >
-              <AirportForm workspaceId={id} version={settings.version} minutes={airportEstimate} />
-            </TrayButton>
-          )}
-        </div>
+      <RecentPackages
+        base={base}
+        packages={recent}
+        freshness={freshness}
+        headingId="share-recent"
+        heading="Recent packages"
+      />
+      <Card as="section" aria-labelledby="share-recipients" className="space-y-2">
+        <h2 id="share-recipients" className="font-serif text-headline-sm">
+          Make a package for
+        </h2>
+        <ul className="divide-y divide-border-hairline" data-testid="share-recipients">
+          {PRESETS.map((p) => (
+            <li key={p.id}>
+              <Link
+                href={`${base}/plan/packages/new?preset=${p.id}`}
+                className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 py-2 text-body-md"
+              >
+                <span className="font-semibold text-action-emphasis">{p.label}</span>
+                <span className="text-body-sm text-ink-muted">
+                  {p.recipient ? `For ${p.recipient}` : "Choose the sections yourself"}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       </Card>
     </>
   );
@@ -302,91 +205,73 @@ async function EventLinks({
   );
 }
 
+/**
+ * Money's first view (RD-06C, docs/04-UX-FLOWS.md): the next confirmed payment, then the same
+ * figures as Budget and Bookings, from the same summary, with direct access to the costs.
+ */
 async function MoneySummary({ id, base }: { id: string; base: string }) {
   const [settings, inputs] = await Promise.all([loadWeddingSettings(id), loadBudgetInputs(id)]);
   const summary = summarizeBudgetInputs(inputs, settings);
-  const today = todayInZone(settings.timezone);
-  const scheduled = inputs.ledger.commitments
-    .filter((commitment) => commitment.status === "active")
-    .map((commitment) => viewCommitment(inputs.ledger, commitment, today));
-  const overdue = scheduled.reduce((total, booking) => total + booking.schedule.overdueMinor, 0);
-  const upcoming = scheduled
-    .flatMap(({ commitment, schedule }) =>
-      schedule.rows
-        .filter((entry) => entry.status === "upcoming" || entry.status === "partly_covered")
-        .map((entry) => ({ ...entry, commitment })),
-    )
-    .sort((a, b) => a.dueOn.localeCompare(b.dueOn))
-    .slice(0, 3);
+  const due = paymentsDue(scheduledPayments(inputs.ledger, todayInZone(settings.timezone)));
   const money = (amount: number) => formatMinor(amount, settings.baseCurrency);
-  const headroom = summary.headroomMinor;
-  const hasForecast = inputs.budget.items.length > 0 || scheduled.length > 0;
-  const forecastNote =
-    headroom === null
-      ? "Budget target to be set"
-      : headroom < 0
-        ? `${money(-headroom)} over budget`
-        : summary.incomplete
-          ? "Some costs are still unknown"
-          : `${money(headroom)} below your target`;
+  const standing = moneyStanding(summary, money);
+  const started =
+    inputs.budget.items.length > 0 ||
+    inputs.ledger.commitments.some((c) => c.status === "active" || c.status === "cancelled") ||
+    summary.netPaidMinor > 0;
+  const activeBookings = inputs.ledger.commitments.filter((c) => c.status === "active").length;
 
   return (
     <>
-      <DashboardMetrics>
-        <DashboardMetric
-          icon={CircleDollarSign}
-          label="Projected total"
-          value={
-            hasForecast
-              ? `${summary.incomplete ? "At least " : ""}${money(summary.forecastMinor)}`
-              : "Add costs"
-          }
-          note={forecastNote}
-          href={`${base}/plan/budget`}
-        />
-        <DashboardMetric
-          icon={CircleDollarSign}
-          label="Paid to date"
-          value={money(summary.netPaidMinor)}
-          note="After recorded refunds"
-          href={`${base}/plan/budget/bookings`}
-        />
-        <DashboardMetric
-          icon={CalendarDays}
-          label="Outstanding on bookings"
-          value={money(summary.outstandingMinor)}
-          note={overdue > 0 ? `${money(overdue)} past due on payment schedules` : undefined}
-          href={`${base}/plan/budget/bookings`}
-        />
-      </DashboardMetrics>
-      <Card as="section" aria-labelledby="upcoming-payments" className="space-y-2">
-        <h2 id="upcoming-payments" className="font-serif text-headline-sm">
-          Upcoming scheduled payments
-        </h2>
-        {upcoming.length ? (
-          <ul className="divide-y divide-border-hairline">
-            {upcoming.map((entry) => (
-              <li key={entry.id}>
-                <Link
-                  href={`${base}/plan/budget/bookings/${entry.commitment.id}`}
-                  className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 py-2 text-body-sm"
-                >
-                  <span className="font-semibold text-action-emphasis wrap-anywhere">
-                    {entry.commitment.title}
-                  </span>
-                  <span>
-                    {money(entry.amountMinor - entry.coveredMinor)} · {formatDateOnly(entry.dueOn)}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
+      <NextPayment
+        due={due}
+        money={money}
+        bookingHref={(commitmentId) => `${base}/plan/budget/bookings/${commitmentId}`}
+        allHref={`${base}/plan/budget/bookings`}
+      />
+      {started ? (
+        <section aria-labelledby="money-standing" className="space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+            <h2 id="money-standing" className="font-serif text-headline-sm">
+              Where you stand
+            </h2>
+            <Link
+              href={`${base}/plan/budget#cats`}
+              className="tool-link inline-flex min-h-11 items-center font-semibold text-action-emphasis"
+            >
+              See your costs
+            </Link>
+          </div>
+          <StandingFigures
+            standing={standing}
+            links={{
+              costs: `${base}/plan/budget#cats`,
+              cancellations: unconfirmedCancellationHref(inputs.ledger, base) ?? undefined,
+            }}
+          />
+          {!due.next && activeBookings > 0 && (
+            <p className="text-body-md text-ink-muted" data-testid="no-payments-due">
+              No payments due on your booking schedules.
+            </p>
+          )}
+        </section>
+      ) : (
+        <Card as="section" aria-labelledby="money-start" className="space-y-2">
+          <h2 id="money-start" className="font-serif text-headline-sm">
+            Start with your costs
+          </h2>
           <p className="text-body-md text-ink-muted">
-            No upcoming payments on your booking schedules.
+            Add what you expect to spend. Leave an amount blank until you know it; it&apos;s never
+            counted as zero.
           </p>
-        )}
-      </Card>
+          <Link
+            href={`${base}/plan/budget`}
+            className="tool-link inline-flex min-h-11 items-center font-semibold text-action-emphasis"
+          >
+            Open the budget
+          </Link>
+        </Card>
+      )}
     </>
   );
 }

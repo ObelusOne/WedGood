@@ -41,12 +41,20 @@ function fail(
   return { status: "error", message, fieldErrors, values };
 }
 
-async function authorize(workspaceId: string): Promise<DesignActionState | null> {
+/**
+ * Null when the member may edit boards. Otherwise the refusal, carrying what was typed so a form
+ * that lost access mid-edit keeps its text (RD-07C) instead of coming back empty.
+ */
+async function authorize(
+  workspaceId: string,
+  values: Record<string, string> = {},
+): Promise<DesignActionState | null> {
   try {
     await requireCapability(workspaceId, "plan.edit");
     return null;
   } catch (e) {
-    if (e instanceof ForbiddenError) return fail(friendlyDesignError({ code: "42501" }));
+    if (e instanceof ForbiddenError)
+      return fail(friendlyDesignError({ code: "42501" }), {}, values);
     throw e;
   }
 }
@@ -80,7 +88,7 @@ export async function createBoard(
     .object({ workspaceId: uuid, key: idemKey })
     .safeParse({ workspaceId: form.get("workspaceId"), key: form.get("idempotencyKey") });
   if (!ids.success) return fail(RELOAD, {}, values);
-  const denied = await authorize(ids.data.workspaceId);
+  const denied = await authorize(ids.data.workspaceId, values);
   if (denied) return denied;
   const parsed = parseBoardInput({
     title: values.title ?? "",
@@ -123,7 +131,7 @@ export async function updateBoard(
     version: form.get("version"),
   });
   if (!ids.success) return fail(RELOAD, {}, values);
-  const denied = await authorize(ids.data.workspaceId);
+  const denied = await authorize(ids.data.workspaceId, values);
   if (denied) return denied;
   const parsed = parseBoardInput({
     title: values.title ?? "",
@@ -202,7 +210,7 @@ export async function addItem(_: DesignActionState, form: FormData): Promise<Des
       kind: form.get("kind"),
     });
   if (!ids.success) return fail(RELOAD, {}, values);
-  const denied = await authorize(ids.data.workspaceId);
+  const denied = await authorize(ids.data.workspaceId, values);
   if (denied) return denied;
   const parsed = parseItemInput(
     {
@@ -247,7 +255,7 @@ export async function uploadImage(
   });
   if (!ids.success) return fail(RELOAD, {}, values);
   const { workspaceId, boardId } = ids.data;
-  const denied = await authorize(workspaceId);
+  const denied = await authorize(workspaceId, values);
   if (denied) return denied;
 
   const admin = createAdminClient();
@@ -345,7 +353,7 @@ export async function updateItem(_: DesignActionState, form: FormData): Promise<
     version: form.get("version"),
   });
   if (!ids.success) return fail(RELOAD, {}, values);
-  const denied = await authorize(ids.data.workspaceId);
+  const denied = await authorize(ids.data.workspaceId, values);
   if (denied) return denied;
   const kind = values.kind;
   const rights = values.rights ?? "";

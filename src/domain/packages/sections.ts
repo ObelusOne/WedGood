@@ -49,7 +49,7 @@ export type PaymentsIn = {
     id: string;
     title: string;
     amountMinor: number;
-    status: "active" | "superseded" | "cancelled";
+    status: "active" | "superseded" | "cancelled" | "voided";
     signedOn: string | null;
   }[];
   /** Recorded, not voided. */
@@ -269,7 +269,11 @@ function timeline(i: ProjectionInput, req: PackageRequest): Block[] {
   ];
 }
 
-const STAGE_ORDER = ["booked", "considering", "proposal_received", "contacted", "saved"];
+const STAGE_ORDER = ["booked", "chosen", "considering", "proposal_received", "contacted", "saved"];
+
+/** Chosen is never a booking, so a shared packet says so in words (ADR-049). */
+const packetStage = (stage: string) =>
+  stage === "chosen" ? "Chosen, not yet booked" : stageLabel(stage);
 
 function vendors(i: ProjectionInput): Block[] {
   const active = i.vendors.filter((v) => STAGE_ORDER.includes(v.stage));
@@ -286,11 +290,11 @@ function vendors(i: ProjectionInput): Block[] {
       : [
           table(
             "Venues and vendors",
-            ["Name", "Type", "Stage", "Place"],
+            ["Name", "Type", "Status", "Place"],
             sorted.map((v) => [
               clip(v.name),
               v.kind === "venue" ? "Venue" : categoryLabel(v.category),
-              stageLabel(v.stage),
+              packetStage(v.stage),
               dash(v.location),
             ]),
           ),
@@ -342,6 +346,14 @@ function budget(i: ProjectionInput): Block[] {
   }
   if (s.overpaidMinor > 0) {
     blocks.push(caution(`Recorded payments exceed commitments by ${m(s.overpaidMinor)}.`));
+  }
+  if (s.unconfirmedCancellationCount > 0) {
+    const one = s.unconfirmedCancellationCount === 1;
+    blocks.push(
+      caution(
+        `Cancellation amount not confirmed: committed includes ${m(s.unconfirmedCancellationMinor)} held for ${one ? "a cancelled booking" : `${s.unconfirmedCancellationCount} cancelled bookings`} until the final amount is known. It is not a bill and is not counted as still owed.`,
+      ),
+    );
   }
   if (s.categories.length > 0) {
     blocks.push(
@@ -431,7 +443,8 @@ function payments(i: ProjectionInput): Block[] {
       );
     }
   }
-  const other = p.commitments.length - active.length;
+  // Bookings entered by mistake were never real; they aren't mentioned at all.
+  const other = p.commitments.filter((c) => c.status !== "active" && c.status !== "voided").length;
   if (other > 0) {
     blocks.push(
       note(

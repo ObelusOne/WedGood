@@ -1,19 +1,26 @@
 import { randomUUID } from "node:crypto";
+import { fitTargets } from "./fit-targets";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
-import { Card, CardTitle } from "@/components/ui/card";
-import { buttonClasses } from "@/components/ui/button";
+import { FilterBar, type FilterChip } from "@/components/ui/filter-bar";
+import { formatMinor } from "@/domain/money/money";
 import { TrayButton } from "@/components/ui/tray";
 import { SearchSelect } from "@/components/ui/search-select";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
-import { ViewToggle } from "@/components/ui/view-toggle";
+import { ViewMenu } from "@/components/ui/view-menu";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
+import { Plus } from "lucide-react";
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
+import { availabilityRank } from "@/domain/candidates/input";
 import { nextSort, parseSort, sortRows, type SortValue } from "@/domain/display/sort";
 import { stageLabel } from "@/domain/proposals/stages";
 import { cn } from "@/lib/cn";
-import { isListView } from "@/domain/display/view";
+import { isListView, parseSpacing } from "@/domain/display/view";
+import { rowLabels } from "@/domain/candidates/row-label";
+import { categoryLabel } from "@/domain/candidates/categories";
+import { displayLocation } from "@/features/discover/format";
 import { pageView } from "@/server/display/view";
 import { type CandidateKind, VENDOR_CATEGORIES } from "@/domain/candidates/categories";
 import { categoryOptions } from "@/domain/collections/categories";
@@ -22,9 +29,12 @@ import { filterCandidates, parseFilters } from "@/domain/candidates/filter";
 import { MOVABLE_STAGES, PIPELINE_STAGES, isPipelineStage } from "@/domain/proposals/stages";
 import { parseMajorToMinor } from "@/domain/wedding/settings";
 import { CandidateRow } from "@/features/discover/candidate-row";
+import { candidateBack, candidateListQuery } from "@/domain/candidates/list-return";
+import { VendorsTabs } from "@/features/vendors/vendors-tabs";
 import {
   SelectAllCheckbox,
   SelectionBar,
+  SelectionHint,
   SelectionProvider,
   type SelectableCandidate,
 } from "@/features/discover/candidate-selection";
@@ -36,15 +46,12 @@ import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadCandidates } from "@/server/candidates/queries";
 import { loadWeddingSettings } from "@/server/workspace/queries";
 import {
-  browsePath,
   hasPlaceFilter,
+  NO_REGION_FILTER,
   matchesPlace,
-  NO_PLACE_FILTERS,
   parsePlaceFilters,
   placeFacets,
-  placeParams,
   placeSearchText,
-  type PlaceFilters,
 } from "@/domain/places/browse";
 import { loadRegions } from "@/server/places/regions";
 
@@ -52,6 +59,7 @@ const EMPTY_CANDIDATE = EMPTY_CANDIDATE_DEFAULTS;
 
 const link = "font-semibold text-action-emphasis underline underline-offset-4";
 const checkbox = "flex min-h-11 items-center gap-3 text-body-md";
+const groupHeading = "mb-2 text-label-lg font-semibold text-ink";
 
 export type DiscoverPageProps = {
   params: Promise<{ w: string }>;
@@ -101,10 +109,11 @@ export async function CandidateDirectory({
   );
   const layoutParam =
     typeof query.layout === "string" && isListView(query.layout) ? query.layout : null;
+  // Row spacing is for this visit only (RD-01D); grid and table have none.
+  const spacing = parseSpacing(query.spacing);
   const photoPreviews = unscannedDownloadsAllowed();
   const placeFilters = parsePlaceFilters(query);
   const facets = placeFacets(all, placeFilters, regions);
-  const path_ = browsePath(placeFilters, facets);
   const inStage = all.filter(
     (c) =>
       (stage === "all" || c.stage === stage) &&
@@ -121,13 +130,6 @@ export async function CandidateDirectory({
     selectedCategory !== undefined ||
     stage !== "all" ||
     hasPlaceFilter(placeFilters);
-  const numeric = filters.minSeated !== null || filters.maxPriceMinor !== null;
-  const showMore =
-    numeric ||
-    stage !== "all" ||
-    filters.category !== "all" ||
-    filters.favoritesOnly ||
-    filters.includeUnknown;
 
   // Keep every active filter when offering to include unknowns.
   const activeQuery = new URLSearchParams();
@@ -141,10 +143,13 @@ export async function CandidateDirectory({
   // The old `view` param is replaced by `layout` on every link from here.
   activeQuery.delete("view");
   const viewQuery = Object.fromEntries(activeQuery);
+  // Record links carry this list and its query, so the record's back link returns here (RD-04A).
+  const back = candidateBack(kind ? `${kind}s` : "saved", candidateListQuery(viewQuery));
   // Table sorting (`?sort=&dir=`). Prices in another currency can't be compared, so they go last.
   const sortReaders: Record<string, (c: (typeof matches)[number]) => SortValue> = {
     name: (c) => c.name,
     stage: (c) => stageLabel(c.stage),
+    availability: (c) => availabilityRank(c.availability),
     price: (c) => (c.priceCurrency && c.priceCurrency !== currency ? null : c.priceMinor),
     ...(kind !== "vendor" && {
       score: (c) => (c.kind === "venue" ? weightedScore(c.scores, weights).tenths : null),
@@ -163,15 +168,91 @@ export async function CandidateDirectory({
     }
     return next.size ? `${path}?${next}` : path;
   };
-  const clearHref = layoutParam ? `${path}?layout=${layoutParam}` : path;
-  /** The list with other filters kept and the place filters replaced. */
-  const placeHref = (next: PlaceFilters) => {
-    const q = new URLSearchParams(activeQuery);
-    for (const k of ["country", "state", "region", "city", "review"]) q.delete(k);
-    if (layoutParam) q.set("layout", layoutParam);
-    for (const [k, v] of Object.entries(placeParams(next))) q.set(k, v);
-    return q.size ? `${path}?${q}` : path;
+  // The view and table sort survive filtering and Clear all.
+  const keep = {
+    layout: layoutParam,
+    spacing: spacing === "compact" ? spacing : null,
+    sort: tableSort?.key,
+    dir: tableSort?.dir,
   };
+  const kept = new URLSearchParams(
+    Object.entries(keep).filter((e): e is [string, string] => typeof e[1] === "string"),
+  );
+  const clearHref = kept.size ? `${path}?${kept}` : path;
+  /** This page with the given filters taken off. */
+  const without = (...keys: string[]) => {
+    const next = new URLSearchParams(activeQuery);
+    for (const k of keys) next.delete(k);
+    return next.size ? `${path}?${next}` : path;
+  };
+  const facetLabel = (options: readonly { value: string; label: string }[], value: string) =>
+    options.find((o) => o.value === value)?.label ?? value;
+  const chips: FilterChip[] = [
+    placeFilters.country && {
+      key: "country",
+      label: `Country: ${facetLabel(facets.countries, placeFilters.country)}`,
+      href: without("country", "state", "city"),
+    },
+    placeFilters.subdivision && {
+      key: "state",
+      label: `${facets.subdivisionLabel}: ${facetLabel(facets.subdivisions, placeFilters.subdivision)}`,
+      href: without("state", "city"),
+    },
+    placeFilters.region && {
+      key: "region",
+      label:
+        placeFilters.region === NO_REGION_FILTER
+          ? "No region"
+          : `Region: ${facetLabel(facets.regions, placeFilters.region)}`,
+      href: without("region"),
+    },
+    placeFilters.city && {
+      key: "city",
+      label: facetLabel(facets.cities, placeFilters.city),
+      href: without("city"),
+    },
+    placeFilters.review && {
+      key: "review",
+      label: "Location needs a check",
+      href: without("review"),
+    },
+    selectedCategory && {
+      key: "venueCategory",
+      label: venueCategories.find((c) => c.key === selectedCategory)?.label ?? selectedCategory,
+      href: without("venueCategory"),
+    },
+    filters.category !== "all" && {
+      key: "category",
+      label:
+        filters.category === "venue"
+          ? "Venues"
+          : (VENDOR_CATEGORIES.find((c) => c.value === filters.category)?.label ??
+            filters.category),
+      href: without("category"),
+    },
+    stage !== "all" && {
+      key: "stage",
+      label: `Status: ${stageLabel(stage)}`,
+      href: without("stage"),
+    },
+    filters.minSeated !== null && {
+      key: "seated",
+      label: `Seats ${filters.minSeated}+`,
+      href: without("seated"),
+    },
+    filters.maxPriceMinor !== null && {
+      key: "price",
+      label: `Up to ${formatMinor(filters.maxPriceMinor, currency)}`,
+      href: without("price"),
+    },
+    filters.favoritesOnly && { key: "favorites", label: "Favorites", href: without("favorites") },
+    filters.includeUnknown && {
+      key: "unknown",
+      label: "Including unknown price or capacity",
+      href: without("unknown"),
+    },
+  ].filter((c): c is FilterChip => typeof c === "object" && c !== null);
+  /** The list with other filters kept and the place filters replaced. */
   const anyPlaces =
     facets.countries.length > 0 || facets.regions.length > 0 || facets.needsReview > 0;
   // Side-by-side picks (Venues and Vendors pages only; "All saved" mixes the two kinds).
@@ -187,21 +268,40 @@ export async function CandidateDirectory({
     isFavorite: c.isFavorite,
   }));
   const shownIds = matches.map((c) => c.id);
+  // Two saved "Rose Hall"s: their tick boxes and stars say which one (RD-04B).
+  const labels = rowLabels(
+    all.map((c) => ({
+      id: c.id,
+      name: c.name,
+      detail: c.location
+        ? displayLocation(c.location)
+        : (c.venueCategory ?? (c.kind === "vendor" ? categoryLabel(c.category) : null)),
+    })),
+  );
+  // What the no-matches state lists as applied: the search, then each removable filter.
+  const criteria = [filters.q && `“${filters.q}”`, ...chips.map((chip) => chip.label)].filter(
+    (c): c is string => Boolean(c),
+  );
+  const noun = kind ?? "record";
+  const savedCount = `${all.length} saved`;
   const picked = parseSideBySideIds(query.picked);
 
   return (
     <div className="space-y-6">
+      {kind && <VendorsTabs base={base} active={kind === "venue" ? "venues" : "vendors"} />}
       <WorkspacePageHeading
+        variant="collection"
         title={title}
-        description="Keep your shortlist, quotes and research together."
+        description={all.length > 0 ? savedCount : undefined}
         actions={
           canManage && (
             <>
               {kind !== "vendor" && (
                 <TrayButton
-                  label="Add a venue"
+                  label={addLabel("venue", kind === undefined)}
+                  className="gap-2 px-4 sm:px-6"
                   title="Add a venue"
-                  description="Only the name is required. Anything you leave blank stays unknown."
+                  description="Paste their website and we fill in what we can. Only the name is required; add the rest on its page."
                   openOnParam="addVenue"
                 >
                   <CandidateForm
@@ -215,15 +315,17 @@ export async function CandidateDirectory({
                     hidden={{ workspaceId: access.wedding.id, idempotencyKey: randomUUID() }}
                     submitLabel="Save"
                     pendingLabel="Saving…"
+                    quick
                   />
                 </TrayButton>
               )}
               {kind !== "venue" && (
                 <TrayButton
-                  label="Add a vendor"
+                  label={addLabel("vendor", kind === undefined)}
+                  className="gap-2 px-4 sm:px-6"
                   variant={kind ? "primary" : "outline"}
                   title="Add a vendor"
-                  description="Only the name and what they do are required."
+                  description="Paste their website and we fill in what we can. Only the name and what they do are required."
                   openOnParam="addVendor"
                 >
                   <CandidateForm
@@ -236,6 +338,7 @@ export async function CandidateDirectory({
                     hidden={{ workspaceId: access.wedding.id, idempotencyKey: randomUUID() }}
                     submitLabel="Save"
                     pendingLabel="Saving…"
+                    quick
                   />
                 </TrayButton>
               )}
@@ -245,193 +348,160 @@ export async function CandidateDirectory({
       />
 
       {all.length > 0 && (
-        <p className="text-body-sm text-ink-muted">
-          Fit checks use saved location, seated capacity and whole-event price where available.{" "}
-          <Link href={`${base}/vendors`} className={link}>
-            Review planning preferences
-          </Link>
-        </p>
-      )}
-      {all.length > 0 && (
-        <form
-          method="get"
-          className="space-y-2"
-          role="search"
-          aria-label="Filter saved venues and vendors"
+        <FilterBar
+          action={path}
+          label={`Filter saved ${kind ? `${kind}s` : "venues and vendors"}`}
+          search={{
+            name: "q",
+            label: "Search",
+            placeholder:
+              kind === "venue"
+                ? "Search venues by name, place or note"
+                : kind === "vendor"
+                  ? "Search vendors by name, place or note"
+                  : "Search by name, place or note",
+            defaultValue: filters.q,
+          }}
+          keep={keep}
+          chips={chips}
+          clearHref={clearHref}
+          view={
+            <ViewMenu
+              label={
+                kind === "venue" ? "Venue view" : kind === "vendor" ? "Vendor view" : "Saved view"
+              }
+              path={path}
+              query={viewQuery}
+              view={layout}
+              spacing={spacing}
+            />
+          }
+          defaultOpen={errors.minSeated !== undefined || errors.maxPrice !== undefined}
         >
-          {layoutParam && <input type="hidden" name="layout" value={layoutParam} />}
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="min-w-0 max-w-md flex-1 basis-32">
-              <TextField
-                label="Search"
-                name="q"
-                type="search"
-                autoComplete="off"
-                placeholder="Name, place or note"
-                defaultValue={filters.q}
-              />
-            </div>
-            {venueCategories.length > 0 && (
-              <div className="min-w-0 max-w-48 flex-1 basis-32">
-                <SelectField
-                  label="Category"
-                  name="venueCategory"
-                  defaultValue={selectedCategory ?? ""}
-                >
-                  <option value="">All categories</option>
-                  {venueCategories.map(({ key, label }) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </SelectField>
-              </div>
-            )}
-            <div className="flex min-h-12 flex-wrap items-center gap-3">
-              <button type="submit" className={buttonClasses({ variant: "secondary", size: "sm" })}>
-                Apply filters
-              </button>
-              {filtered && (
-                <a href={clearHref} className={link}>
-                  Clear filters
-                </a>
-              )}
-            </div>
-          </div>
-          {anyPlaces && (
-            <fieldset className="space-y-3" data-testid="place-filters">
-              <legend className="text-label-lg font-semibold">Where</legend>
-              {path_.length > 0 && (
-                <nav aria-label="Place you're browsing">
-                  <ol className="flex flex-wrap items-center gap-x-2 text-body-md">
-                    <li>
-                      <a
-                        href={placeHref({ ...NO_PLACE_FILTERS, review: placeFilters.review })}
-                        className={link}
-                      >
-                        Everywhere
-                      </a>
-                    </li>
-                    {path_.map((step, i) => (
-                      <li key={step.label} className="flex items-center gap-x-2">
-                        <span aria-hidden="true">›</span>
-                        {i === path_.length - 1 ? (
-                          <span aria-current="page">{step.label}</span>
-                        ) : (
-                          <a href={placeHref(step.filters)} className={link}>
-                            {step.label}
-                          </a>
-                        )}
-                      </li>
-                    ))}
-                  </ol>
-                </nav>
-              )}
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <SearchSelect
-                  label="Country"
-                  name="country"
-                  defaultValue={placeFilters.country ?? ""}
-                  options={[
-                    { value: "", label: "Any country" },
-                    ...facets.countries.map((o) => ({
-                      value: o.value,
-                      label: o.label,
-                      detail: String(o.count),
-                    })),
-                  ]}
-                />
-                <SearchSelect
-                  label={facets.subdivisionLabel}
-                  name="state"
-                  defaultValue={placeFilters.subdivision ?? ""}
-                  disabled={facets.subdivisions.length === 0}
-                  options={[
-                    { value: "", label: "Any" },
-                    ...facets.subdivisions.map((o) => ({
-                      value: o.value,
-                      label: o.label,
-                      detail: String(o.count),
-                    })),
-                  ]}
-                />
-                <SearchSelect
-                  label="Region"
-                  name="region"
-                  defaultValue={placeFilters.region ?? ""}
-                  options={[
-                    { value: "", label: "Any region" },
-                    ...facets.regions.map((o) => ({
-                      value: o.value,
-                      label: o.label,
-                      detail: String(o.count),
-                    })),
-                  ]}
-                />
-                <SearchSelect
-                  label="City or town"
-                  name="city"
-                  defaultValue={placeFilters.city ?? ""}
-                  disabled={facets.cities.length === 0}
-                  options={[
-                    { value: "", label: "Any" },
-                    ...facets.cities.map((o) => ({
-                      value: o.value,
-                      label: o.label,
-                      detail: String(o.count),
-                    })),
-                  ]}
-                />
-              </div>
-              {facets.needsReview > 0 && (
-                <label className={checkbox}>
-                  <input
-                    type="checkbox"
-                    name="review"
-                    value="1"
-                    defaultChecked={placeFilters.review}
-                    className="size-5"
+          <div className="space-y-5">
+            {anyPlaces && (
+              <fieldset className="space-y-3" data-testid="place-filters">
+                <legend className={groupHeading}>Where</legend>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <SearchSelect
+                    label="Country"
+                    name="country"
+                    defaultValue={placeFilters.country ?? ""}
+                    options={[
+                      { value: "", label: "Any country" },
+                      ...facets.countries.map((o) => ({
+                        value: o.value,
+                        label: o.label,
+                        detail: String(o.count),
+                      })),
+                    ]}
                   />
-                  Only ones whose location needs a check ({facets.needsReview})
-                </label>
-              )}
-              <p className="text-body-sm text-ink-muted">
-                Skip any step. To find a city directly, type it in Search.{" "}
-                <Link href={`${base}/settings/regions`} className={link}>
-                  Manage regions
-                </Link>
-              </p>
-            </fieldset>
-          )}
-          <details open={showMore} className="space-y-4">
-            <summary className="min-h-11 cursor-pointer py-2 text-label-lg font-semibold">
-              More filters
-            </summary>
-            <div className="mt-2 grid gap-3 rounded-card border border-border-hairline bg-surface p-3 sm:grid-cols-2 sm:p-4">
-              {kind !== "venue" && (
-                <SelectField label="Type" name="category" defaultValue={filters.category}>
-                  <option value="all">Everything</option>
-                  {!kind && <option value="venue">Venues</option>}
-                  {VENDOR_CATEGORIES.map((c) => (
-                    <option key={c.value} value={c.value}>
-                      {c.label}
+                  <SearchSelect
+                    label={facets.subdivisionLabel}
+                    name="state"
+                    defaultValue={placeFilters.subdivision ?? ""}
+                    disabled={facets.subdivisions.length === 0}
+                    options={[
+                      { value: "", label: "Any" },
+                      ...facets.subdivisions.map((o) => ({
+                        value: o.value,
+                        label: o.label,
+                        detail: String(o.count),
+                      })),
+                    ]}
+                  />
+                  <SearchSelect
+                    label="Region"
+                    name="region"
+                    defaultValue={placeFilters.region ?? ""}
+                    options={[
+                      { value: "", label: "Any region" },
+                      ...facets.regions.map((o) => ({
+                        value: o.value,
+                        label: o.label,
+                        detail: String(o.count),
+                      })),
+                    ]}
+                  />
+                  <SearchSelect
+                    label="City or town"
+                    name="city"
+                    defaultValue={placeFilters.city ?? ""}
+                    disabled={facets.cities.length === 0}
+                    options={[
+                      { value: "", label: "Any" },
+                      ...facets.cities.map((o) => ({
+                        value: o.value,
+                        label: o.label,
+                        detail: String(o.count),
+                      })),
+                    ]}
+                  />
+                </div>
+                {facets.needsReview > 0 && (
+                  <label className={checkbox}>
+                    <input
+                      type="checkbox"
+                      name="review"
+                      value="1"
+                      defaultChecked={placeFilters.review}
+                      className="size-5 accent-action-secondary"
+                    />
+                    Only ones whose location needs a check ({facets.needsReview})
+                  </label>
+                )}
+              </fieldset>
+            )}
+            <fieldset className="space-y-3">
+              <legend className={groupHeading}>Narrow down</legend>
+              <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {venueCategories.length > 0 && (
+                  <SelectField
+                    label="Category"
+                    name="venueCategory"
+                    defaultValue={selectedCategory ?? ""}
+                  >
+                    <option value="">All categories</option>
+                    {venueCategories.map(({ key, label }) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </SelectField>
+                )}
+                {kind !== "venue" && (
+                  <SelectField
+                    label="Type"
+                    name="category"
+                    defaultValue={filters.category === "all" ? "" : filters.category}
+                  >
+                    <option value="">Everything</option>
+                    {!kind && <option value="venue">Venues</option>}
+                    {VENDOR_CATEGORIES.map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </SelectField>
+                )}
+                <SelectField
+                  label="Status"
+                  name="stage"
+                  defaultValue={stage === "all" ? "" : stage}
+                >
+                  <option value="">Any status</option>
+                  {PIPELINE_STAGES.filter(
+                    (s) => MOVABLE_STAGES.includes(s.value) || s.value === "chosen",
+                  ).map((s) => (
+                    <option key={s.value} value={s.value}>
+                      {s.label}
                     </option>
                   ))}
                 </SelectField>
-              )}
-              <SelectField label="Progress" name="stage" defaultValue={stage}>
-                <option value="all">Any stage</option>
-                {PIPELINE_STAGES.filter((s) => MOVABLE_STAGES.includes(s.value)).map((s) => (
-                  <option key={s.value} value={s.value}>
-                    {s.label}
-                  </option>
-                ))}
-              </SelectField>
-              <div className="grid gap-3 sm:col-span-full sm:grid-cols-2">
                 {kind !== "vendor" && (
                   <TextField
                     label="Seats at least"
-                    hint="Venues only."
+                    hint={kind ? undefined : "Venues only."}
                     name="seated"
                     inputMode="numeric"
                     autoComplete="off"
@@ -441,7 +511,7 @@ export async function CandidateDirectory({
                 )}
                 <TextField
                   label={`Costs at most (${currency})`}
-                  hint="Compares prices quoted for the whole event."
+                  hint="Whole-event prices."
                   name="price"
                   inputMode="decimal"
                   autoComplete="off"
@@ -449,46 +519,71 @@ export async function CandidateDirectory({
                   error={errors.maxPrice}
                 />
               </div>
-              <label className={checkbox}>
-                <input
-                  type="checkbox"
-                  name="favorites"
-                  value="1"
-                  defaultChecked={filters.favoritesOnly}
-                  className="size-5"
-                />
-                Favorites only
-              </label>
-              <label className={checkbox}>
-                <input
-                  type="checkbox"
-                  name="unknown"
-                  value="1"
-                  defaultChecked={filters.includeUnknown}
-                  className="size-5"
-                />
-                Also show ones where the price or capacity isn&apos;t known
-              </label>
-            </div>
-          </details>
-        </form>
+            </fieldset>
+            <fieldset className="space-y-1">
+              <legend className={groupHeading}>Show</legend>
+              <div className="flex flex-wrap gap-x-6">
+                <label className={checkbox}>
+                  <input
+                    type="checkbox"
+                    name="favorites"
+                    value="1"
+                    defaultChecked={filters.favoritesOnly}
+                    className="size-5 accent-action-secondary"
+                  />
+                  Favorites only
+                </label>
+                <label className={checkbox}>
+                  <input
+                    type="checkbox"
+                    name="unknown"
+                    value="1"
+                    defaultChecked={filters.includeUnknown}
+                    className="size-5 accent-action-secondary"
+                  />
+                  Also show ones where the price or capacity isn&apos;t known
+                </label>
+              </div>
+            </fieldset>
+            <p className="text-body-sm text-ink-muted">
+              Fit checks use saved location, seated capacity and whole-event price.{" "}
+              <Link href={`${base}/settings/planning-preferences`} className={link}>
+                Planning preferences
+              </Link>
+              {anyPlaces && (
+                <>
+                  {" · "}
+                  <Link href={`${base}/settings/regions`} className={link}>
+                    Manage regions
+                  </Link>
+                </>
+              )}
+            </p>
+          </div>
+        </FilterBar>
       )}
 
       {all.length === 0 ? (
-        <Card>
-          <CardTitle>
-            {kind ? `Save a ${kind} you love` : "Save a venue or vendor you love"}
-          </CardTitle>
-          <p className="mt-2 text-body-md text-ink-muted">
-            Add a link or enter the details yourself. We don&apos;t list or rate businesses, so
-            everything here comes from you.
+        <CollectionEmpty
+          kind="none"
+          title={
+            kind === "venue"
+              ? "No venues saved yet"
+              : kind === "vendor"
+                ? "No vendors saved yet"
+                : "No venues or vendors saved yet"
+          }
+          testId="candidate-empty"
+        >
+          <p>
+            {canManage
+              ? `Save one with a link to their website, or just a name. We don’t list or rate businesses, so everything here comes from you.`
+              : "We don’t list or rate businesses, so everything here comes from the people planning."}
           </p>
           {!canManage && (
-            <p className="mt-3 text-body-md text-ink-muted">
-              You can view this list. Ask the workspace owner to add venues and vendors.
-            </p>
+            <p className="mt-2">You can view this list. Ask the workspace owner to add {noun}s.</p>
           )}
-        </Card>
+        </CollectionEmpty>
       ) : (
         <SelectionScope
           enabled={comparable}
@@ -497,26 +592,26 @@ export async function CandidateDirectory({
           initial={picked}
         >
           <section aria-labelledby="results-heading" className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex min-w-0 flex-col items-start">
-                <h2 id="results-heading" className="font-serif text-headline-sm">
-                  {filtered ? "Matching" : "Saved"}{" "}
-                  <span className="text-body-md text-ink-muted" data-testid="result-count">
-                    ({matches.length})
-                  </span>
-                </h2>
+            {/* The heading's count line already says how many are saved, so the list heading is
+                spoken only, unless a filter narrows the list. */}
+            <div className="flex flex-wrap items-center justify-between gap-3 empty:hidden">
+              <h2
+                id="results-heading"
+                className={filtered ? "font-serif text-headline-sm" : "sr-only"}
+              >
+                {filtered ? "Matching" : `Saved ${kind ? `${kind}s` : "venues and vendors"}`}{" "}
+                <span className="text-body-md text-ink-muted" data-testid="result-count">
+                  ({matches.length})
+                </span>
+              </h2>
+              <div className="flex min-w-0 basis-full flex-col items-start">
                 {comparable && layout !== "table" && matches.length > 0 && (
                   <SelectAllCheckbox shownIds={shownIds} />
                 )}
+                {comparable && kind && matches.length > 0 && (
+                  <SelectionHint kind={kind} saved={all.length} canManage={canManage} />
+                )}
               </div>
-              <ViewToggle
-                label={
-                  kind === "venue" ? "Venue view" : kind === "vendor" ? "Vendor view" : "Saved view"
-                }
-                path={path}
-                query={viewQuery}
-                view={layout}
-              />
             </div>
             <div aria-live="polite" className="empty:hidden">
               {hiddenUnknown > 0 && (
@@ -530,14 +625,13 @@ export async function CandidateDirectory({
               )}
             </div>
             {matches.length === 0 ? (
-              <Card>
-                <p className="text-body-md">Nothing matches those filters.</p>
-                <p className="mt-2">
-                  <a href={clearHref} className={link}>
-                    Clear filters
-                  </a>
-                </p>
-              </Card>
+              <CollectionEmpty
+                kind="no-matches"
+                title={`No ${kind ? `${kind}s` : "venues or vendors"} match.`}
+                criteria={criteria}
+                clearHref={clearHref}
+                testId="candidate-empty"
+              />
             ) : layout === "table" ? (
               <div className="space-y-2">
                 {tableSort && (
@@ -548,9 +642,13 @@ export async function CandidateDirectory({
                     <span>
                       Sorted by{" "}
                       {
-                        { name: "name", stage: "stage", price: "price", score: "score" }[
-                          tableSort.key
-                        ]
+                        {
+                          name: "name",
+                          stage: "status",
+                          availability: "availability",
+                          price: "price",
+                          score: "score",
+                        }[tableSort.key]
                       }
                       , {tableSort.dir === "asc" ? "ascending" : "descending"}
                     </span>
@@ -588,7 +686,8 @@ export async function CandidateDirectory({
                               "name",
                               kind ? (kind === "venue" ? "Venue" : "Vendor") : "Venue or vendor",
                             ],
-                            ["stage", "Stage"],
+                            ["stage", "Status"],
+                            ["availability", "Availability"],
                             ["price", "Price and capacity"],
                             ["score", kind === "vendor" ? "Fit" : "Score and fit"],
                             ["source", "Source"],
@@ -654,8 +753,10 @@ export async function CandidateDirectory({
                           layout="table"
                           showKind={kind === undefined}
                           comparable={comparable}
+                          back={back}
+                          label={labels.get(c.id)}
                           photoPreviews={photoPreviews}
-                          targets={{ ...settings, regions: settings.planningPreferences.regions }}
+                          targets={fitTargets(settings)}
                           scorecard={
                             c.kind === "venue"
                               ? {
@@ -707,8 +808,11 @@ export async function CandidateDirectory({
                       layout={layout}
                       showKind={kind === undefined}
                       comparable={comparable}
+                      back={back}
+                      label={labels.get(c.id)}
+                      spacing={spacing}
                       photoPreviews={photoPreviews}
-                      targets={{ ...settings, regions: settings.planningPreferences.regions }}
+                      targets={fitTargets(settings)}
                       scorecard={
                         c.kind === "venue"
                           ? {
@@ -727,6 +831,7 @@ export async function CandidateDirectory({
                 options={selectOptions}
                 shownIds={shownIds}
                 comparePath={`${path}/compare`}
+                listQuery={candidateListQuery(viewQuery)}
                 kind={kind ?? "venue"}
                 workspaceId={access.wedding.id}
                 canManage={canManage}
@@ -737,6 +842,23 @@ export async function CandidateDirectory({
         </SelectionScope>
       )}
     </div>
+  );
+}
+
+/**
+ * The Add button's face. On a single-kind list phones show "+ Add" so the title and the button
+ * share a row at 320px; the accessible name stays "Add a venue" (the visible word starts it). All
+ * saved has two, so each keeps its noun.
+ */
+function addLabel(noun: "venue" | "vendor", both: boolean): ReactNode {
+  if (both) return `Add a ${noun}`;
+  return (
+    <>
+      <Plus aria-hidden="true" className="size-4 sm:hidden" />
+      <span>
+        Add<span className="sr-only sm:not-sr-only">&nbsp;a {noun}</span>
+      </span>
+    </>
   );
 }
 

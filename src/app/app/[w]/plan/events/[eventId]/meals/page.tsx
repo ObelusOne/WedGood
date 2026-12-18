@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Card, CardTitle } from "@/components/ui/card";
+import { liveMealNote } from "@/domain/seating/overview";
 import { actorFor } from "@/domain/attention/history";
 import { todayInZone } from "@/domain/dates/date-only";
 import { cateringBookings } from "@/domain/events/catering";
@@ -188,6 +190,9 @@ export default async function EventMealPlanPage({
                   </li>
                 ))}
               </ul>
+              <p className="text-body-sm text-ink-muted" data-testid="live-meal-note">
+                {liveMealNote(currentGuarantee?.count ?? null)}
+              </p>
               {counts.yesWithoutMeal > 0 && (
                 <p className="text-body-md">
                   {counts.yesWithoutMeal} attending{" "}
@@ -230,75 +235,88 @@ export default async function EventMealPlanPage({
     },
   ].filter((g) => g.guests.length > 0 || g.id !== "none");
 
+  const setupCard = (
+    <Card key="setup" as="section" aria-labelledby="meals-heading" className="space-y-4">
+      <CardTitle id="meals-heading">Meal choices</CardTitle>
+      <p className="text-body-md text-ink-muted">
+        Every guest invited to {label.name} is asked to pick one of these on their RSVP. With no
+        choices, guests aren&apos;t asked about a meal.
+      </p>
+      {meals.length > 0 && (
+        <ul className="space-y-2" data-testid="meal-options">
+          {meals.map((m) => (
+            <li key={m.id}>
+              <MealToggle workspaceId={wid} option={m} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <MealOptionForm workspaceId={wid} eventId={eventId} />
+    </Card>
+  );
+
+  const eatingCard = (
+    <Card key="eating" as="section" aria-labelledby="who-eats-heading" className="space-y-4">
+      <CardTitle id="who-eats-heading">Who&apos;s eating what</CardTitle>
+      <p className="text-body-sm text-ink-muted" data-testid="live-meal-note">
+        {liveMealNote(currentGuarantee?.count ?? null)}
+      </p>
+      {counts && (
+        <p className="text-body-md" data-testid="meal-plan-summary">
+          {counts.yes} attending
+          {counts.yesWithoutMeal > 0
+            ? `, ${counts.yesWithoutMeal} still ${counts.yesWithoutMeal === 1 ? "needs" : "need"} to choose.`
+            : counts.yes > 0
+              ? ", every one has chosen."
+              : "."}
+        </p>
+      )}
+      {attending.length === 0 ? (
+        <p className="text-body-md text-ink-muted">No one has said they&apos;re attending yet.</p>
+      ) : (
+        <div className="space-y-4">
+          {groups.map((group) => (
+            <section key={group.id} aria-labelledby={`meal-${group.id}`}>
+              <h3 id={`meal-${group.id}`} className="text-label-lg font-semibold wrap-anywhere">
+                {group.title} · {group.guests.length}
+              </h3>
+              {group.guests.length === 0 ? (
+                <p className="text-body-md text-ink-muted">No one yet.</p>
+              ) : (
+                <ul className="text-body-md">
+                  {group.guests.map((g) => (
+                    <li key={g.id} className="wrap-anywhere">
+                      {g.name}
+                      {g.plusOne ? " (plus-one)" : ""}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ))}
+        </div>
+      )}
+      <p>
+        <Link href={`${base}/guests/invitations?tab=event-${eventId}`} className={linkRow}>
+          Change a guest&apos;s answer on Invitations &amp; RSVPs
+        </Link>
+      </p>
+    </Card>
+  );
+
+  // RD-05F: once meals are offered, the live counts lead, then the locked caterer count, then the
+  // setup. With no meals yet, setting them up is the only thing to do here. The sections share one
+  // keyed list so the setup form stays mounted when it moves below the others after the first meal
+  // is added; otherwise its "Added" confirmation and focus would be lost.
+  const hasMeals = meals.length > 0;
   return (
     <div className="max-w-3xl space-y-5" data-testid="meal-plan">
-      <Card as="section" aria-labelledby="meals-heading" className="space-y-4">
-        <CardTitle id="meals-heading">Meal choices</CardTitle>
-        <p className="text-body-md text-ink-muted">
-          Every guest invited to {label.name} is asked to pick one of these on their RSVP. With no
-          choices, guests aren&apos;t asked about a meal.
-        </p>
-        {meals.length > 0 && (
-          <ul className="space-y-2" data-testid="meal-options">
-            {meals.map((m) => (
-              <li key={m.id}>
-                <MealToggle workspaceId={wid} option={m} />
-              </li>
-            ))}
-          </ul>
-        )}
-        <MealOptionForm workspaceId={wid} eventId={eventId} />
-      </Card>
-
-      {meals.length > 0 && (
-        <Card as="section" aria-labelledby="who-eats-heading" className="space-y-4">
-          <CardTitle id="who-eats-heading">Who&apos;s eating what</CardTitle>
-          {counts && (
-            <p className="text-body-md" data-testid="meal-plan-summary">
-              {counts.yes} attending
-              {counts.yesWithoutMeal > 0
-                ? `, ${counts.yesWithoutMeal} still ${counts.yesWithoutMeal === 1 ? "needs" : "need"} to choose.`
-                : counts.yes > 0
-                  ? ", every one has chosen."
-                  : "."}
-            </p>
-          )}
-          {attending.length === 0 ? (
-            <p className="text-body-md text-ink-muted">
-              No one has said they&apos;re attending yet.
-            </p>
-          ) : (
-            <div className="space-y-4">
-              {groups.map((group) => (
-                <section key={group.id} aria-labelledby={`meal-${group.id}`}>
-                  <h3 id={`meal-${group.id}`} className="text-label-lg font-semibold wrap-anywhere">
-                    {group.title} · {group.guests.length}
-                  </h3>
-                  {group.guests.length === 0 ? (
-                    <p className="text-body-md text-ink-muted">No one yet.</p>
-                  ) : (
-                    <ul className="text-body-md">
-                      {group.guests.map((g) => (
-                        <li key={g.id} className="wrap-anywhere">
-                          {g.name}
-                          {g.plusOne ? " (plus-one)" : ""}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              ))}
-            </div>
-          )}
-          <p>
-            <Link href={`${base}/guests/invitations?tab=event-${eventId}`} className={linkRow}>
-              Change a guest&apos;s answer on Invitations &amp; RSVPs
-            </Link>
-          </p>
-        </Card>
-      )}
-
-      {guarantee}
+      {[
+        hasMeals ? null : setupCard,
+        hasMeals ? eatingCard : null,
+        <Fragment key="guarantee">{guarantee}</Fragment>,
+        hasMeals ? setupCard : null,
+      ]}
     </div>
   );
 }

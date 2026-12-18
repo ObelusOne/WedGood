@@ -72,3 +72,53 @@ export function viewHref(
   next.set(VIEW_PARAM, view);
   return `${path}?${next}`;
 }
+
+/**
+ * Row spacing for the List view, chosen for one visit (`?spacing=compact`) and never saved.
+ * Comfortable is the default. Compact trims padding only; targets keep their size.
+ */
+export const ROW_SPACINGS = ["comfortable", "compact"] as const;
+export type RowSpacing = (typeof ROW_SPACINGS)[number];
+
+export const ROW_SPACING_LABELS: Record<RowSpacing, string> = {
+  comfortable: "Comfortable",
+  compact: "Compact",
+};
+
+export const SPACING_PARAM = "spacing";
+
+export function parseSpacing(value: unknown): RowSpacing {
+  const v = Array.isArray(value) ? value[0] : value;
+  return v === "compact" ? "compact" : "comfortable";
+}
+
+/**
+ * The link for a spacing choice, keeping every other query value. Comfortable is the default, so
+ * choosing it drops the parameter.
+ */
+export function spacingHref(
+  path: string,
+  query: Readonly<Record<string, string | readonly string[] | undefined>>,
+  spacing: RowSpacing,
+): string {
+  const next = new URLSearchParams();
+  for (const [key, raw] of Object.entries(query)) {
+    if (key === SPACING_PARAM) continue;
+    const value = typeof raw === "string" ? raw : raw?.[0];
+    if (value) next.set(key, value);
+  }
+  if (spacing === "compact") next.set(SPACING_PARAM, spacing);
+  const qs = next.toString();
+  return qs ? `${path}?${qs}` : path;
+}
+
+/** A link to `path` with only the given values that are set, in the order given. */
+export function queryHref(
+  path: string,
+  values: Readonly<Record<string, string | null | undefined>>,
+): string {
+  const next = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) if (value) next.set(key, value);
+  const qs = next.toString();
+  return qs ? `${path}?${qs}` : path;
+}

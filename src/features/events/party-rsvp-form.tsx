@@ -12,7 +12,9 @@ import {
   eventsForStep,
   openEvents,
   partyApplicableSteps,
+  partyCarryDraft,
   partyDraftFromFacts,
+  partyFirstUnfinishedStep,
   partyHotels,
   partyInitialStep,
   partyRemovedNames,
@@ -34,6 +36,8 @@ import {
   PLUS_ONE_NAME_MAX,
   questionPeople,
   RSVP_STEP_TITLES,
+  SEND_FAILED,
+  staleMessage,
   type DetailsDraft,
   type RsvpAnswer,
   type RsvpDraft,
@@ -60,6 +64,15 @@ import { ZonedDate } from "./zoned-date";
 const idle: PartyRsvpActionState = { status: "idle" };
 type Screen = RsvpStep | "closed" | "confirmation";
 
+/** A Send that never reaches the server (offline, dropped) keeps the page and every answer. */
+async function send(previous: PartyRsvpActionState, form: FormData): Promise<PartyRsvpActionState> {
+  try {
+    return await submitPartyRsvp(previous, form);
+  } catch {
+    return { status: "error", message: SEND_FAILED };
+  }
+}
+
 function toFacts(view: RsvpPartyView): PartyRsvpFacts {
   return { events: view.events.map((e) => ({ ...e, name: e.event.name })) };
 }
@@ -70,7 +83,7 @@ function toFacts(view: RsvpPartyView): PartyRsvpFacts {
  * writer, and it saves every event or none.
  */
 export function PartyRsvpForm({ token, initial }: { token: string; initial: RsvpPartyView }) {
-  const [state, formAction, pending] = useActionState(submitPartyRsvp, idle);
+  const [state, formAction, pending] = useActionState(send, idle);
   const [seen, setSeen] = useState(state);
   const [view, setView] = useState(initial);
   const [draft, setDraft] = useState<PartyDraft>(() => partyDraftFromFacts(toFacts(initial)));
@@ -78,6 +91,8 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
   const [focusKey, setFocusKey] = useState(0);
   const [problem, setProblem] = useState<PartyStepProblem | null>(null);
   const [notice, setNotice] = useState("");
+  // Why the last Send was refused. Cleared when the guest moves to another step.
+  const [alert, setAlert] = useState<string | null>(null);
   // Guests taken off the reply by the last Send, named on the confirmation (UX-09).
   const [removed, setRemoved] = useState<string[]>([]);
   const sending = useRef(false);
@@ -89,14 +104,31 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
     setSeen(state);
     if (state.status !== "idle") {
       const nextView = state.view ?? view;
+      const anyOpen = openEvents(toFacts(nextView)).length > 0;
+      let landing: Screen = state.status === "ok" ? "confirmation" : anyOpen ? "review" : "closed";
+      let landingProblem: PartyStepProblem | null = null;
+      let message = state.status === "error" ? state.message : null;
       setRemoved(state.status === "ok" ? partyRemovedNames(toFacts(view), draft) : []);
       if (state.view) {
         setView(state.view);
-        setDraft(partyDraftFromFacts(toFacts(state.view)));
+        // A refusal keeps the guest's answers where nobody else changed them (RD-05D).
+        if (state.status === "error" && anyOpen) {
+          const after = toFacts(state.view);
+          const carried = partyCarryDraft(toFacts(view), after, draft);
+          setDraft(carried.draft);
+          if (state.stale) message = staleMessage(carried.replaced);
+          const unfinished = partyFirstUnfinishedStep(after, carried.draft);
+          if (unfinished) {
+            landing = unfinished.step;
+            landingProblem = unfinished.problem;
+          }
+        } else {
+          setDraft(partyDraftFromFacts(toFacts(state.view)));
+        }
       }
-      const anyOpen = openEvents(toFacts(nextView)).length > 0;
-      setScreen(state.status === "ok" ? "confirmation" : anyOpen ? "review" : "closed");
-      setProblem(null);
+      setScreen(landing);
+      setProblem(landingProblem);
+      setAlert(message);
       setNotice("");
       setFocusKey((k) => k + 1);
     }
@@ -126,10 +158,10 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
   const steps = partyApplicableSteps(facts, draft);
   const stepInfo = (s: RsvpStep) => ({ number: steps.indexOf(s) + 1, count: steps.length });
   const answeredBefore = open.some((e) => e.members.some((m) => m.status !== "pending"));
-  const errorMessage = state.status === "error" ? state.message : null;
 
   const go = (to: Screen, announce = "") => {
     setProblem(null);
+    setAlert(null);
     setNotice(announce);
     setScreen(to);
     setFocusKey((k) => k + 1);
@@ -180,7 +212,7 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
     body = (
       <section className="space-y-5">
         <StepHeading title="Your reply" focusKey={focusKey} />
-        <ErrorMessage message={errorMessage} />
+        <ErrorMessage message={alert} />
         <p className="text-body-md">
           The reply date has passed for every event, so answers can&apos;t be changed here. Please
           contact the couple.
@@ -352,6 +384,9 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
               {p.name}
               {p.isPlusOne ? " (plus-one)" : ""}
             </legend>
+            {open.length > 1 && p.attending.length > 0 && (
+              <p className="text-body-sm text-ink-muted">Attending {listOf(p.attending)}</p>
+            )}
             <DetailsFields
               value={p.value}
               saved={p.saved}
@@ -543,7 +578,7 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
           step={stepInfo("review")}
           focusKey={focusKey}
         />
-        <ErrorMessage message={errorMessage} />
+        <ErrorMessage message={alert} />
         <ReviewSections facts={facts} draft={draft} byId={byId} />
         {notes.length > 0 && <p className="text-body-sm text-ink-muted">{notes.join(" ")}</p>}
         <div className="flex flex-wrap gap-x-4 gap-y-2">
@@ -596,12 +631,17 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
       <p aria-live="polite" className="sr-only">
         {notice}
       </p>
+      {/* Review and the closed summary show it under their heading; another step it lands on, here. */}
+      {screen !== "review" && screen !== "closed" && <ErrorMessage message={alert} />}
       {body}
     </div>
   );
 }
 
 const isEvent = (e: RsvpPartyEvent | undefined): e is RsvpPartyEvent => e !== undefined;
+
+const listOf = (names: readonly string[]) =>
+  names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 function EventTitle({ event }: { event: RsvpPartyEvent | undefined }) {
   if (!event) return null;

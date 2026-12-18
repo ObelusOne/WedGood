@@ -14,14 +14,28 @@ const t = (v: string | null | undefined) => (v ?? "").trim();
 
 export type BookingAllocation = { itemId: string; amountMinor: number };
 export type BookingInstallment = { dueOn: string; amountMinor: number; label: string | null };
+/** A budget cost the booking creates and covers in full (FLOW-1), instead of covering existing ones. */
+export type BookingNewCost = { categoryName: string; name: string };
+/** A deposit already paid when the booking is recorded: a record of money that moved, not a transfer. */
+export type BookingDeposit = { amountMinor: number; paidOn: string; method: string | null };
 export type BookingInput = {
   title: string;
   amountMinor: number;
   signedOn: string | null;
   allocations: BookingAllocation[];
   installments: BookingInstallment[];
+  /** Set when `coverMode` is "new"; then `allocations` is empty and the server covers the new cost. */
+  newCost: BookingNewCost | null;
+  deposit: BookingDeposit | null;
   confirmed: boolean;
 };
+
+/**
+ * What a form may offer. Amendments cover existing costs only and record payments separately;
+ * a new booking may also create its cost and record a deposit (`today` is the wedding's today).
+ */
+export type BookingOptions = { allowNewCost: boolean; deposit: { today: string } | null };
+const AMEND_OPTIONS: BookingOptions = { allowNewCost: false, deposit: null };
 
 /** Form fields: title, amount, signedOn, confirm, allocItem{n}/allocAmount{n}, dueOn{n}/instAmount{n}/instLabel{n}. */
 export type BookingField = string;
@@ -29,7 +43,16 @@ export type BookingParseResult =
   { ok: true; value: BookingInput } | { ok: false; errors: Record<BookingField, string> };
 
 export function bookingFieldNames(): string[] {
-  const names = ["title", "amount", "signedOn", "confirm"];
+  const names = [
+    "title",
+    "amount",
+    "signedOn",
+    "confirm",
+    "coverMode",
+    "newCostName",
+    "newCostCategory",
+  ];
+  names.push("depositAmount", "depositOn", "depositMethod");
   for (let n = 0; n < ALLOCATION_ROWS; n++) names.push(`allocItem${n}`, `allocAmount${n}`);
   for (let n = 0; n < INSTALLMENT_ROWS; n++)
     names.push(`dueOn${n}`, `instAmount${n}`, `instLabel${n}`);
@@ -46,6 +69,7 @@ export function parseBookingInput(
   raw: Record<string, string | null | undefined>,
   currency: string,
   validItemIds: ReadonlySet<string>,
+  options: BookingOptions = AMEND_OPTIONS,
 ): BookingParseResult {
   const errors: Record<string, string> = {};
   const title = t(raw.title).replace(/\s+/g, " ");
@@ -66,8 +90,20 @@ export function parseBookingInput(
   }
 
   const allocations: BookingAllocation[] = [];
+  let newCost: BookingNewCost | null = null;
+  const coverNew = options.allowNewCost && t(raw.coverMode) === "new";
+  if (coverNew) {
+    const name = t(raw.newCostName).replace(/\s+/g, " ");
+    const categoryName = t(raw.newCostCategory).replace(/\s+/g, " ");
+    if (name === "") errors.newCostName = "Give the budget cost a name, like the vendor's.";
+    else if (name.length > 160) errors.newCostName = "Keep the name under 160 characters.";
+    if (categoryName === "" || categoryName.length > 80) {
+      errors.newCostCategory = "Choose a budget category.";
+    }
+    if (!errors.newCostName && !errors.newCostCategory) newCost = { categoryName, name };
+  }
   const seen = new Set<string>();
-  for (let n = 0; n < ALLOCATION_ROWS; n++) {
+  for (let n = 0; n < (coverNew ? 0 : ALLOCATION_ROWS); n++) {
     const item = t(raw[`allocItem${n}`]);
     const amountText = t(raw[`allocAmount${n}`]);
     if (item === "" && amountText === "") continue;
@@ -77,7 +113,8 @@ export function parseBookingInput(
       continue;
     }
     if (!validItemIds.has(item)) {
-      errors[`allocItem${n}`] = "Choose one of your costs.";
+      errors[`allocItem${n}`] =
+        "That cost isn't available any more. It may have been booked meanwhile. Reload and choose again.";
       continue;
     }
     if (seen.has(item)) {
@@ -95,10 +132,15 @@ export function parseBookingInput(
     }
     allocations.push({ itemId: item, amountMinor: a });
   }
-  if (allocations.length === 0 && !Object.keys(errors).some((k) => k.startsWith("alloc"))) {
+  if (
+    !coverNew &&
+    allocations.length === 0 &&
+    !Object.keys(errors).some((k) => k.startsWith("alloc"))
+  ) {
     errors.allocItem0 = "Choose at least one cost this booking covers.";
   }
   if (
+    !coverNew &&
     amount !== undefined &&
     amount !== null &&
     !Object.keys(errors).some((k) => k.startsWith("alloc"))
@@ -131,6 +173,30 @@ export function parseBookingInput(
     installments.push({ dueOn: due, amountMinor: a, label: label === "" ? null : label });
   }
 
+  let deposit: BookingDeposit | null = null;
+  if (options.deposit) {
+    const amountText = t(raw.depositAmount);
+    const on = t(raw.depositOn);
+    const method = t(raw.depositMethod).replace(/\s+/g, " ");
+    if (amountText !== "") {
+      const a = money(amountText, currency);
+      if (a === undefined || a === null || a <= 0) {
+        errors.depositAmount = "Enter what you paid, like 2,500, or leave it blank.";
+      }
+      if (!isDateOnly(on) || on < "2000-01-01") errors.depositOn = "Enter the date you paid.";
+      else if (on > options.deposit.today) {
+        errors.depositOn =
+          "Only record money that has already moved. Add future dates to the schedule.";
+      }
+      if (method.length > 60) errors.depositMethod = "Keep this under 60 characters.";
+      if (!errors.depositAmount && !errors.depositOn && !errors.depositMethod) {
+        deposit = { amountMinor: a as number, paidOn: on, method: method === "" ? null : method };
+      }
+    } else if (method !== "") {
+      errors.depositAmount = "Enter what you paid, or clear how you paid.";
+    }
+  }
+
   if (t(raw.confirm) !== "yes") {
     errors.confirm = "Confirm that this is signed or agreed, so it's recorded as a commitment.";
   }
@@ -144,6 +210,8 @@ export function parseBookingInput(
       signedOn,
       allocations,
       installments,
+      newCost,
+      deposit,
       confirmed: true,
     },
   };

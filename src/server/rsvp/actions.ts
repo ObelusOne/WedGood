@@ -18,7 +18,13 @@ import {
 export type RsvpActionState =
   | { status: "idle" }
   | { status: "ok"; message: string; view: RsvpView }
-  | { status: "error"; message: string; view?: RsvpView };
+  | {
+      status: "error";
+      message: string;
+      view?: RsvpView;
+      /** The Send met a newer saved reply; the page keeps the guest's draft where it can (RD-05D). */
+      stale?: true;
+    };
 
 const uuid = z.uuid();
 const MAX_NAME = 120;
@@ -211,9 +217,11 @@ export async function submitRsvp(_: RsvpActionState, form: FormData): Promise<Rs
       const parsed = rsvpViewSchema.safeParse(again.data);
       if (parsed.success) view = toPublicView(parsed.data);
     }
-    return view
-      ? { status: "error", message: friendlyRsvpError(error), view }
-      : { status: "error", message: friendlyRsvpError(error) };
+    const message = friendlyRsvpError(error);
+    if (!view) return { status: "error", message };
+    return error.code === "55000"
+      ? { status: "error", message, view, stale: true }
+      : { status: "error", message, view };
   }
   if (data === null) {
     return { status: "error", message: "This link isn't working. Ask the couple for a new one." };

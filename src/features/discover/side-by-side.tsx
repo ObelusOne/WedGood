@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { fitTargets } from "./fit-targets";
 import type { ReactNode } from "react";
-import { ArrowLeft, Award, Info, MoveHorizontal, TriangleAlert, X } from "lucide-react";
+import { ArrowLeft, Award, Info, TriangleAlert, X } from "lucide-react";
 import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
 import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
@@ -14,8 +15,10 @@ import {
   allSame,
   bestIds,
   lowestPrice,
+  cleanSelectionBack,
   parseSideBySideIds,
-  sideBySideQuery,
+  selectionReturnHref,
+  sideBySideHref,
   SIDE_BY_SIDE_MAX,
   SIDE_BY_SIDE_MIN,
 } from "@/domain/candidates/side-by-side";
@@ -35,6 +38,10 @@ import { requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadCandidates, type CandidateRecord } from "@/server/candidates/queries";
 import { unscannedDownloadsAllowed } from "@/server/supabase/admin";
 import { loadWeddingSettings } from "@/server/workspace/queries";
+import type { NeedCell, NeedEstimate } from "@/domain/inclusions/compare";
+import type { NeedPrice } from "@/domain/inclusions/inclusions";
+import { needLabel } from "@/domain/inclusions/needs";
+import { loadNeedsComparison } from "@/server/inclusions/comparison";
 import { DifferencesScope } from "./differences-toggle";
 import { displayLocation, priceLabel } from "./format";
 
@@ -84,7 +91,9 @@ export async function SideBySide({
     .map((id) => byId.get(id))
     .filter((c): c is CandidateRecord => c !== undefined);
   const ids = picks.map((c) => c.id);
-  const changeHref = ids.length ? `${listPath}?picked=${ids.join(",")}` : listPath;
+  // Back to the list as it was left: same search, filters and layout, picks still ticked (RD-04C).
+  const listQuery = cleanSelectionBack(query.back);
+  const changeHref = selectionReturnHref(listPath, query.back, ids);
 
   const heading = (
     <WorkspacePageHeading
@@ -93,7 +102,7 @@ export async function SideBySide({
       actions={
         <Link href={changeHref} className={buttonClasses({ variant: "outline", size: "sm" })}>
           <ArrowLeft aria-hidden="true" className="size-4" />
-          {ids.length < SIDE_BY_SIDE_MAX ? `Add or change ${noun}s` : `Change ${noun}s`}
+          Back to the selection
         </Link>
       }
     />
@@ -127,7 +136,7 @@ export async function SideBySide({
   const currency = settings.baseCurrency;
   const weights = settings.venueScoreWeights;
   const target = settings.targetGuestCount;
-  const targets = { ...settings, regions: settings.planningPreferences.regions };
+  const targets = fitTargets(settings);
   const photoPreviews = unscannedDownloadsAllowed();
   const ranks = rankVenues(
     [...byId.values()].map((c) => ({ id: c.id, scores: c.scores })),
@@ -135,8 +144,100 @@ export async function SideBySide({
   );
   const removeHref = (id: string) => {
     const rest = ids.filter((x) => x !== id);
-    return `${comparePath}?${sideBySideQuery(rest)}`;
+    return sideBySideHref(comparePath, rest, listQuery);
   };
+
+  // ---- What's included (VEN-2): each need, and what a gap would cost from the couple's estimates.
+  const needs = await loadNeedsComparison(
+    access.wedding.id,
+    picks.map((c) => ({ key: c.id, candidate: c })),
+    candidates,
+    target,
+  );
+  const money = (amount: number) => formatMinor(amount, currency);
+  const priceNote = (price: NeedPrice | null) =>
+    !price || price.state === "unknown"
+      ? "price unknown"
+      : price.state === "partial"
+        ? `at least ${money(price.amountMinor)}`
+        : money(price.amountMinor);
+  const estimateNote = (e: NeedEstimate | null) =>
+    !e || e.amountMinor === null
+      ? "No estimate: price unknown"
+      : `${e.state === "partial" ? "At least " : ""}${money(e.amountMinor)} from your budget (${e.sources.join(", ")})`;
+  const needCell = (cell: NeedCell): Cell => {
+    if (cell.covered) {
+      const label = cell.byKind
+        ? "Covered (their job)"
+        : cell.status === "included"
+          ? "Included"
+          : cell.status === "must_use"
+            ? `Must use theirs${cell.price && cell.price.state !== "unknown" ? `, ${priceNote(cell.price)}` : ""}`
+            : `Extra cost, ${priceNote(cell.price)}`;
+      return { node: <span className="font-semibold">{label}</span>, text: label };
+    }
+    const head = cell.status === "not_offered" ? "Not offered" : "Not noted";
+    const note = estimateNote(cell.estimate);
+    return {
+      node: (
+        <>
+          <span className="text-ink-muted">{head}</span>
+          <span className="block text-body-sm">{note}</span>
+        </>
+      ),
+      text: `${head} ${note}`,
+    };
+  };
+  const includedRows: Row[] = needs.needs.length
+    ? [
+        ...needs.needs.map((key): Row => ({
+          key: `need-${key}`,
+          label: needLabel(key),
+          cells: picks.map((c) => needCell(needs.cells.get(c.id)!.get(key)!)),
+        })),
+        {
+          key: "uncovered",
+          label: "Left to arrange",
+          hint: "Needs each one doesn't cover, priced from budget costs you tagged with that need. Not added to their price.",
+          cells: picks.map((c): Cell => {
+            const u = needs.uncovered.get(c.id)!;
+            if (u.needs.length === 0) return plain("Nothing on this list");
+            const text = [
+              u.needs.map(needLabel).join(", "),
+              u.knownMinor > 0 &&
+                `About ${money(u.knownMinor)}${u.unknownCount > 0 ? " plus unknown costs" : ""}`,
+              u.knownMinor === 0 && "Price unknown",
+            ]
+              .filter(Boolean)
+              .join(". ");
+            return {
+              node: (
+                <>
+                  <span>{u.needs.map(needLabel).join(", ")}</span>
+                  <span className="block text-body-sm font-semibold">
+                    {u.knownMinor > 0
+                      ? `About ${money(u.knownMinor)}${u.unknownCount > 0 ? " plus unknown costs" : ""}`
+                      : "Price unknown"}
+                  </span>
+                </>
+              ),
+              text,
+            };
+          }),
+          best: {
+            ids: bestIds(
+              picks.map((c) => {
+                const u = needs.uncovered.get(c.id)!;
+                // Only fully known gaps can be set against each other.
+                return { id: c.id, value: u.unknownCount === 0 ? u.knownMinor : null };
+              }),
+              "low",
+            ),
+            label: "Least left to arrange",
+          },
+        },
+      ]
+    : [];
 
   // ---- Rows ---------------------------------------------------------------------------------
   const cost = lowestPrice(picks, currency);
@@ -186,7 +287,7 @@ export async function SideBySide({
   const fitRow: Row = {
     key: "fit",
     label: "Fit with your plans",
-    hint: "Checks your preferred region, guest target and overall budget.",
+    hint: "Checks your preferred region, guest target, airport travel time and overall budget.",
     cells: picks.map((c) => {
       const fit = planningFit(c, targets);
       if (fit.checks.length === 0) return muted("Set targets to check");
@@ -257,36 +358,74 @@ export async function SideBySide({
     },
   ];
 
-  const researchRows: Row[] = [
-    {
-      key: "source",
-      label: "Source",
-      cells: picks.map((c) =>
-        c.sourceUrl
-          ? {
-              node: (
-                <>
-                  <a
-                    href={c.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer nofollow"
-                    className={cn(link, "wrap-anywhere")}
-                  >
-                    {displayHost(c.sourceUrl)}
-                    <span className="sr-only"> (opens in a new tab)</span>
-                  </a>
-                  <span className="block text-body-sm text-ink-muted">
-                    {c.sourceCheckedOn
-                      ? `Checked ${shortDate(c.sourceCheckedOn)}`
-                      : "Not checked yet"}
-                  </span>
-                </>
-              ),
-              text: c.sourceUrl,
-            }
-          : muted("Entered by you"),
+  const sourceRow: Row = {
+    key: "source",
+    label: "Source",
+    cells: picks.map((c) =>
+      c.sourceUrl
+        ? {
+            node: (
+              <>
+                <a
+                  href={c.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  className={cn(link, "wrap-anywhere")}
+                >
+                  {displayHost(c.sourceUrl)}
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
+                <span className="block text-body-sm text-ink-muted">
+                  {c.sourceCheckedOn
+                    ? `Checked ${shortDate(c.sourceCheckedOn)}`
+                    : "Not checked yet"}
+                </span>
+              </>
+            ),
+            text: c.sourceUrl,
+          }
+        : muted("Entered by you"),
+    ),
+  };
+  const airportRow: Row = {
+    key: "airport",
+    label: "Airport travel",
+    ...(targets.airportMinutes !== undefined && {
+      hint: `Your limit is ${targets.airportMinutes} minutes.`,
+    }),
+    cells: picks.map((c) => {
+      if (c.airportMinutes === null) return muted("Not entered");
+      const limit = targets.airportMinutes;
+      const over = limit !== undefined && c.airportMinutes > limit;
+      return {
+        node: (
+          <>
+            <span className="font-semibold tabular-nums">{c.airportMinutes} minutes</span>
+            {limit !== undefined && (
+              <span
+                className={cn(
+                  "block text-body-sm",
+                  over ? "font-semibold text-status-danger-fg" : "text-ink-muted",
+                )}
+              >
+                {over ? `${c.airportMinutes - limit} over your limit` : "Within your limit"}
+              </span>
+            )}
+          </>
+        ),
+        text: String(c.airportMinutes),
+      };
+    }),
+    best: {
+      ids: bestIds(
+        picks.map((c) => ({ id: c.id, value: c.airportMinutes })),
+        "low",
       ),
+      label: "Shortest trip",
     },
+  };
+  const researchRows: Row[] = [
+    kind === "venue" ? airportRow : sourceRow,
     {
       key: "notes",
       label: "Your notes",
@@ -304,7 +443,7 @@ export async function SideBySide({
   const overview: Row[] = [
     {
       key: "stage",
-      label: "Progress",
+      label: "Status",
       cells: picks.map((c) => ({
         node:
           c.stage === "saved" ? (
@@ -333,38 +472,27 @@ export async function SideBySide({
         c.location ? plain(displayLocation(c.location)) : muted("Not entered"),
       ),
     },
-    ...(kind === "venue"
-      ? [
-          {
-            key: "availability",
-            label: "Your date",
-            cells: picks.map((c) => {
-              const label = availabilityLabel(c.availability);
-              return {
-                node: (
-                  <>
-                    <span
-                      className={cn(
-                        c.availability === "available" && "font-semibold text-action-secondary",
-                        c.availability === "unavailable" && "font-semibold text-status-danger-fg",
-                        c.availability === null && "text-ink-muted",
-                      )}
-                    >
-                      {label}
-                    </span>
-                    {c.availabilityNote && (
-                      <span className="block text-body-sm text-ink-muted">
-                        {c.availabilityNote}
-                      </span>
-                    )}
-                  </>
-                ),
-                text: `${label} ${c.availabilityNote ?? ""}`,
-              };
-            }),
-          },
-        ]
-      : []),
+    {
+      key: "availability",
+      label: "Your date",
+      cells: picks.map((c) => {
+        const label = availabilityLabel(c.availability);
+        return {
+          node: (
+            <span
+              className={cn(
+                c.availability === "available" && "font-semibold text-action-secondary",
+                c.availability === "unavailable" && "font-semibold text-status-danger-fg",
+                c.availability === null && "text-ink-muted",
+              )}
+            >
+              {label}
+            </span>
+          ),
+          text: label,
+        };
+      }),
+    },
   ];
 
   const count = (value: number | null, unit: string): Cell =>
@@ -477,6 +605,9 @@ export async function SideBySide({
   const sections: Section[] = [
     { key: "overview", title: "At a glance", rows: overview },
     { key: "cost", title: "Cost", rows: [priceRow, pricingNotes] },
+    ...(includedRows.length > 0
+      ? [{ key: "included", title: "What's included", rows: includedRows }]
+      : []),
     ...(kind === "venue" ? [{ key: "capacity", title: "Capacity", rows: capacity }] : []),
     { key: "fit", title: "Fit", rows: [fitRow] },
     ...(kind === "venue" ? [{ key: "scores", title: "Your scorecard", rows: scoreRows }] : []),
@@ -499,12 +630,12 @@ export async function SideBySide({
       .join(" · ");
 
   /** A column's heading: photo, name, place and a way to drop it. */
-  const columnHead = (c: CandidateRecord, compact: boolean) => (
+  const columnHead = (c: CandidateRecord) => (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="relative">
         <CollectionPhoto
           src={photo(c)}
-          className={cn("rounded-control", compact ? "h-20" : photo(c) ? "aspect-[3/2]" : "h-20")}
+          className={cn("rounded-control", photo(c) ? "aspect-[3/2]" : "h-20")}
         />
         <Link
           href={removeHref(c.id)}
@@ -596,7 +727,7 @@ export async function SideBySide({
                   scope="col"
                   className="sticky top-16 z-10 border-b border-border-hairline bg-canvas px-3 pb-3 text-left align-top font-normal"
                 >
-                  {columnHead(c, false)}
+                  {columnHead(c)}
                 </th>
               ))}
             </tr>
@@ -653,81 +784,84 @@ export async function SideBySide({
           })}
         </table>
 
-        {/* Phones: one attribute at a time, every value named, columns kept in line. */}
+        {/* Phones: the options stacked under each attribute, each value named; no sideways scroll. */}
         <div className="md:hidden" data-testid="side-by-side-stack">
-          {cols > 2 && (
-            <p className="mb-2 flex items-center gap-1.5 text-body-sm text-ink-muted">
-              <MoveHorizontal aria-hidden="true" className="size-4 shrink-0" />
-              Swipe sideways to see all {cols}.
-            </p>
-          )}
-          <div
-            className={cn(cols > 2 && "-mx-margin-mobile overflow-x-auto px-margin-mobile pb-2")}
-            role={cols > 2 ? "region" : undefined}
-            aria-label={cols > 2 ? "Comparison, scrolls sideways" : undefined}
-            tabIndex={cols > 2 ? 0 : undefined}
-          >
-            <div
-              className="grid gap-x-3"
-              style={{
-                gridTemplateColumns: `repeat(${cols}, minmax(${cols > 2 ? "8.5rem" : "0"}, 1fr))`,
-              }}
-            >
-              {picks.map((c) => (
-                <div key={c.id} className="pb-2">
-                  {columnHead(c, true)}
+          <ul className="space-y-2" aria-label={`${cols} ${noun}s compared`}>
+            {picks.map((c) => (
+              <li
+                key={c.id}
+                className="flex items-center gap-3 rounded-card border border-border-hairline bg-surface p-2"
+              >
+                <CollectionPhoto src={photo(c)} className="size-14 shrink-0 rounded-control" />
+                <div className="min-w-0 flex-1">
+                  <Link
+                    href={`${base}/discover/${c.id}`}
+                    className="font-serif text-headline-sm leading-tight wrap-anywhere text-ink decoration-action-emphasis underline-offset-4 hover:underline"
+                  >
+                    {c.name}
+                  </Link>
+                  {meta(c) && (
+                    <p className="text-body-sm wrap-anywhere text-ink-muted">{meta(c)}</p>
+                  )}
                 </div>
-              ))}
-              {sections.map((section) => {
-                const allSameSection = section.rows.every(sameRow);
-                return (
-                  <section
-                    key={section.key}
-                    aria-label={section.title}
+                <Link
+                  href={removeHref(c.id)}
+                  scroll={false}
+                  aria-label={`Remove ${c.name} from comparison`}
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:text-ink"
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {sections.map((section) => {
+            const allSameSection = section.rows.every(sameRow);
+            return (
+              <section
+                key={section.key}
+                aria-label={section.title}
+                className={cn(allSameSection && "group-data-[differences=only]/differences:hidden")}
+              >
+                <h2 className="pt-5 pb-1 font-serif text-headline-sm">{section.title}</h2>
+                {section.rows.map((row) => (
+                  <div
+                    key={row.key}
+                    data-same={sameRow(row) || undefined}
                     className={cn(
-                      "col-span-full grid grid-cols-subgrid",
-                      allSameSection && "group-data-[differences=only]/differences:hidden",
+                      "border-t border-border-hairline py-3",
+                      sameRow(row) && "group-data-[differences=only]/differences:hidden",
                     )}
                   >
-                    <h2 className="sticky left-0 col-span-full pt-5 pb-1 font-serif text-headline-sm">
-                      {section.title}
-                    </h2>
-                    {section.rows.map((row) => (
-                      <div
-                        key={row.key}
-                        data-same={sameRow(row) || undefined}
-                        className={cn(
-                          "col-span-full grid grid-cols-subgrid border-t border-border-hairline py-3",
-                          sameRow(row) && "group-data-[differences=only]/differences:hidden",
-                        )}
-                      >
-                        <h3 className="sticky left-0 col-span-full mb-1.5 text-label-lg font-semibold text-ink">
-                          {row.label}
-                          {row.hint && (
-                            <span className="block text-body-sm font-normal text-ink-muted">
-                              {row.hint}
-                            </span>
+                    <h3 className="mb-1.5 text-label-lg font-semibold text-ink">
+                      {row.label}
+                      {row.hint && (
+                        <span className="block text-body-sm font-normal text-ink-muted">
+                          {row.hint}
+                        </span>
+                      )}
+                    </h3>
+                    <ul className="space-y-1">
+                      {picks.map((c, i) => (
+                        <li
+                          key={c.id}
+                          className={cn(
+                            "grid min-w-0 grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)] gap-x-3 rounded-control bg-surface px-2 py-1.5",
+                            row.best?.ids.has(c.id) && "bg-status-confirmed-bg/40",
                           )}
-                        </h3>
-                        {picks.map((c, i) => (
-                          <div
-                            key={c.id}
-                            className={cn(
-                              "min-w-0 rounded-control bg-surface p-2",
-                              row.best?.ids.has(c.id) && "bg-status-confirmed-bg/40",
-                            )}
-                          >
-                            <p className="truncate text-label-sm text-ink-muted">{c.name}</p>
-                            {valueCell(row, c, i)}
-                          </div>
-                        ))}
-                      </div>
-                    ))}
-                  </section>
-                );
-              })}
-            </div>
-          </div>
+                        >
+                          <p className="pt-0.5 text-label-sm wrap-anywhere text-ink-muted">
+                            {c.name}
+                          </p>
+                          {valueCell(row, c, i)}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </section>
+            );
+          })}
         </div>
       </DifferencesScope>
 

@@ -22,6 +22,7 @@ import {
   modeLabel,
   warningLabels,
 } from "./format";
+import { needLabel } from "@/domain/inclusions/needs";
 import { LineForm, type LineFormDefaults } from "./line-form";
 import { ProposalForm } from "./proposal-form";
 import { ArchiveProposalForm, ProposalStatusForm, RemoveLineForm } from "./quote-actions";
@@ -39,6 +40,7 @@ const EMPTY_LINE: LineFormDefaults = {
   certainty: "quoted",
   includedIn: "",
   evidence: "",
+  need: "",
 };
 
 /**
@@ -55,7 +57,10 @@ export function QuoteDetail({
   canManageFiles,
   bookHref,
   listHref,
+  preferredIn = [],
 }: {
+  /** Live comparisons where this is the preferred quote. */
+  preferredIn?: { title: string; href: string }[];
   workspaceId: string;
   candidateId: string;
   quote: ProposalRecord;
@@ -89,6 +94,7 @@ export function QuoteDetail({
     certainty: l.certainty,
     includedIn: l.includedInLineId ?? "",
     evidence: l.evidence ?? "",
+    need: l.need ?? "",
   });
   const hiddenLine = { workspaceId, version: String(quote.version) };
   const hasLines = quote.lines.length > 0;
@@ -141,6 +147,23 @@ export function QuoteDetail({
             {quote.status === "declined" && <Badge tone="neutral">Passed</Badge>}
           </div>
           {meta.length > 0 && <p className="text-body-sm text-ink-muted">{meta.join(" · ")}</p>}
+          {preferredIn.length > 0 && (
+            <p className="text-body-md" data-testid="preferred-in">
+              <Badge tone="pending">Preferred quote</Badge> in{" "}
+              {preferredIn.map((p, i) => (
+                <span key={p.href}>
+                  {i > 0 && ", "}
+                  <Link
+                    href={p.href}
+                    className="font-semibold text-action-emphasis underline underline-offset-4"
+                  >
+                    {p.title}
+                  </Link>
+                </span>
+              ))}
+              . A preference only: not chosen or booked.
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {addCost}
@@ -279,6 +302,7 @@ export function QuoteDetail({
                   <p className="text-body-sm text-ink-muted">
                     {modeLabel(l.costMode)} ·{" "}
                     {lineBasisLabel(l, n, currency, parent?.description ?? null)}
+                    {l.need && <> · Covers {needLabel(l.need).toLowerCase()}</>}
                   </p>
                   {(!l.required ||
                     l.certainty === "estimated" ||

@@ -2,15 +2,53 @@
 
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { TrayButton, useTrayActionState, useTrayClose } from "@/components/ui/tray";
+import { partyRevocationEffects } from "@/domain/events/invitation-overview";
 import type { EventActionState } from "@/server/events/actions";
 import { createPartyLink, reissuePartyLink, revokePartyLink } from "@/server/events/party-actions";
 import { Feedback, Hidden, LinkList } from "./event-forms";
+import { EffectsList } from "./invitation-row-actions";
 
 const idle: EventActionState = { status: "idle" };
+
+/** Confirms revoking a link for all events, saying what stays (RD-05C). */
+function RevokePartyForm({
+  workspaceId,
+  party,
+  events,
+}: {
+  workspaceId: string;
+  party: { id: string; version: number };
+  events: readonly string[];
+}) {
+  const [state, action, pending] = useTrayActionState(revokePartyLink, idle);
+  const close = useTrayClose();
+  const effects = partyRevocationEffects(events);
+  return (
+    <form action={action} className="space-y-4">
+      <Hidden values={{ workspaceId, partyId: party.id, version: party.version }} />
+      <EffectsList changes={effects.changes} unchanged={effects.unchanged} />
+      {state.status === "error" && (
+        <p role="alert" className="text-body-md text-danger">
+          {state.message}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" variant="emphasis" disabled={pending}>
+          {pending ? "Revoking…" : "Revoke link"}
+        </Button>
+        <Button type="button" variant="outline" onClick={close}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
 
 /**
  * Make, replace or revoke one party's link for all events (UX-06). One component per party so a
  * link shown once after "Make one link" stays visible when the page refreshes with the new party.
+ * Revoking asks first (RD-05C).
  */
 export function PartyLinkControls({
   workspaceId,
@@ -18,12 +56,15 @@ export function PartyLinkControls({
   invitationIds,
   canCreate,
   party,
+  events,
 }: {
   workspaceId: string;
   label: string;
   invitationIds: string[];
   canCreate: boolean;
   party: { id: string; version: number } | null;
+  /** The events the household's own event links cover. */
+  events: readonly string[];
 }) {
   const [keyBase, setKeyBase] = useState(() => crypto.randomUUID());
   const [created, createAction, creating] = useActionState(
@@ -35,18 +76,10 @@ export function PartyLinkControls({
     idle,
   );
   const [reissued, reissueAction, reissuing] = useActionState(reissuePartyLink, idle);
-  const [revoked, revokeAction, revoking] = useActionState(revokePartyLink, idle);
-  const busy = creating || reissuing || revoking;
-  // The latest result wins: a revoke after a create hides the created link.
-  const [last, setLast] = useState<"create" | "reissue" | "revoke" | null>(null);
-  const shown =
-    last === "create"
-      ? created
-      : last === "reissue"
-        ? reissued
-        : last === "revoke"
-          ? revoked
-          : idle;
+  const busy = creating || reissuing;
+  // The latest result wins.
+  const [last, setLast] = useState<"create" | "reissue" | null>(null);
+  const shown = last === "create" ? created : last === "reissue" ? reissued : idle;
 
   return (
     <div className="space-y-3">
@@ -71,12 +104,14 @@ export function PartyLinkControls({
                 New link<span className="sr-only"> for all events for {label}</span>
               </Button>
             </form>
-            <form action={revokeAction} onSubmit={() => setLast("revoke")}>
-              <Hidden values={{ workspaceId, partyId: party.id, version: party.version }} />
-              <Button type="submit" variant="outline" disabled={busy}>
-                Revoke<span className="sr-only"> the link for all events for {label}</span>
-              </Button>
-            </form>
+            <TrayButton
+              label="Revoke"
+              ariaLabel={`Revoke the link for all events for ${label}`}
+              variant="outline"
+              title={`Revoke the link for all events for ${label}?`}
+            >
+              <RevokePartyForm workspaceId={workspaceId} party={party} events={events} />
+            </TrayButton>
           </>
         )}
       </div>

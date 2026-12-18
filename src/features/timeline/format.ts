@@ -35,3 +35,13 @@ export function zoneName(timeZone: string, at: Date = new Date()): string {
 export function kindLabel(kind: string): string {
   return EVENT_KIND_LABELS[kind as EventKind] ?? "Event";
 }
+
+/** "Sat, Jun 12" in the event's zone, for naming a day that is not today. */
+export function shortDayLabel(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(iso));
+}

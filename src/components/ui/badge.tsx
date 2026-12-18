@@ -17,15 +17,19 @@ export function Badge({
   tone = "neutral",
   children,
   className,
+  sentence = false,
 }: {
   tone?: BadgeTone;
   children: ReactNode;
   className?: string;
+  /** A warning worded as a sentence: wraps on a narrow screen and keeps its own case. */
+  sentence?: boolean;
 }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-label-md font-semibold whitespace-nowrap uppercase",
+        "inline-flex items-center gap-1.5 px-3 py-1 text-label-md font-semibold",
+        sentence ? "rounded-control" : "rounded-full whitespace-nowrap uppercase",
         tones[tone],
         className,
       )}

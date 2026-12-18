@@ -3,27 +3,21 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
-import { TrayButton } from "@/components/ui/tray";
+import { CollectionPhoto } from "@/components/ui/collection-photo";
 import { categoryOptions } from "@/domain/collections/categories";
 import { Card, CardTitle } from "@/components/ui/card";
-import { IMAGE_MIME_TYPES, RIGHTS_SHORT, displayHost } from "@/domain/design/board";
-import {
-  AddItemForm,
-  ArchiveBoardForm,
-  EditBoardForm,
-  EditItemForm,
-  FavoriteButton,
-  MoveButtons,
-  RemoveItemForm,
-  UploadImageForm,
-} from "@/features/design/design-forms";
+import { RIGHTS_SHORT, displayHost } from "@/domain/design/board";
+import { AddInspiration } from "@/features/design/add-inspiration";
+import { BoardMenu } from "@/features/design/board-menu";
+import { ArchiveBoardForm, EditBoardForm, FavoriteButton } from "@/features/design/design-forms";
+import { ItemMenu } from "@/features/design/item-menu";
 import { CommentsSection } from "@/features/comments/comments-section";
 import { Swatches } from "@/features/design/swatches";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadBoard, loadBoardCategories, loadVendorOptions } from "@/server/design/queries";
 import { unscannedDownloadsAllowed } from "@/server/supabase/admin";
 
-export const metadata: Metadata = { title: "Design board" };
+export const metadata: Metadata = { title: "Mood board" };
 
 const link = "font-semibold text-action-emphasis underline underline-offset-4";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -56,67 +50,66 @@ export default async function BoardPage({
   const favoriteCount = board.items.filter((i) => i.favorite).length;
   const shown = favoritesOnly ? board.items.filter((i) => i.favorite) : board.items;
 
+  const cover = previews && board.previewItemId ? board.previewItemId : null;
+
   return (
-    <div className="max-w-4xl space-y-8">
-      <header className="workspace-page-summary space-y-3">
-        <p>
-          <Link href={base} className={`${link} inline-flex min-h-11 items-center`}>
-            All boards
-          </Link>
-        </p>
+    <div className="max-w-4xl space-y-6">
+      {cover && (
+        <CollectionPhoto
+          src={`${base}/${board.id}/image/${cover}`}
+          loading="eager"
+          collapseWhenMissing
+          className="aspect-[16/9] rounded-card sm:aspect-[2/1] md:aspect-[3/1]"
+        />
+      )}
+
+      <header className="space-y-3">
         {(board.category || !canEdit) && (
           <div className="flex flex-wrap gap-2">
             {board.category && <Badge tone="neutral">{board.category}</Badge>}
             {!canEdit && <Badge tone="neutral">View only</Badge>}
           </div>
         )}
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          {board.title}
-        </h1>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <h1 className="min-w-0 flex-1 basis-56 font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
+            {board.title}
+          </h1>
+          {canEdit && (
+            <div className="flex items-center gap-1">
+              <AddInspiration workspaceId={wid} boardId={board.id} vendors={vendors} />
+              <BoardMenu
+                name={board.title}
+                editForm={
+                  <EditBoardForm
+                    workspaceId={wid}
+                    boardId={board.id}
+                    version={board.version}
+                    title={board.title}
+                    description={board.description ?? ""}
+                    palette={board.palette.join(" ")}
+                    category={board.category ?? ""}
+                    categories={categories}
+                    coverItemId={board.coverItemId ?? ""}
+                    images={board.items.filter((item) => item.kind === "image")}
+                  />
+                }
+                archiveForm={
+                  <ArchiveBoardForm
+                    workspaceId={wid}
+                    boardId={board.id}
+                    version={board.version}
+                    basePath={base}
+                  />
+                }
+              />
+            </div>
+          )}
+        </div>
         {board.description && (
           <p className="text-body-lg wrap-anywhere text-ink-muted">{board.description}</p>
         )}
         <Swatches colors={board.palette} />
       </header>
-
-      {canEdit && (
-        <div className="flex flex-wrap gap-2">
-          <TrayButton label="Add image" title="Add an image">
-            <UploadImageForm
-              workspaceId={wid}
-              boardId={board.id}
-              vendors={vendors}
-              accept={IMAGE_MIME_TYPES.join(",")}
-            />
-          </TrayButton>
-          <TrayButton label="Save a link" title="Save a link" variant="outline">
-            <AddItemForm workspaceId={wid} boardId={board.id} kind="link" vendors={vendors} />
-          </TrayButton>
-          <TrayButton label="Add a note" title="Add a note" variant="outline">
-            <AddItemForm workspaceId={wid} boardId={board.id} kind="note" vendors={vendors} />
-          </TrayButton>
-          <TrayButton label="Edit board" title="Edit board" variant="outline">
-            <EditBoardForm
-              workspaceId={wid}
-              boardId={board.id}
-              version={board.version}
-              title={board.title}
-              description={board.description ?? ""}
-              palette={board.palette.join(" ")}
-              category={board.category ?? ""}
-              categories={categories}
-              coverItemId={board.coverItemId ?? ""}
-              images={board.items.filter((item) => item.kind === "image")}
-            />
-            <ArchiveBoardForm
-              workspaceId={wid}
-              boardId={board.id}
-              version={board.version}
-              basePath={base}
-            />
-          </TrayButton>
-        </div>
-      )}
 
       <nav aria-label="Board view" className="flex flex-wrap gap-4">
         <Link
@@ -149,7 +142,7 @@ export default async function BoardPage({
             {favoritesOnly
               ? "Mark an item as a favourite and it will show up here."
               : canEdit
-                ? "Add a photo, link or note to get started."
+                ? "Use Add inspiration for a photo, a link or a note."
                 : "Nothing has been added to this board yet."}
           </p>
         </Card>
@@ -164,16 +157,11 @@ export default async function BoardPage({
               <Card as="article" className="h-full space-y-3 p-4 sm:p-4">
                 {item.kind === "image" &&
                   (previews ? (
-                    <>
-                      {/* Auth-gated route that streams private bytes; next/image can't fetch it. */}
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={`${base}/${board.id}/image/${item.id}`}
-                        alt={item.title}
-                        loading="lazy"
-                        className="aspect-[4/3] w-full rounded-control object-cover"
-                      />
-                    </>
+                    <CollectionPhoto
+                      src={`${base}/${board.id}/image/${item.id}`}
+                      alt={item.title}
+                      className="aspect-[4/3] rounded-control"
+                    />
                   ) : (
                     <div className="flex aspect-[4/3] items-center justify-center rounded-control bg-status-neutral-bg p-3 text-center text-body-sm text-status-neutral-fg">
                       Preview off · {item.title}
@@ -210,54 +198,33 @@ export default async function BoardPage({
                     : null}
                 </p>
                 {canEdit && (
-                  <div className="space-y-3 border-t border-border-hairline pt-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <FavoriteButton
-                        workspaceId={wid}
-                        itemId={item.id}
-                        version={item.version}
-                        favorite={item.favorite}
-                        title={item.title}
-                      />
-                      {!favoritesOnly && (
-                        <MoveButtons
-                          workspaceId={wid}
-                          itemId={item.id}
-                          title={item.title}
-                          first={index === 0}
-                          last={index === board.items.length - 1}
-                        />
-                      )}
-                    </div>
-                    <details className="space-y-3">
-                      <summary
-                        className={`${link} inline-flex min-h-11 cursor-pointer items-center`}
-                      >
-                        Edit or remove<span className="sr-only">: {item.title}</span>
-                      </summary>
-                      <div className="space-y-6 pt-3">
-                        <EditItemForm
-                          workspaceId={wid}
-                          vendors={vendors}
-                          item={{
-                            id: item.id,
-                            kind: item.kind,
-                            version: item.version,
-                            title: item.title,
-                            note: item.note ?? "",
-                            url: item.url ?? "",
-                            candidateId: item.candidateId ?? "",
-                            rights: item.rights,
-                          }}
-                        />
-                        <RemoveItemForm
-                          workspaceId={wid}
-                          itemId={item.id}
-                          version={item.version}
-                          title={item.title}
-                        />
-                      </div>
-                    </details>
+                  <div className="flex items-center justify-between gap-2 border-t border-border-hairline pt-3">
+                    <FavoriteButton
+                      workspaceId={wid}
+                      itemId={item.id}
+                      version={item.version}
+                      favorite={item.favorite}
+                      title={item.title}
+                    />
+                    <ItemMenu
+                      workspaceId={wid}
+                      vendors={vendors}
+                      position={
+                        favoritesOnly
+                          ? null
+                          : { first: index === 0, last: index === board.items.length - 1 }
+                      }
+                      item={{
+                        id: item.id,
+                        kind: item.kind,
+                        version: item.version,
+                        title: item.title,
+                        note: item.note ?? "",
+                        url: item.url ?? "",
+                        candidateId: item.candidateId ?? "",
+                        rights: item.rights,
+                      }}
+                    />
                   </div>
                 )}
               </Card>

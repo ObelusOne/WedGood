@@ -11,6 +11,8 @@ import { ProgressBar } from "@/components/ui/progress-bar";
 import { TrayButton } from "@/components/ui/tray";
 import { overlapNotes, placeTables, type FloorTable } from "@/domain/seating/floor";
 import { buildSeatingPlan, snapshotState } from "@/domain/seating/plan";
+import { liveMealNote, seatingCountsLine } from "@/domain/seating/overview";
+import { seatingProgress } from "@/domain/seating/progress";
 import { seatCards, tableCard } from "@/domain/seating/cards";
 import { suggestSeating } from "@/domain/seating/suggest";
 import { buildGuestViews } from "@/domain/seating/views";
@@ -146,36 +148,17 @@ export default async function SeatingPage({
           ? (place?.space?.name ?? null)
           : (place?.venue.name ?? null);
 
+  // RD-05F: the queue and the tables are one working view, so a guest is seated without switching,
+  // and the tentative-seating switch sits with the queue it changes. The old `?tab=tables`,
+  // `?tab=queue` and `?tab=options` links open it (an unknown tab falls back to the first).
   const tabs: SectionTab[] = [
-    { id: "tables", label: "Tables" },
-    { id: "queue", label: "Guests to seat" },
-    { id: "meals", label: "Meals and exports" },
+    { id: "seat", label: "Seat guests" },
+    { id: "meals", label: "Meals" },
     { id: "final", label: "Final plan" },
-    { id: "options", label: "Options" },
   ];
   const tab = resolveTab(tabParam, tabs);
-
-  const header = (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h2 id="seating-heading" className="font-serif text-headline-sm">
-          Seating plan
-        </h2>
-        <Link href={`${base}/seating`} className={`${link} inline-flex min-h-11 items-center`}>
-          All seating charts
-        </Link>
-      </div>
-      {drift && (
-        <DriftNote
-          locked={drift.locked}
-          yes={drift.yes}
-          waiting={drift.waiting}
-          href={`${eventPath}/meals#caterer-heading`}
-          testId="seating-drift-note"
-        />
-      )}
-    </>
-  );
+  const tabHref = (id: string) =>
+    `${seatingPath}?${new URLSearchParams({ ...(showList && { view: "list" }), tab: id })}`;
 
   const plan = buildSeatingPlan({
     guests: data.guests,
@@ -194,6 +177,44 @@ export default async function SeatingPage({
     meals: data.meals,
   });
   const state = snapshotState(layout);
+  const progress = seatingProgress({
+    state,
+    totals: plan.totals,
+    tableCount: plan.tables.length,
+  });
+
+  // The chart's state stays in view on every section: a finalized copy that has gone out of date
+  // is a decision waiting, not a detail of the Final plan section.
+  const header = (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        {/* On a phone the Section chooser already says Seating, so the heading is for screen readers. */}
+        <h2 id="seating-heading" className="sr-only font-serif text-headline-sm md:not-sr-only">
+          Seating plan
+        </h2>
+        <span data-testid="seating-status">
+          <Badge tone={progress.tone}>{progress.label}</Badge>
+        </span>
+        {state === "stale" && tab !== "final" && (
+          // The badge says it is out of date; Final plan explains what changed since.
+          <Link
+            href={tabHref("final")}
+            className={`${link} inline-flex min-h-11 items-center text-body-sm`}
+            data-testid="seating-stale"
+          >
+            Review the final plan
+          </Link>
+        )}
+      </div>
+      {/* On phones it moves to the end of the page, so the queue comes sooner. */}
+      <Link
+        href={`${base}/seating`}
+        className={`${link} hidden min-h-11 items-center md:inline-flex`}
+      >
+        All seating charts
+      </Link>
+    </div>
+  );
   const choices = plan.tables.map((t) => ({ id: t.id, label: t.label, open: t.open }));
   const shortBy = plan.totals.unassignedAccepted - plan.totals.openSeats;
   const tableVersion = new Map(data.tables.map((t) => [t.id, t.version]));
@@ -275,6 +296,30 @@ export default async function SeatingPage({
     </TrayButton>
   );
 
+  const warnings = [
+    ...(roomCapacity !== null && t.capacity > roomCapacity.value
+      ? [
+          <p key="room" role="status" className="text-body-md text-danger">
+            Your tables have {t.capacity} seats, which is more than the {roomCapacity.value}{" "}
+            {roomCapacity.source === "event" ? "this event is set up for" : `${roomName} holds`}.
+          </p>,
+        ]
+      : []),
+    ...(shortBy > 0
+      ? [
+          <p key="short" role="status" className="text-body-md text-danger">
+            You need {shortBy} more {shortBy === 1 ? "seat" : "seats"} for everyone who is
+            attending. Add a table or make one larger.
+          </p>,
+        ]
+      : []),
+    ...plan.issues.map((issue) => (
+      <p key={issue} role="alert" className="text-body-md text-danger">
+        {issue}
+      </p>
+    )),
+  ];
+
   const tablesSection = (
     <section aria-labelledby="tables" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -302,6 +347,17 @@ export default async function SeatingPage({
             </TrayButton>
           )}
         </div>
+      </div>
+      <div className="space-y-1">
+        <p className="text-body-md" data-testid="seating-counts">
+          {seatingCountsLine(t)}
+        </p>
+        {roomCapacity !== null && (
+          <p className="text-body-sm text-ink-muted" data-testid="room-capacity">
+            Tables seat {t.capacity} · {roomName}{" "}
+            {roomCapacity.source === "event" ? "is set up for" : "seats"} {roomCapacity.value}
+          </p>
+        )}
       </div>
       <nav aria-label="Seating view" className="flex gap-2">
         {[
@@ -440,7 +496,7 @@ export default async function SeatingPage({
   );
 
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="max-w-5xl space-y-4">
       {header}
       <SectionTabs
         label="Chart sections"
@@ -450,145 +506,133 @@ export default async function SeatingPage({
         keep={{ view: showList ? "list" : undefined }}
       />
 
-      {(tab === "tables" || tab === "queue") && (
-        <section aria-label="Totals">
-          <Card className="space-y-4">
-            <dl className="grid grid-cols-2 gap-4 sm:grid-cols-5">
-              {[
-                ["Attending", t.accepted],
-                ["Seated", t.confirmedSeated],
-                ["Still to seat", t.unassignedAccepted],
-                ["Open seats", t.openSeats],
-                ["Dietary notes", t.dietary],
-              ].map(([label, n]) => (
-                <div key={label}>
-                  <dt className="text-label-lg text-ink-muted">{label}</dt>
-                  <dd className="scroll-mt-24 font-serif text-headline-sm">{n}</dd>
-                </div>
-              ))}
-            </dl>
-            {(t.tentativeSeated > 0 || layout.allowTentative) && (
+      {tab === "seat" && warnings.length > 0 && (
+        // Conflicts stay above both columns, whichever comes first on the screen.
+        <div className="space-y-1" data-testid="seating-warnings">
+          {warnings}
+        </div>
+      )}
+
+      {tab === "seat" && (
+        // Phones: the queue and its table choice first, then the tables. Wide screens: side by side.
+        <div
+          className="grid gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:items-start"
+          data-testid="seat-workspace"
+        >
+          <section aria-labelledby="queue" className="space-y-3">
+            <h2 id="queue" className="scroll-mt-24 font-serif text-headline-sm">
+              Guests to seat ({plan.queue.length})
+            </h2>
+            {plan.tables.length === 0 && plan.queue.length > 0 && (
+              <p className="text-body-md text-ink-muted">Add a table, then seat your guests.</p>
+            )}
+            {plan.queue.length === 0 && (
               <p className="text-body-md text-ink-muted">
-                Tentative (waiting for an answer, not counted as seated): {t.tentativeSeated}
+                {t.accepted === 0
+                  ? "No one has said they are attending yet. Guests appear here when they accept."
+                  : "Everyone who is attending has a seat."}
               </p>
             )}
-            {roomCapacity !== null && (
-              <p className="text-body-md text-ink-muted" data-testid="room-capacity">
-                Tables seat {t.capacity} · {roomName}{" "}
-                {roomCapacity.source === "event" ? "is set up for" : "seats"} {roomCapacity.value}
-              </p>
-            )}
-            {roomCapacity !== null && t.capacity > roomCapacity.value && (
-              <p role="status" className="text-body-md text-danger">
-                Your tables have {t.capacity} seats, which is more than the {roomCapacity.value}{" "}
-                {roomCapacity.source === "event" ? "this event is set up for" : `${roomName} holds`}
+            {!layout.allowTentative && waitingUnseated > 0 && (
+              <p className="text-body-md text-ink-muted">
+                {waitingUnseated} {waitingUnseated === 1 ? "guest hasn't" : "guests haven't"}{" "}
+                answered yet. To hold seats for them while you plan, allow{" "}
+                <Link href="#tentative" className={link}>
+                  tentative seating
+                </Link>
                 .
               </p>
             )}
-            {shortBy > 0 && (
-              <p role="status" className="text-body-md text-danger">
-                You need {shortBy} more {shortBy === 1 ? "seat" : "seats"} for everyone who is
-                attending. Add a table or make one larger.
-              </p>
+            {plan.tables.length > 0 && plan.queueGroups.length > 0 && (
+              <div className="space-y-3">
+                <h3 className="text-label-lg font-semibold">Seat together</h3>
+                <ul className="space-y-3">
+                  {plan.queueGroups.map((group) => (
+                    <li
+                      key={group.key}
+                      className="space-y-2 rounded-card border border-border-hairline p-3"
+                    >
+                      <p className="font-semibold">{group.label}</p>
+                      <p className="text-body-md text-ink-muted">
+                        {group.guests.map((g) => g.name).join(", ")}
+                      </p>
+                      <SeatGroupForm
+                        workspaceId={wid}
+                        layoutId={layout.id}
+                        groupLabel={group.label}
+                        guests={group.guests}
+                        tables={choices}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
-            {plan.issues.map((issue) => (
-              <p key={issue} role="alert" className="text-body-md text-danger">
-                {issue}
-              </p>
-            ))}
-          </Card>
-        </section>
-      )}
-
-      {tab === "tables" && tablesSection}
-
-      {tab === "queue" && (
-        <section aria-labelledby="queue" className="space-y-3">
-          <h2 id="queue" className="scroll-mt-24 font-serif text-headline-sm">
-            Guests to seat ({plan.queue.length})
-          </h2>
-          {plan.tables.length === 0 && plan.queue.length > 0 && (
-            <p className="text-body-md text-ink-muted">Add a table below, then seat your guests.</p>
-          )}
-          {plan.queue.length === 0 && (
-            <p className="text-body-md text-ink-muted">
-              {t.accepted === 0
-                ? "No one has said they are attending yet. Guests appear here when they accept."
-                : "Everyone who is attending has a seat."}
-            </p>
-          )}
-          {!layout.allowTentative && waitingUnseated > 0 && (
-            <p className="text-body-md text-ink-muted">
-              {waitingUnseated} {waitingUnseated === 1 ? "guest hasn't" : "guests haven't"} answered
-              yet. To hold seats for them while you plan, turn on tentative seating under{" "}
-              <Link
-                href={`${seatingPath}${showList ? "?view=list&" : "?"}tab=options`}
-                className={link}
-              >
-                Options
-              </Link>
-              .
-            </p>
-          )}
-          {plan.tables.length > 0 && toSeat.length > 0 && (
-            <div className="space-y-2">
-              <TrayButton
-                label="Suggest seating"
-                title="Suggested seating"
-                description="A starting point for guests who have no seat yet."
-                variant="secondary"
-              >
-                <SuggestionPanel
-                  workspaceId={wid}
-                  layoutId={layout.id}
-                  revision={layout.revision}
-                  suggestion={suggestion}
-                />
-              </TrayButton>
-            </div>
-          )}
-          {plan.tables.length > 0 && plan.queueGroups.length > 0 && (
-            <div className="space-y-3">
-              <h3 className="text-label-lg font-semibold">Seat together</h3>
-              <ul className="space-y-3">
-                {plan.queueGroups.map((group) => (
-                  <li
-                    key={group.key}
-                    className="space-y-2 rounded-card border border-border-hairline p-3"
-                  >
-                    <p className="font-semibold">{group.label}</p>
-                    <p className="text-body-md text-ink-muted">
-                      {group.guests.map((g) => g.name).join(", ")}
-                    </p>
-                    <SeatGroupForm
-                      workspaceId={wid}
-                      layoutId={layout.id}
-                      groupLabel={group.label}
-                      guests={group.guests}
-                      tables={choices}
-                    />
+            <ul className="divide-y divide-border-hairline border-y border-border-hairline">
+              {toSeat.map((g) => {
+                const view = views.get(g.id);
+                return (
+                  // Name and table choice share a row when they fit; a long name wraps the choice below.
+                  <li key={g.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                      {guestLink(g.id, g.name)}
+                      {view && <GuestFlags view={view} />}
+                    </div>
+                    {plan.tables.length > 0 && (
+                      <div className="min-w-0 flex-1 basis-56">
+                        <SeatForm
+                          workspaceId={wid}
+                          layoutId={layout.id}
+                          guest={g}
+                          tables={choices}
+                          compact
+                        />
+                      </div>
+                    )}
                   </li>
-                ))}
-              </ul>
+                );
+              })}
+            </ul>
+            {plan.tables.length > 0 && toSeat.length > 0 && (
+              <div className="space-y-2">
+                <TrayButton
+                  label="Suggest seating"
+                  title="Suggested seating"
+                  description="A starting point for guests who have no seat yet."
+                  variant="outline"
+                  size="sm"
+                >
+                  <SuggestionPanel
+                    workspaceId={wid}
+                    layoutId={layout.id}
+                    revision={layout.revision}
+                    suggestion={suggestion}
+                  />
+                </TrayButton>
+              </div>
+            )}
+            <div
+              id="tentative"
+              className="scroll-mt-24 space-y-2 border-t border-border-hairline pt-3"
+              data-testid="tentative-seating"
+            >
+              <h3 className="text-label-lg font-semibold">
+                Tentative seating: {layout.allowTentative ? "on" : "off"}
+              </h3>
+              <p className="text-body-sm text-ink-muted">
+                Hold a seat for a guest who hasn&apos;t answered yet. They are counted apart and
+                never as seated.
+              </p>
+              <TentativeToggle
+                workspaceId={wid}
+                layoutId={layout.id}
+                version={layout.version}
+                allow={layout.allowTentative}
+              />
             </div>
-          )}
-          <ul className="space-y-3">
-            {toSeat.map((g) => {
-              const view = views.get(g.id);
-              return (
-                <li key={g.id} className="space-y-2 rounded-card border border-border-hairline p-3">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    {guestLink(g.id, g.name)}
-                    {view && <GuestFlags view={view} />}
-                  </div>
-                  {plan.tables.length > 0 && (
-                    <SeatForm workspaceId={wid} layoutId={layout.id} guest={g} tables={choices} />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+          </section>
+          {tablesSection}
+        </div>
       )}
 
       {tab === "meals" && (
@@ -597,6 +641,26 @@ export default async function SeatingPage({
             Meal report
           </h2>
           <Card className="space-y-3">
+            <div className="space-y-1" data-testid="live-meal-note">
+              <p className="text-body-md">{liveMealNote(drift?.locked ?? null)}</p>
+              {drift && (
+                <DriftNote
+                  locked={drift.locked}
+                  yes={drift.yes}
+                  waiting={drift.waiting}
+                  href={`${eventPath}/meals#caterer-heading`}
+                  testId="seating-drift-note"
+                />
+              )}
+              <p>
+                <Link
+                  href={`${eventPath}/meals#caterer-heading`}
+                  className={`${link} inline-flex min-h-11 items-center`}
+                >
+                  {drift ? "Caterer count" : "Lock a caterer count"}
+                </Link>
+              </p>
+            </div>
             {t.accepted === 0 ? (
               <p className="text-body-md text-ink-muted">Meal totals appear when guests accept.</p>
             ) : (
@@ -714,15 +778,14 @@ export default async function SeatingPage({
               )}
               {state === "current" && layout.finalizedAt && (
                 <p className="text-body-md">
-                  <Badge tone="confirmed">Finalized</Badge> {when(layout.finalizedAt)}. The plan
-                  hasn&apos;t changed since.
+                  Finalized {when(layout.finalizedAt)}. The plan hasn&apos;t changed since.
                 </p>
               )}
               {state === "stale" && layout.finalizedAt && (
                 <div role="status" className="space-y-1">
                   <p className="text-body-md">
-                    <Badge tone="pending">Out of date</Badge> Finalized {when(layout.finalizedAt)},
-                    but seating, an answer or a meal has changed since.
+                    Finalized {when(layout.finalizedAt)}, but seating, an answer or a meal has
+                    changed since.
                   </p>
                   {layout.frozen && (
                     <p className="text-body-sm text-ink-muted">
@@ -782,25 +845,11 @@ export default async function SeatingPage({
         </>
       )}
 
-      {tab === "options" && (
-        <section aria-labelledby="options" className="space-y-3">
-          <h2 id="options" className="scroll-mt-24 font-serif text-headline-sm">
-            Options
-          </h2>
-          <Card className="space-y-3">
-            <p className="text-body-md text-ink-muted">
-              Tentative seating lets you hold a table for guests who haven&apos;t answered yet. They
-              are counted separately and never as seated.
-            </p>
-            <TentativeToggle
-              workspaceId={wid}
-              layoutId={layout.id}
-              version={layout.version}
-              allow={layout.allowTentative}
-            />
-          </Card>
-        </section>
-      )}
+      <p className="md:hidden">
+        <Link href={`${base}/seating`} className={`${link} inline-flex min-h-11 items-center`}>
+          All seating charts
+        </Link>
+      </p>
     </div>
   );
 }

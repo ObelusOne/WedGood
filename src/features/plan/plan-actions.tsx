@@ -70,17 +70,26 @@ export function ArchiveTaskForm({
 
 export function ApplyRescheduleForm({
   workspaceId,
+  weddingDate,
   moves,
 }: {
   workspaceId: string;
-  moves: readonly { id: string; version: number }[];
+  /** The wedding date this review used; the server refuses the review if it has changed since. */
+  weddingDate: string | null;
+  moves: readonly { id: string; version: number; to: string | null }[];
 }) {
   const [state, action, pending] = useTrayActionState(applyReschedule, idle);
   return (
     <form action={action} className="space-y-2">
       <input type="hidden" name="workspaceId" value={workspaceId} />
+      <input type="hidden" name="weddingDate" value={weddingDate ?? ""} />
       {moves.map((m) => (
-        <input key={m.id} type="hidden" name="move" value={`${m.id}:${m.version}`} />
+        <input
+          key={`${m.id}:${m.version}`}
+          type="hidden"
+          name="move"
+          value={`${m.id}:${m.version}:${m.to ?? ""}`}
+        />
       ))}
       <Button type="submit" variant="primary" disabled={pending || moves.length === 0}>
         {pending ? "Updating…" : `Update ${moves.length} ${moves.length === 1 ? "date" : "dates"}`}
