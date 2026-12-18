@@ -10,9 +10,10 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { CHECKLIST_TEMPLATE } from "../src/domain/tasks/templates.ts";
+import { DEMO_PASSWORD, DEV_ACCOUNTS } from "../src/lib/dev-accounts.ts";
+import { REAL_CANDIDATES, REAL_CHECKED_ON } from "./seed-real-candidates.ts";
 
-const DEMO_PASSWORD = "local-demo-password-not-secret";
-const DEMO_USERS = ["alex.example@example.test", "morgan.example@example.test"] as const;
+const DEMO_USERS = DEV_ACCOUNTS.map((a) => a.email);
 
 type Stack = { apiUrl: string; publishableKey: string; secretKey: string };
 
@@ -37,9 +38,18 @@ function loadStack(): Stack {
   return { apiUrl: API_URL, publishableKey: PUBLISHABLE_KEY, secretKey: SECRET_KEY };
 }
 
+const SEED_WEDDING_NAME = "Example Wedding (fictional sample)";
+
+/**
+ * Seed dates are counted from this instant. On a re-run it becomes the day the sample wedding was
+ * first seeded, so every idempotent call repeats the original request exactly; counting from
+ * "today" would change the request on a later day and be refused as a reused idempotency key.
+ */
+let seedAnchorMs = Date.now();
+
 /** A demo wedding date ~400 days out (offset in days), so the checklist has past and future dates. */
 function seedDate(offsetDays = 400): string {
-  return new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
+  return new Date(seedAnchorMs + offsetDays * 86_400_000).toISOString().slice(0, 10);
 }
 
 async function main() {
@@ -67,20 +77,51 @@ async function main() {
 
   const owner = createClient(stack.apiUrl, stack.publishableKey, opts);
   const signIn = await owner.auth.signInWithPassword({
-    email: DEMO_USERS[0],
+    email: DEV_ACCOUNTS[0].email,
     password: DEMO_PASSWORD,
   });
   if (signIn.error) throw signIn.error;
 
-  const { data: weddingId, error } = await owner.rpc("create_wedding", {
-    p_name: "Example Wedding (fictional sample)",
-    p_timezone: "America/New_York",
-    p_base_currency: "USD",
-    p_date: seedDate(),
-    p_location: "Example City (fictional)",
-    p_idempotency_key: "seed-local-example-wedding",
-  });
-  if (error) throw error;
+  const { data: seeded, error: seededError } = await owner
+    .from("weddings")
+    .select("id, created_at")
+    .eq("name", SEED_WEDDING_NAME)
+    .eq("created_by", signIn.data.user.id)
+    .order("created_at")
+    .limit(1)
+    .maybeSingle();
+  if (seededError) throw seededError;
+  if (seeded) seedAnchorMs = Date.parse(seeded.created_at);
+
+  // Reuse the sample wedding when it exists: create_wedding's request hash has gained fields
+  // since older seeds ran, so repeating its idempotency key would be refused.
+  let weddingId: string;
+  if (seeded) {
+    weddingId = seeded.id;
+  } else {
+    const { data: created, error } = await owner.rpc("create_wedding", {
+      p_name: SEED_WEDDING_NAME,
+      p_timezone: "America/New_York",
+      p_base_currency: "USD",
+      p_date: seedDate(),
+      p_location: "Example City (fictional)",
+      p_idempotency_key: "seed-local-example-wedding",
+    });
+    if (error) throw error;
+    weddingId = String(created);
+  }
+
+  // A step whose idempotency key an earlier seed run already used has been done. When a later
+  // migration changed what an RPC hashes, repeating that key is refused as a "different request";
+  // for the seed that only means "already seeded", so it is skipped rather than failing the run.
+  const check = (label: string, r: { error: { message: string } | null }) => {
+    if (!r.error) return;
+    if (/idempotency key reused with different request/i.test(r.error.message)) {
+      console.log(`  ${label}: already seeded, skipped`);
+      return;
+    }
+    throw new Error(`${label}: ${r.error.message}`);
+  };
 
   // Checklist and a few tasks so the plan and dashboard have something to show.
   // Every call is idempotent, so re-running the seed changes nothing.
@@ -94,7 +135,7 @@ async function main() {
       offsetDays: t.offsetDays,
     })),
   });
-  if (gen.error) throw gen.error;
+  check("checklist", gen);
   const manual = [
     ["Example: call the florist", seedDate(-20)],
     ["Example: ask about parking", null],
@@ -106,7 +147,7 @@ async function main() {
       p_idempotency_key: `seed-local-task-${i}`,
       ...(due && { p_due_date: due }),
     });
-    if (r.error) throw r.error;
+    check(`task ${i}`, r);
   }
   const { data: first } = await owner
     .from("tasks")
@@ -121,14 +162,11 @@ async function main() {
       p_expected_version: first.version,
       p_done: true,
     });
-    if (r.error) throw r.error;
+    check("first task done", r);
   }
 
   // ---- Richer fictional data so populated screens can be reviewed (UX-06).
   // Everything here is labelled fictional, uses idempotency keys, and never resets anything.
-  const check = (label: string, r: { error: { message: string } | null }) => {
-    if (r.error) throw new Error(`${label}: ${r.error.message}`);
-  };
 
   // Guests: 12 fictional households, grouped and tagged.
   const FAMILIES: ReadonlyArray<readonly [string, readonly string[], string]> = [
@@ -562,6 +600,35 @@ async function main() {
     );
   }
 
+  // Real Hudson Valley venues and vendors (public listing facts only; see seed-real-candidates.ts).
+  for (const c of REAL_CANDIDATES) {
+    const venue = c.kind === "venue";
+    check(
+      `real candidate ${c.key}`,
+      await owner.rpc("create_candidate_with_profile", {
+        p_wedding: weddingId,
+        p_kind: c.kind,
+        p_category: c.category,
+        p_name: c.name,
+        p_location: `${c.town}, NY`,
+        p_notes: c.notes,
+        p_source_url: c.sourceUrl,
+        p_source_checked_on: REAL_CHECKED_ON,
+        p_idempotency_key: `seed-local-real-${c.key}`,
+        p_country_code: "US",
+        p_subdivision_code: "US-NY",
+        p_locality_name: c.town,
+        p_admin2_name: c.county,
+        p_address_source: "manual",
+        ...(c.street && { p_street_address: c.street }),
+        ...(c.postalCode && { p_postal_code: c.postalCode }),
+        ...(c.website && { p_contact_website: c.website }),
+        ...(venue && c.seated && { p_seated_capacity: c.seated }),
+        ...(venue && c.ceremony && { p_ceremony_capacity: c.ceremony }),
+      }),
+    );
+  }
+
   // Budget: suggested categories plus a few costs, one without an amount yet.
   // Same names as SUGGESTED_CATEGORIES in src/domain/budget/input.ts (that module uses the "@/"
   // alias, which plain Node cannot resolve, so the seed keeps its own copy).
@@ -632,7 +699,10 @@ async function main() {
 
   console.log(`Seeded local demo data. Workspace: /app/${String(weddingId)}`);
   console.log(`Sign in at http://localhost:3000/sign-in`);
-  console.log(`  email:    ${DEMO_USERS[0]}`);
+  console.log(
+    `  (under pnpm dev, use the "Developer shortcut" buttons there: one click, no typing)`,
+  );
+  console.log(`  email:    ${DEV_ACCOUNTS[0].email}`);
   console.log(`  password: ${DEMO_PASSWORD}  (local demo only)`);
   console.log(`Then open http://localhost:3000/app/${String(weddingId)}/plan`);
 }
