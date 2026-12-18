@@ -10,7 +10,7 @@ import {
   type TestUser,
 } from "../integration/helpers";
 
-// ADR-040: to-dos about a venue, vendor or event, and the floating quick add.
+// ADR-040: to-dos about a venue, vendor or event, and the masthead quick add.
 let stackUp = true;
 try {
   localStack();
@@ -72,6 +72,15 @@ async function taskLinks(wedding: string) {
     "select title, candidate_id, event_id from public.tasks where wedding_id=$1 and archived_at is null order by created_at",
     [wedding],
   );
+}
+
+/** Opens the quick add widget and chooses "Add to-do". */
+async function quickTodo(page: Page) {
+  await page.getByRole("button", { name: "Quick add", exact: true }).click();
+  await page
+    .getByRole("list", { name: "Quick add options" })
+    .getByRole("button", { name: "Add to-do" })
+    .click();
 }
 
 test("add a to-do from a venue's page, then filter the checklist to that venue", async ({
@@ -147,7 +156,7 @@ test("quick add from any page stays on the page and links to the record being vi
   // On a vendor page the to-do is linked to that vendor by default.
   await page.goto(`/app/${wedding}/discover/${vendor}`);
   const url = page.url();
-  await page.getByRole("button", { name: "Quick add a to-do" }).click();
+  await quickTodo(page);
   const dialog = page.getByRole("dialog", { name: "Add a to-do" });
   await expect(dialog.getByText(/Linked to Petal Co/)).toBeVisible();
   await expect(dialog.getByLabel(/^Task/)).toBeFocused();
@@ -157,11 +166,11 @@ test("quick add from any page stays on the page and links to the record being vi
   await expect(page.getByText("Task added.")).toBeVisible();
   await expect(dialog).toBeHidden();
   expect(page.url()).toBe(url);
-  await expect(page.getByRole("button", { name: "Quick add a to-do" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Quick add", exact: true })).toBeFocused();
 
   // On a page about nothing in particular it isn't linked; it can be pointed at an event.
   await page.goto(`/app/${wedding}/guests`);
-  await page.getByRole("button", { name: "Quick add a to-do" }).click();
+  await quickTodo(page);
   await expect(dialog.getByLabel("Related to")).toHaveValue("");
   await dialog.getByLabel(/^Task/).fill("Order the cake topper");
   await dialog.getByLabel("Related to").selectOption(`event:${event}`);
@@ -170,7 +179,7 @@ test("quick add from any page stays on the page and links to the record being vi
   await expect(page).toHaveURL(new RegExp(`/app/${wedding}/guests$`));
 
   // A second quick add right away is a new task, not a replay of the first.
-  await page.getByRole("button", { name: "Quick add a to-do" }).click();
+  await quickTodo(page);
   await dialog.getByLabel(/^Task/).fill("Order the cake topper");
   await dialog.getByRole("button", { name: "Add to-do" }).click();
   await expect(dialog).toBeHidden();
@@ -183,12 +192,14 @@ test("quick add from any page stays on the page and links to the record being vi
       ["Order the cake topper", null, null],
     ]);
 
-  // The event page lists its to-dos in the header.
+  // The event page lists its to-dos under Event details, whose summary counts them (RD-05E).
   await page.goto(`/app/${wedding}/plan/events/${event}`);
-  const todos = page.getByTestId("event-todos");
-  await todos.getByText("To-do for this event").click();
+  const details = page.getByTestId("event-details");
+  await details.locator("summary").getByText("1 open to-do").click();
+  const todos = details.getByTestId("event-todos");
+  await expect(todos.getByRole("heading", { name: "To-do for this event" })).toBeVisible();
   await expect(todos.getByText("Order the cake topper")).toBeVisible();
-  await page.getByRole("button", { name: "Quick add a to-do" }).click();
+  await quickTodo(page);
   await expect(dialog.getByLabel("Related to")).toHaveValue(`event:${event}`);
 });
 
@@ -209,7 +220,7 @@ test("viewers see linked to-dos but get no quick add", async ({ page }) => {
   await page.goto(`/app/${wedding}/discover/${venue}?tab=todos`);
   await expect(page.getByTestId("related-tasks").getByText("Confirm the menu")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add a to-do" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Quick add a to-do" })).toHaveCount(0);
+  await expect(page.getByTestId("quick-add")).toHaveCount(0);
 });
 
 for (const width of [320, 1280]) {
@@ -218,7 +229,7 @@ for (const width of [320, 1280]) {
     const { owner, wedding, venue } = await setup(`links-a11y-${width}`);
     await signInViaUi(page, owner);
     await page.goto(`/app/${wedding}/discover/${venue}?tab=todos`);
-    const fab = page.getByRole("button", { name: "Quick add a to-do" });
+    const fab = page.getByRole("button", { name: "Quick add", exact: true });
     await expect(fab).toBeVisible();
     const box = (await fab.boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(44);
@@ -228,7 +239,26 @@ for (const width of [320, 1280]) {
     );
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
+    // The open widget, then the to-do tray, both pass axe.
     await fab.click();
+    await expect(page.getByRole("button", { name: "Close quick add" })).toBeVisible();
+    // Once the slide-up has finished.
+    await expect(
+      page.locator(
+        "#" +
+          (await page
+            .getByRole("button", { name: "Close quick add" })
+            .getAttribute("aria-controls"))!,
+      ),
+    ).toHaveCSS("opacity", "1");
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    const panel = (await page.getByRole("list", { name: "Quick add options" }).boundingBox())!;
+    expect(panel.x).toBeGreaterThanOrEqual(0);
+    expect(panel.x + panel.width).toBeLessThanOrEqual(width);
+    await page
+      .getByRole("list", { name: "Quick add options" })
+      .getByRole("button", { name: "Add to-do" })
+      .click();
     await expect(
       page.getByRole("dialog", { name: "Add a to-do" }).getByLabel(/^Task/),
     ).toBeFocused();
@@ -243,3 +273,93 @@ for (const width of [320, 1280]) {
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   });
 }
+
+test("the quick add widget opens, turns into a close button and closes every way", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { owner, wedding } = await setup("quick-widget");
+  await sql("insert into public.budget_categories (wedding_id, name) values ($1, 'Flowers')", [
+    wedding,
+  ]);
+  await signInViaUi(page, owner);
+  await page.goto(`/app/${wedding}/plan`);
+
+  const fab = page.getByRole("button", { name: "Quick add", exact: true });
+  const menu = page.getByRole("list", { name: "Quick add options" });
+  await expect(fab).toHaveAttribute("aria-expanded", "false");
+  await expect(menu).toBeHidden();
+
+  // Open: every option the owner may use, in order, with the button now a close button.
+  await fab.click();
+  const close = page.getByRole("button", { name: "Close quick add" });
+  await expect(close).toHaveAttribute("aria-expanded", "true");
+  await expect(menu.getByRole("listitem")).toHaveText([
+    "Add to-do",
+    "Add venue",
+    "Add vendor",
+    "Add guest",
+    "Add event",
+    "Add cost",
+  ]);
+
+  // The × closes it; so does tapping away (without pressing what's underneath) and Escape.
+  await close.click();
+  await expect(menu).toBeHidden();
+  await fab.click();
+  await page.mouse.click(40, 300);
+  await expect(menu).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`/app/${wedding}/plan$`));
+  await fab.click();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(fab).toBeFocused();
+
+  // Keyboard: Tab from the button goes into the options.
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(menu.getByRole("button", { name: "Add to-do" })).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  // The other options open their page with its form already open.
+  for (const [option, dialog, path] of [
+    ["Add venue", "Add a venue", "/discover/venues"],
+    ["Add vendor", "Add a vendor", "/discover/vendors"],
+    ["Add guest", "Add a guest", "/guests"],
+    ["Add event", "Add an event", "/plan/events"],
+    ["Add cost", "Add a cost", "/plan/budget"],
+  ] as const) {
+    await fab.click();
+    await menu.getByRole("link", { name: option }).click();
+    await expect(page.getByRole("dialog", { name: dialog })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/app/${wedding}${path}$`));
+    await expect(menu).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: dialog })).toBeHidden();
+  }
+});
+
+test("quick add shows only what the member may do", async ({ page }) => {
+  const { owner, wedding } = await setup("quick-scope");
+  const editor = await appUser("quick-scope-editor");
+  const [m] = await sql<{ id: string }>(
+    "insert into public.memberships (wedding_id, user_id, role) values ($1,$2,'editor') returning id",
+    [wedding, editor.id],
+  );
+  const members = (await owner.client.rpc("list_members", { p_wedding: wedding })).data as Array<{
+    membership_id: string;
+    version: number;
+  }>;
+  const grant = await owner.client.rpc("set_editor_grants", {
+    p_membership: m!.id,
+    p_areas: ["plan"],
+    p_expected_version: members.find((r) => r.membership_id === m!.id)!.version,
+  });
+  expect(grant.error).toBeNull();
+  await signInViaUi(page, editor);
+  await page.goto(`/app/${wedding}/plan`);
+  await page.getByRole("button", { name: "Quick add", exact: true }).click();
+  await expect(
+    page.getByRole("list", { name: "Quick add options" }).getByRole("listitem"),
+  ).toHaveText(["Add to-do"]);
+});

@@ -55,21 +55,39 @@ test.describe("desktop sidebar keyboard navigation", () => {
 test.describe("mobile bottom navigation", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("reaches every group and keeps one current item", async ({ page }) => {
+  test("reaches every section with the live menu's names and keeps one current item", async ({
+    page,
+  }) => {
     await page.goto("/preview");
     const nav = page.getByRole("navigation", { name: "Workspace" });
+    // The same five sections as a live wedding (ADR-042), in order; Home and Settings sit above.
+    await expect(nav.getByRole("link")).toHaveText(["Vendors", "Plan", "Guests", "Money", "Share"]);
     for (const [label, path] of [
-      ["Discover", "/preview/discover"],
+      ["Vendors", "/preview/vendors"],
       ["Plan", "/preview/plan"],
       ["Guests", "/preview/guests"],
-      ["More", "/preview/more"],
-      ["Home", "/preview"],
+      ["Money", "/preview/money"],
+      ["Share", "/preview/share"],
     ] as const) {
       await nav.getByRole("link", { name: label }).click();
       await expect(page).toHaveURL(new RegExp(`${path}$`));
+      await expect(page.getByRole("heading", { level: 1, name: label })).toBeVisible();
       await expect(nav.locator("[aria-current=page]")).toHaveCount(1);
       await expect(nav.locator("[aria-current=page]")).toHaveText(label);
     }
+    const masthead = page.getByRole("banner");
+    await masthead.getByRole("link", { name: "Settings" }).click();
+    await expect(page).toHaveURL(/\/preview\/settings$/);
+    await expect(nav.locator("[aria-current]")).toHaveCount(0);
+    await masthead.getByRole("link", { name: "Home" }).click();
+    await expect(page).toHaveURL(/\/preview$/);
+  });
+
+  test("old sample section links open their live equivalents", async ({ page }) => {
+    await page.goto("/preview/discover");
+    await expect(page).toHaveURL(/\/preview\/vendors$/);
+    await page.goto("/preview/more");
+    await expect(page).toHaveURL(/\/preview$/);
   });
 });
 
@@ -87,7 +105,7 @@ test("landing primary action uses charcoal text on blush", async ({ page }) => {
 });
 
 test("preview is labelled as sample data on every section", async ({ page }) => {
-  for (const route of ["/preview", "/preview/plan"]) {
+  for (const route of ["/preview", "/preview/plan", "/preview/money", "/preview/settings"]) {
     await page.goto(route);
     await expect(page.getByRole("note", { name: "About this preview" })).toContainText(
       "fictional sample data",

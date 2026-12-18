@@ -2,7 +2,13 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { pick, openSections } from "./pick";
-import { adminClient, anonClient, createWedding, localStack } from "../integration/helpers";
+import {
+  adminClient,
+  anonClient,
+  createWedding,
+  localStack,
+  withSuperuser,
+} from "../integration/helpers";
 
 // Drives the real app against the real local Supabase stack (see membership.spec.ts).
 let stackUp = true;
@@ -29,9 +35,27 @@ async function ownerWithWorkspace(label: string) {
   const client = anonClient();
   const signIn = await client.auth.signInWithPassword({ email, password });
   if (signIn.error) throw signIn.error;
-  const wedding = await createWedding({ id: data.user.id, email, client }, { name: "Nav, Test" });
-  return { email, wedding };
+  const user = { id: data.user.id, email, client };
+  const wedding = await createWedding(user, { name: "Nav, Test" });
+  return { email, wedding, user };
 }
+
+async function addEvent(
+  { user, wedding }: { user: { client: ReturnType<typeof anonClient> }; wedding: string },
+  name: string,
+  kind: string,
+  localDate: string,
+) {
+  const { data, error } = await user.client.rpc("create_event", {
+    p_wedding: wedding,
+    p_event: { name, kind, localDate },
+  });
+  if (error) throw new Error(error.message);
+  return data as string;
+}
+
+/** The mobile section chooser's visible label, such as "Plan pages: Checklist". */
+const chooser = (page: Page) => page.locator("main summary").filter({ hasText: / pages/ });
 
 async function signIn(page: Page, email: string) {
   await page.goto("/sign-in");
@@ -41,7 +65,7 @@ async function signIn(page: Page, email: string) {
   await page.waitForURL((url) => !url.pathname.startsWith("/sign-in"));
 }
 
-test("the mobile section bar opens five sections in order and Home returns to the dashboard", async ({
+test("the mobile section bar opens five sections at useful work and Home returns to the dashboard", async ({
   page,
 }) => {
   const { email, wedding } = await ownerWithWorkspace("nav");
@@ -50,13 +74,23 @@ test("the mobile section bar opens five sections in order and Home returns to th
   await page.goto(`/app/${wedding}`);
 
   const nav = page.getByRole("navigation", { name: "Workspace" });
-  const phases = ["Vendors", "Plan", "Guests", "Money", "Share"];
-  await expect(nav.getByRole("link")).toHaveText(phases);
-  for (const label of phases) {
+  // Destination map (docs/04-UX-FLOWS.md): My team, Checklist, Guest list, then the overviews.
+  const phases = [
+    ["Vendors", "vendors", "My team"],
+    ["Plan", "plan", "Checklist"],
+    ["Guests", "guests", "Guest list"],
+    ["Money", "money", "Money"],
+    ["Share", "share", "Share"],
+  ] as const;
+  await expect(nav.getByRole("link")).toHaveText(phases.map(([label]) => label));
+  for (const [label, path, heading] of phases) {
     const phase = nav.getByRole("link", { name: label, exact: true });
+    await expect(phase).toHaveAttribute("href", `/app/${wedding}/${path}`);
     await phase.click();
+    await expect(page).toHaveURL(`/app/${wedding}/${path}`);
     await expect(phase).toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("heading", { level: 1, name: label, exact: true })).toBeVisible();
+    await expect(nav.locator("[aria-current]")).toHaveCount(1);
+    await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible();
   }
   await expect(page.getByRole("heading", { name: "Coordinator handoffs" })).toBeVisible();
   await page.getByRole("banner").getByRole("link", { name: "Home" }).click();
@@ -70,7 +104,15 @@ test("section pages reflow at five widths and pass axe on mobile and desktop", a
   await signIn(page, email);
   for (const width of [320, 390, 768, 1280, 1440]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const path of ["vendors", "plan/overview", "guests/overview", "money", "share"]) {
+    for (const path of [
+      "vendors",
+      "plan",
+      "plan/overview",
+      "guests",
+      "guests/overview",
+      "money",
+      "share",
+    ]) {
       await page.goto(`/app/${wedding}/${path}`);
       if (width === 320 || width === 1280) {
         const results = await new AxeBuilder({ page })
@@ -82,7 +124,7 @@ test("section pages reflow at five widths and pass axe on mobile and desktop", a
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
       expect(overflow, path).toBeLessThanOrEqual(0);
-      if (path === "plan/overview" || (path === "money" && (width === 320 || width === 1280))) {
+      if (path === "plan" || (path === "money" && (width === 320 || width === 1280))) {
         await page.screenshot({ path: info.outputPath(`${path.replace("/", "-")}-${width}.png`) });
       }
     }
@@ -116,11 +158,10 @@ test("the rail and mobile section menu show ordered subpages with breadcrumbs", 
   expect(await rail.getByRole("link").allTextContents()).toEqual([
     "Home",
     "Vendors",
+    "My team",
     "Venues",
-    "Vendor list",
-    "Compare quotes",
-    "Mood boards",
-    "All saved",
+    "Vendors",
+    "Compare",
     "Plan",
     "Guests",
     "Money",
@@ -128,17 +169,20 @@ test("the rail and mobile section menu show ordered subpages with breadcrumbs", 
     "Settings",
   ]);
   await rail.getByRole("link", { name: "Venues", exact: true }).click();
-  const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
-  await expect(crumbs.getByRole("listitem")).toHaveText(["Home", "Vendors", "Venues"]);
   await expect(rail.getByRole("link", { name: "Venues", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );
+  // The Vendors tab row names this level, so no breadcrumb is stacked above it (RD-02A).
+  const tabs = page.getByRole("navigation", { name: "Vendors", exact: true });
+  await expect(tabs.getByRole("link", { name: "Venues" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveCount(0);
 
   for (const [old, now] of [
     ["prospect", "vendors"],
     ["prepare", "vendors"],
-    ["prepare?weights=1", "vendors?weights=1"],
+    ["prepare?weights=1", "settings/planning-preferences?weights=1"],
+    ["vendors?weights=1", "settings/planning-preferences?weights=1"],
     ["promote", "guests/overview"],
     ["package", "share"],
     ["pay", "money"],
@@ -150,21 +194,31 @@ test("the rail and mobile section menu show ordered subpages with breadcrumbs", 
   await expect(page).toHaveURL(`/app/${wedding}`);
   await page.goto(`/app/${wedding}/discover/venues`);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.locator("summary").filter({ hasText: "Vendors pages" }).click();
-  const mobile = page.getByRole("navigation", { name: "Vendors pages" });
-  await mobile.getByRole("link", { name: "Vendor list", exact: true }).click();
-  await expect(crumbs.getByRole("listitem")).toHaveText(["Home", "Vendors", "Vendor list"]);
-  await expect(mobile).toBeHidden();
+  // On a phone the same tab row is the only control for this level.
+  await expect(page.locator("summary").filter({ hasText: "Vendors pages" })).toHaveCount(0);
+  await tabs.getByRole("link", { name: "Vendors", exact: true }).click();
+  await expect(page).toHaveURL(`/app/${wedding}/discover/vendors`);
+  await expect(tabs.getByRole("link", { name: "Vendors", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveCount(0);
 });
 
-test("Vendors saves preferences and saved venues explain fit using the saved criteria", async ({
+test("Planning preferences save in Settings and saved venues explain fit using them", async ({
   page,
 }) => {
   const { email, wedding } = await ownerWithWorkspace("planning-preferences");
   await signIn(page, email);
-  await page.goto(`/app/${wedding}/vendors`);
-  await page.getByRole("button", { name: "Set preferences" }).click();
-  const form = page.getByRole("dialog", { name: "Planning preferences" });
+  // ADR-048 made /vendors My team; the preferences and their summary live in Settings (ADR-044).
+  await page.goto(`/app/${wedding}/settings`);
+  await page
+    .getByRole("list", { name: "Settings tools" })
+    .getByRole("link", { name: /Planning preferences/ })
+    .click();
+  await expect(page).toHaveURL(`/app/${wedding}/settings/planning-preferences`);
+  await expect(page.getByRole("heading", { level: 1, name: "Planning preferences" })).toBeVisible();
+  const form = page.getByRole("form", { name: "Planning preferences form" });
   await form.getByLabel("Preferred regions").fill("Sonoma\nSanta Barbara");
   await expect(form.getByLabel("Style and atmosphere")).toHaveCount(0);
   await expect(form.getByLabel("Venue and vendor requirements")).toHaveCount(0);
@@ -174,10 +228,10 @@ test("Vendors saves preferences and saved venues explain fit using the saved cri
   await expect(form.getByText("Enter a whole number from 1 to 720.")).toBeVisible();
   await form.getByLabel("Maximum travel time").fill("90");
   await form.getByRole("button", { name: "Save preferences" }).click();
-  await expect(form).toBeHidden();
+  await expect(form.getByText("Planning preferences saved.")).toBeVisible();
   await page.reload();
-  await expect(page.getByText("Garden dinner")).toBeVisible();
-  await expect(page.getByText("Up to 90 minutes")).toBeVisible();
+  await expect(form.getByLabel("Priorities and non-negotiables")).toHaveValue("Garden dinner");
+  await expect(form.getByLabel("Maximum travel time")).toHaveValue("90");
 
   await page.goto(`/app/${wedding}/discover/venues`);
   await page.getByRole("button", { name: "Add a venue" }).click();
@@ -188,17 +242,21 @@ test("Vendors saves preferences and saved venues explain fit using the saved cri
   await pick(venue, "Country", "United States");
   await pick(venue, "State", "California");
   await venue.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("100% match · 1 of 1 checks known")).toBeVisible();
-  await page.getByText("100% match · 1 of 1 checks known").click();
+  await page.waitForURL(/\/discover\/[0-9a-f-]{36}$/);
+  await page.goto(`/app/${wedding}/discover/venues`);
+  // The region matches; the airport limit is set but this venue has no travel time yet.
+  await expect(page.getByText("100% match · 1 of 2 checks known")).toBeVisible();
+  await page.getByText("100% match · 1 of 2 checks known").click();
   await expect(
     page.getByText("Saved location or region includes a preferred region"),
   ).toBeVisible();
+  await expect(page.getByText("No airport travel time entered")).toBeVisible();
 });
 
 test("documents has no standalone page or navigation entry", async ({ page }) => {
   const { email, wedding } = await ownerWithWorkspace("nav-documents");
   await signIn(page, email);
-  for (const path of ["plan/overview", "money", "share"]) {
+  for (const path of ["plan", "plan/overview", "money", "share"]) {
     await page.goto(`/app/${wedding}/${path}`);
     await expect(page.getByRole("link", { name: "Documents", exact: true })).toHaveCount(0);
   }
@@ -237,8 +295,270 @@ test("checklist is in Plan, guest tools in Guests, and wedding details in Settin
     await settings.getByRole("link", { name: /People & access/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: "People and access" })).toBeVisible();
     await page.goto(`${base}/plan`);
-    await expect(
-      page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Plan" }),
-    ).toBeVisible();
+    if (width < 1024) {
+      await expect(page.locator("summary").filter({ hasText: "Plan pages" })).toHaveText(
+        "Plan pages: Checklist",
+      );
+    } else {
+      await expect(
+        page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("listitem"),
+      ).toHaveText(["Home", "Plan"]);
+    }
   }
+});
+
+test.describe("RD-02A: each section opens at useful work", () => {
+  test("Plan opens on the Checklist with the next event and calendar; overviews and direct links keep a way up", async ({
+    page,
+  }) => {
+    const owner = await ownerWithWorkspace("nav-entry");
+    const reception = await addEvent(owner, "Reception", "reception", "2030-06-12");
+    await addEvent(owner, "Engagement party", "other", "2020-01-01");
+    await signIn(page, owner.email);
+    const base = `/app/${owner.wedding}`;
+    const rail = page.getByRole("navigation", { name: "Workspace" });
+    const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
+
+    // Desktop: the sidebar owns the sections; the breadcrumb names the place.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(base);
+    await expect(rail.getByRole("link", { name: "Plan", exact: true })).toHaveAttribute(
+      "href",
+      `${base}/plan`,
+    );
+    await expect(rail.getByRole("link", { name: "Guests", exact: true })).toHaveAttribute(
+      "href",
+      `${base}/guests`,
+    );
+    await rail.getByRole("link", { name: "Plan", exact: true }).click();
+    await expect(page).toHaveURL(`${base}/plan`);
+    await expect(page.getByRole("heading", { level: 1, name: "Checklist" })).toBeVisible();
+    await expect(rail.getByRole("link", { name: "Plan", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(rail.getByRole("link", { name: "Checklist" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(crumbs.getByRole("listitem")).toHaveText(["Home", "Plan"]);
+    const events = page.getByTestId("checklist-events");
+    await expect(events).toContainText("Next event:");
+    await expect(events.getByRole("link", { name: "Reception" })).toHaveAttribute(
+      "href",
+      `${base}/plan/events/${reception}`,
+    );
+    await expect(events).not.toContainText("Engagement party");
+    await expect(events.getByRole("link", { name: "All events" })).toHaveAttribute(
+      "href",
+      `${base}/plan/events`,
+    );
+    // The calendar is a page command (RD-03C), next to Review checklist dates.
+    await page.getByRole("button", { name: "Checklist actions" }).click();
+    const pageMenu = page.getByRole("menu", { name: "Actions for Checklist" });
+    await expect(pageMenu.getByRole("menuitem")).toHaveText([
+      "Download calendar (.ics)",
+      "Review checklist dates",
+    ]);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      pageMenu.getByRole("menuitem", { name: "Download calendar (.ics)" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe("wedding-calendar.ics");
+
+    await events.getByRole("link", { name: "Reception" }).click();
+    await expect(page).toHaveURL(`${base}/plan/events/${reception}`);
+    await expect(crumbs.getByRole("listitem")).toHaveText([
+      "Home",
+      "Plan",
+      "Events",
+      "Event details",
+    ]);
+    await expect(crumbs.getByRole("link", { name: "Back to Events" })).toBeHidden();
+
+    // The overviews keep their URLs, tools and calendar, under a link back to the section.
+    for (const [path, section, tools] of [
+      ["plan/overview", "Plan", "Plan tools"],
+      ["guests/overview", "Guests", "Guests tools"],
+    ] as const) {
+      await page.goto(`${base}/${path}`);
+      await expect(page.getByRole("heading", { level: 1, name: section })).toBeVisible();
+      await expect(page.getByRole("list", { name: tools })).toBeVisible();
+      await expect(crumbs.getByRole("listitem")).toHaveText(["Home", section, "Overview"]);
+      await expect(crumbs.getByRole("link", { name: section })).toHaveAttribute(
+        "href",
+        section === "Plan" ? `${base}/plan` : `${base}/guests`,
+      );
+      await expect(rail.getByRole("link", { name: section, exact: true })).toHaveAttribute(
+        "aria-current",
+        "location",
+      );
+    }
+    await expect(
+      page.getByRole("list", { name: "Guests tools" }).getByRole("link", { name: /Guest list/ }),
+    ).toBeVisible();
+    await page.goto(`${base}/plan/overview`);
+    await expect(page.getByRole("link", { name: "Download calendar (.ics)" })).toBeVisible();
+
+    // Phone, opened from a direct link: a short parent link, no full breadcrumb or chooser.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${base}/plan/events/${reception}`);
+    const up = crumbs.getByRole("link", { name: "Back to Events" });
+    await expect(up).toBeVisible();
+    await expect(up).toHaveAttribute("href", `${base}/plan/events`);
+    expect((await up.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expect(crumbs.getByRole("list")).toBeHidden();
+    await expect(chooser(page)).toHaveCount(0);
+    await up.click();
+    await expect(page).toHaveURL(`${base}/plan/events`);
+    // A section page: the labeled chooser is the only control for this level.
+    await expect(chooser(page)).toHaveText("Plan pages: Events");
+    await expect(crumbs).toHaveCount(0);
+    await page.goBack();
+    await expect(page).toHaveURL(`${base}/plan/events/${reception}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Reception" })).toBeVisible();
+
+    const bar = page.getByRole("navigation", { name: "Workspace" });
+    await bar.getByRole("link", { name: "Guests", exact: true }).click();
+    await expect(page).toHaveURL(`${base}/guests`);
+    await expect(page.getByRole("heading", { level: 1, name: "Guest list" })).toBeVisible();
+    await expect(chooser(page)).toHaveText("Guests pages: Guest list");
+    await chooser(page).click();
+    const pages = page.getByRole("navigation", { name: "Guests pages" });
+    await expect(pages.getByRole("link")).toHaveText([
+      "Guest list",
+      "Invitations & RSVPs",
+      "Guest emails",
+      "Guest website",
+      "Seating",
+      "Meals",
+    ]);
+    await expect(pages.getByRole("link", { name: "Guest list" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const path of [`plan/events/${reception}`, "plan", "guests"]) {
+        await page.goto(`${base}/${path}`);
+        const results = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+          .analyze();
+        expect(results.violations, `${path} at ${width}`).toEqual([]);
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(overflow, `${path} at ${width}`).toBeLessThanOrEqual(0);
+      }
+    }
+  });
+
+  test("a viewer's Guests opens on the first page they may open, and the Guest list URL explains why", async ({
+    page,
+  }) => {
+    const owner = await ownerWithWorkspace("nav-viewer-owner");
+    const viewer = await ownerWithWorkspace("nav-viewer");
+    await withSuperuser((db) =>
+      db.query(
+        "insert into public.memberships (wedding_id, user_id, role) values ($1, $2, 'viewer')",
+        [owner.wedding, viewer.user.id],
+      ),
+    );
+    await signIn(page, viewer.email);
+    const base = `/app/${owner.wedding}`;
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(base);
+    const rail = page.getByRole("navigation", { name: "Workspace" });
+    await expect(rail.getByRole("link", { name: "Guests", exact: true })).toHaveAttribute(
+      "href",
+      `${base}/plan/meals`,
+    );
+    // Lodging, Guest emails and the guest tools are on in this suite but not for a viewer.
+    await rail.getByRole("button", { name: "Guests pages" }).click();
+    const guestPages = rail.locator("li", {
+      has: page.getByRole("button", { name: "Guests pages" }),
+    });
+    await expect(guestPages.getByRole("list").getByRole("link")).toHaveText(["Meals"]);
+    await rail.getByRole("button", { name: "Plan pages" }).click();
+    const planPages = rail.locator("li", { has: page.getByRole("button", { name: "Plan pages" }) });
+    await expect(planPages.getByRole("list").getByRole("link")).toHaveText([
+      "Checklist",
+      "Events",
+      "Wedding day",
+      "Mood boards",
+    ]);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const bar = page.getByRole("navigation", { name: "Workspace" });
+    await bar.getByRole("link", { name: "Guests", exact: true }).click();
+    await expect(page).toHaveURL(`${base}/plan/meals`);
+    await expect(page.getByRole("heading", { level: 1, name: "Meals" })).toBeVisible();
+    await expect(bar.getByRole("link", { name: "Guests", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(chooser(page)).toHaveText("Guests pages: Meals");
+
+    await bar.getByRole("link", { name: "Plan", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Checklist" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add a task" })).toHaveCount(0);
+    // The calendar route refuses non-exporters, so the Checklist doesn't offer it.
+    await expect(page.getByRole("link", { name: /Download calendar/ })).toHaveCount(0);
+    // On a phone the page menu is a sheet: no calendar for a non-exporter.
+    await page.getByRole("button", { name: "Checklist actions" }).click();
+    const sheet = page.getByRole("dialog", { name: "Checklist" });
+    await expect(sheet.getByRole("link")).toHaveText(["Review checklist dates"]);
+    await sheet.getByRole("button", { name: "Close" }).click();
+
+    await page.goto(`${base}/guests`);
+    await expect(page.getByText(/limited to the workspace owner and partner/)).toBeVisible();
+    await expect(bar.getByRole("link", { name: "Guests", exact: true })).toHaveAttribute(
+      "aria-current",
+      "location",
+    );
+    await expect(
+      page
+        .getByRole("navigation", { name: "Breadcrumb" })
+        .getByRole("link", { name: "Back to Home" }),
+    ).toBeVisible();
+  });
+
+  test("switching weddings keeps each section's entry inside the chosen wedding", async ({
+    page,
+  }) => {
+    const owner = await ownerWithWorkspace("nav-switch");
+    const second = await createWedding(owner.user, { name: "Second wedding" });
+    await addEvent(owner, "First reception", "reception", "2030-06-12");
+    await signIn(page, owner.email);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/app/${owner.wedding}/plan`);
+    await expect(page.getByTestId("checklist-events")).toContainText("First reception");
+
+    await page.getByRole("banner").getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("link", { name: "All workspaces" }).click();
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: "Second wedding" })
+      .getByRole("link", { name: "Open" })
+      .click();
+    await expect(page).toHaveURL(`/app/${second}`);
+    const bar = page.getByRole("navigation", { name: "Workspace" });
+    for (const [label, path] of [
+      ["Vendors", "vendors"],
+      ["Plan", "plan"],
+      ["Guests", "guests"],
+      ["Money", "money"],
+      ["Share", "share"],
+    ] as const) {
+      await expect(bar.getByRole("link", { name: label, exact: true })).toHaveAttribute(
+        "href",
+        `/app/${second}/${path}`,
+      );
+    }
+    await bar.getByRole("link", { name: "Plan", exact: true }).click();
+    await expect(page).toHaveURL(`/app/${second}/plan`);
+    await expect(page.getByRole("heading", { level: 1, name: "Checklist" })).toBeVisible();
+    await expect(page.getByText("First reception")).toHaveCount(0);
+  });
 });

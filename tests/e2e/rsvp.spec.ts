@@ -160,8 +160,12 @@ test("owner creates an event, meals and a link; a guest answers without an accou
   await expect(page.getByText("Chicken: 1")).toBeVisible();
   await expect(page.getByText("Vegetarian plate: 1")).toBeVisible();
 
-  // Revoking stops the link for everyone.
-  await page.getByRole("button", { name: /Revoke/ }).click();
+  // Revoking asks first (RD-05C), then stops the link for everyone.
+  await page.getByRole("button", { name: "More actions for The Examples" }).click();
+  await page.getByRole("menuitem", { name: "Revoke invitation" }).click();
+  const confirm = page.getByRole("dialog", { name: /^Revoke the invitation for The Examples/ });
+  await expect(confirm).toContainText("The link stops working now.");
+  await confirm.getByRole("button", { name: "Revoke invitation" }).click();
   // The actions unmount with the revoked invitation, so the state badge is the confirmation.
   await expect(page.getByText("Revoked", { exact: true })).toBeVisible();
   const after = await browser.newContext();

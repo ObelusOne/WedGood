@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { editSection } from "./pick";
 import {
   adminClient,
   anonClient,
@@ -115,40 +116,57 @@ test("tick venues, the grey Compare button wakes up, and the picks sit side by s
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/discover/venues?layout=list`);
 
+  // Nothing picked: tick boxes and a short hint, but no empty bar over the list.
   const bar = page.getByRole("region", { name: "Selected venues" });
   const compare = bar.getByTestId("compare-button");
-  await expect(compare).toBeDisabled();
-  await expect(bar).toContainText(
-    "Tick venues to compare 2 to 4 side by side or change several at once.",
+  await expect(box(page, "Garden House")).toBeVisible();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByTestId("selection-hint")).toHaveText(
+    "Tick 2 to 4 venues to compare them side by side, or several to change at once.",
   );
   await axe(page);
 
+  // One: the count and the minimum.
   await box(page, "Garden House").check();
+  await expect(bar).toBeVisible();
+  await expect(page.getByTestId("selection-hint")).toHaveCount(0);
   await expect(compare).toBeDisabled();
-  await expect(bar).toContainText("Pick one more to compare.");
+  await expect(bar).toContainText("1 venue selected.");
+  await expect(bar).toContainText("Pick at least 2 to compare.");
+  await expect(page.getByTestId("selection-status")).toHaveText(
+    "1 venue selected. Pick at least 2 to compare.",
+  );
   await box(page, "Vineyard Estate").check();
   await expect(compare).toBeEnabled();
   await expect(compare).toHaveText("Compare 2");
+  await expect(bar).not.toContainText("Pick at least");
 
   // Picks survive a filter, a view switch, and show by name in the bar.
-  await page.getByLabel("Search").fill("Napa");
-  await page.getByRole("button", { name: "Apply filters" }).click();
+  await page.getByLabel("Search", { exact: true }).fill("Napa");
   await page.waitForURL(/q=Napa/);
   await expect(box(page, "Garden House")).toBeChecked();
   await expect(bar).toContainText("2 venues selected.");
   await expect(bar).toContainText("Garden House · Vineyard Estate");
+  // A filter that hides a pick says so, and Clear stays in reach.
+  await page.getByLabel("Search", { exact: true }).fill("Garden");
+  await page.waitForURL(/q=Garden/);
+  await expect(bar).toContainText("2 venues selected, 1 hidden by filters.");
+  await expect(compare).toHaveText("Compare 2");
+  await expect(bar.getByRole("button", { name: "Clear selection" })).toBeVisible();
   await page.goto(`/app/${wedding}/discover/venues?layout=table`);
   await expect(box(page, "Vineyard Estate")).toBeChecked();
   await page.goto(`/app/${wedding}/discover/venues?layout=grid`);
   await expect(box(page, "Vineyard Estate")).toBeChecked();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/list-grid-1280.png`, fullPage: true });
 
-  // More than four can be selected (for bulk edits), but Compare goes grey again.
+  // Four is the most Compare takes; a fifth keeps bulk actions and explains the limit.
   await box(page, "Coastal Terrace").check();
   await box(page, "Mystery Barn").check();
+  await expect(compare).toHaveText("Compare 4");
   await box(page, "City Loft").check();
   await expect(compare).toBeDisabled();
-  await expect(bar).toContainText("Compare works with 2 to 4.");
+  await expect(bar).toContainText("Compare works with 2 to 4. Changes apply to all 5.");
+  await expect(bar.getByRole("button", { name: "Change status of 5 venues" })).toBeVisible();
   await box(page, "City Loft").uncheck();
   await box(page, "Coastal Terrace").uncheck();
   await expect(compare).toHaveText("Compare 3");
@@ -188,6 +206,18 @@ test("tick venues, the grey Compare button wakes up, and the picks sit side by s
   await page.setViewportSize({ width: 320, height: 760 });
   await expect(table).toBeHidden();
   await expect(page.getByTestId("side-by-side-stack")).toContainText("Lowest price");
+  // Options stack under each attribute: nothing scrolls sideways, not even inside the comparison.
+  await expect(page.getByRole("region", { name: /scrolls sideways/ })).toHaveCount(0);
+  const stacked = page
+    .getByTestId("side-by-side-stack")
+    .locator("div.border-t:visible")
+    .first()
+    .getByRole("listitem");
+  await expect(stacked).toHaveCount(3);
+  const lefts = await stacked.evaluateAll((els) =>
+    els.map((el) => Math.round(el.getBoundingClientRect().left)),
+  );
+  expect(new Set(lefts).size, "values share one column").toBe(1);
   await noPageOverflow(page);
   await axe(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/compare-320.png`, fullPage: true });
@@ -201,11 +231,82 @@ test("tick venues, the grey Compare button wakes up, and the picks sit side by s
     page.getByRole("heading", { name: "Pick one more venue to compare with Garden House" }),
   ).toBeVisible();
 
-  // "Add or change" returns to the list with the remaining pick ticked.
-  await page.getByRole("link", { name: "Add or change venues" }).click();
+  // "Back to the selection" returns to the list with the remaining pick ticked.
+  await page.getByRole("link", { name: "Back to the selection" }).click();
   await expect(box(page, "Garden House")).toBeChecked();
   await expect(box(page, "Vineyard Estate")).not.toBeChecked();
   expect(ids.garden).toBeTruthy();
+});
+
+test("airport travel feeds the fit check and replaces the source row for venues", async ({
+  page,
+}) => {
+  const owner = await appUser("sbs-airport");
+  const wedding = await createWedding(owner, { name: "Airport" });
+  const venue = async (name: string, minutes?: number) => {
+    const { data, error } = await owner.client.rpc("create_candidate_with_profile", {
+      p_wedding: wedding,
+      p_kind: "venue",
+      p_category: "venue",
+      p_name: name,
+      ...(minutes !== undefined && { p_airport_minutes: minutes }),
+    });
+    if (error) throw error;
+    return data as string;
+  };
+  await venue("Near Hall", 20);
+  await venue("Far Barn", 90);
+  const unknown = await venue("Unmeasured Lodge");
+  const { data: w } = await owner.client
+    .from("weddings")
+    .select("version")
+    .eq("id", wedding)
+    .single();
+  const pref = await owner.client.rpc("update_planning_preferences", {
+    p_wedding: wedding,
+    p_expected_version: w?.version ?? 1,
+    p_preferences: { airportMinutes: 60 },
+  });
+  expect(pref.error).toBeNull();
+  await signInViaUi(page, owner);
+
+  await page.goto(`/app/${wedding}/discover/venues?layout=list`);
+  for (const name of ["Near Hall", "Far Barn", "Unmeasured Lodge"]) await box(page, name).check();
+  await page.getByTestId("compare-button").click();
+  await page.waitForURL(/\/discover\/venues\/compare\?/);
+  const table = page.getByTestId("side-by-side-table");
+  const row = (name: string) =>
+    table
+      .getByRole("row")
+      .filter({ has: page.getByRole("rowheader", { name: new RegExp(`^${name}`) }) });
+  // The Source row is replaced by Airport travel for venues.
+  await expect(table.getByRole("rowheader", { name: "Source", exact: true })).toHaveCount(0);
+  const airport = row("Airport travel");
+  await expect(airport.getByRole("cell").nth(0)).toContainText("20 minutes");
+  await expect(airport.getByRole("cell").nth(0)).toContainText("Within your limit");
+  await expect(airport.getByRole("cell").nth(0)).toContainText("Shortest trip");
+  await expect(airport.getByRole("cell").nth(1)).toContainText("30 over your limit");
+  await expect(airport.getByRole("cell").nth(1)).not.toContainText("Shortest trip");
+  // Unknown never reads as zero or wins.
+  await expect(airport.getByRole("cell").nth(2)).toHaveText("Not entered");
+  // The fit row counts the Airport check: yes, no, unknown.
+  const fit = row("Fit with your plans");
+  await expect(fit.getByRole("cell").nth(0)).toContainText("Airport: Yes");
+  await expect(fit.getByRole("cell").nth(1)).toContainText("Airport: No");
+  await expect(fit.getByRole("cell").nth(2)).toContainText("Airport: Unknown");
+  await axe(page);
+  await noPageOverflow(page);
+
+  // Entered through the venue's own form.
+  await page.goto(`/app/${wedding}/discover/${unknown}`);
+  const dialog = await editSection(page, "Details", "Edit where it is");
+  await dialog.getByLabel(/^Travel time from the nearest major airport/).fill("45");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden();
+  const detail = page.getByRole("region", { name: "Where it is" });
+  await expect(detail).toContainText("Airport travel");
+  await expect(detail).toContainText("45 minutes");
+  await expect(detail).toContainText("Within your 60-minute limit");
 });
 
 test("vendors compare too, and say when they do different jobs", async ({ page }) => {
@@ -216,7 +317,7 @@ test("vendors compare too, and say when they do different jobs", async ({ page }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/app/${wedding}/discover/vendors`);
   const compare = page.getByTestId("compare-button");
-  await expect(compare).toBeDisabled();
+  await expect(compare).toHaveCount(0);
   await box(page, "Lantern Photography").check();
   await box(page, "Wild Stems").check();
   await noPageOverflow(page);
@@ -248,10 +349,13 @@ test("with one saved vendor the tick box and grey Compare still show, and say wh
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/discover/vendors`);
   const bar = page.getByRole("region", { name: "Selected vendors" });
-  await expect(bar.getByTestId("compare-button")).toBeDisabled();
-  await expect(bar).toContainText("Save another vendor to compare them side by side.");
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByTestId("selection-hint")).toHaveText(
+    "Save another vendor to compare them side by side.",
+  );
   await box(page, "Only Stems").check();
   await expect(bar.getByTestId("compare-button")).toBeDisabled();
+  await expect(bar).toContainText("Save another vendor to compare.");
 });
 
 test("only this wedding's picks of the page's kind can be compared", async ({ page }) => {
@@ -272,4 +376,57 @@ test("only this wedding's picks of the page's kind can be compared", async ({ pa
   ).toBeVisible();
   await expect(page.getByText("Vineyard Estate")).toHaveCount(0);
   await expect(page.getByText("Lantern Photography")).toHaveCount(0);
+
+  // The mixed All saved list has no comparison selection at all.
+  await page.goto(`/app/${wedding}/discover`);
+  await expect(page.getByText("Garden House").first()).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /^Select / })).toHaveCount(0);
+  await expect(page.getByTestId("select-all")).toHaveCount(0);
+  await expect(page.getByTestId("selection-hint")).toHaveCount(0);
+  await expect(page.getByTestId("selection-bar")).toHaveCount(0);
+});
+
+test("on a phone the bar sits above the menu, never hides the last row, and Clear hands focus back", async ({
+  page,
+}) => {
+  const owner = await appUser("sbs-phone");
+  const wedding = await createWedding(owner, { name: "Phone picks" });
+  await seed(owner, wedding);
+  await signInViaUi(page, owner);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`/app/${wedding}/discover/venues?layout=list`);
+
+  await box(page, "Garden House").check();
+  await box(page, "Vineyard Estate").check();
+  const bar = page.getByRole("region", { name: "Selected venues" });
+  await expect(bar.getByTestId("compare-button")).toHaveText("Compare 2");
+
+  // Stuck mid-list, the bar stays above the bottom menu.
+  const nav = page.getByRole("navigation", { name: "Workspace" });
+  const navBox = await nav.boundingBox();
+  const barBox = await bar.boundingBox();
+  expect(navBox && barBox).toBeTruthy();
+  if (navBox && barBox) expect(barBox.y + barBox.height).toBeLessThanOrEqual(navBox.y + 1);
+
+  // At the end of the list the last row's tick box is tappable, not under the bar.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const rows = page.getByRole("checkbox", { name: /^Select / });
+  const last = rows.last();
+  const hit = await last.evaluate((input) => {
+    const target = input.closest("label") ?? input;
+    const r = target.getBoundingClientRect();
+    const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return el !== null && target.contains(el);
+  });
+  expect(hit).toBe(true);
+  await noPageOverflow(page);
+  await axe(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/selection-bar-320.png` });
+
+  // Clear removes the bar, says so, and puts focus on Select all.
+  await bar.getByRole("button", { name: "Clear selection" }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByTestId("selection-status")).toHaveText("Selection cleared.");
+  await expect(page.getByTestId("select-all")).toBeFocused();
+  await expect(page.getByTestId("selection-hint")).toBeVisible();
 });

@@ -212,11 +212,16 @@ test("a hotel, a room block, a pickup report, the budget card, stays and the web
   // Website: hotels shown, the rate hidden, never rooms or pickup.
   await page.goto(`/app/${f.w}/website`);
   await page.getByLabel(/^Title/).fill("Lodging Wedding");
+  await page
+    .getByRole("navigation", { name: "Website sections" })
+    .getByRole("button", { name: "Travel" })
+    .click();
   await page.getByLabel(/Show the hotels you marked for guests/).check();
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByLabel(/Show the hotels you marked for guests/)).toBeChecked();
   const slug = `lodging-${randomUUID().slice(0, 8)}`;
   await page.getByLabel(/^Web address/).fill(slug);
+  await page.getByRole("checkbox", { name: /I've checked who can see each part/ }).check();
   await page.getByRole("checkbox", { name: /I've previewed the saved draft/ }).check();
   await page.getByRole("button", { name: "Publish website" }).click();
   await expect(page.getByText(/Published\. Your website is now public/)).toBeVisible();
@@ -244,6 +249,7 @@ test("a hotel, a room block, a pickup report, the budget card, stays and the web
   await expect(
     page.getByText(/Hotel details changed in Lodging since you last published/),
   ).toBeVisible();
+  await page.getByRole("checkbox", { name: /I've checked who can see each part/ }).check();
   await page.getByRole("checkbox", { name: /I've previewed the saved draft/ }).check();
   await page.getByRole("button", { name: "Publish changes" }).click();
   await expect(page.getByText(/Published\. Your website is now public/)).toBeVisible();

@@ -183,6 +183,10 @@ test.describe("guest pages", () => {
 
     // The owner chooses dark for guests; it applies at once, without republishing.
     await page.goto(`/app/${wedding}/website`);
+    await page
+      .getByRole("navigation", { name: "Website sections" })
+      .getByRole("button", { name: "Appearance" })
+      .click();
     const card = page.getByRole("region", { name: "Appearance for guests" });
     await expect(card.getByRole("radio", { name: /^Light/ })).toBeChecked();
     await card.getByRole("radio", { name: /^Dark/ }).check();

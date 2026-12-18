@@ -97,15 +97,16 @@ test("venues: every bar action previews first and saves only on confirm", async 
   await page.goto(`/app/${wedding}/discover/venues?layout=list`);
 
   const bar = page.getByRole("region", { name: "Selected venues" });
-  await expect(bar.getByRole("button", { name: /stage/i })).toHaveCount(0);
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /status of/i })).toHaveCount(0);
   await page.getByTestId("select-all").check();
   await expect(bar).toContainText("4 venues selected.");
 
   // Keyboard: the menu opens on the first item, arrows move, Escape returns to the button.
-  const stage = bar.getByRole("button", { name: "Move 4 venues to a stage" });
+  const stage = bar.getByRole("button", { name: "Change status of 4 venues" });
   await stage.focus();
   await page.keyboard.press("Enter");
-  const stages = page.getByRole("menu", { name: "Stages" });
+  const stages = page.getByRole("menu", { name: "Statuses" });
   await expect(stages.getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(stages.getByRole("menuitem", { name: "Contacted" })).toBeFocused();
@@ -121,7 +122,7 @@ test("venues: every bar action previews first and saves only on confirm", async 
   const confirm = page.getByRole("dialog", { name: "Move to Considering: 4 venues" });
   await expect(confirm.getByTestId("bulk-preview")).toContainText("3 will change.");
   await expect(confirm.getByTestId("bulk-preview")).toContainText("Dogwood Estate skipped.");
-  await expect(confirm.getByLabel("New stage")).toHaveCount(0);
+  await expect(confirm.getByLabel("New status")).toHaveCount(0);
   await axe(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/bulk-confirm-1280.png` });
   await confirm.getByRole("button", { name: "Move to Considering (3)" }).click();
@@ -207,7 +208,7 @@ test("vendors on a phone: one Actions menu, type change, then Remove (a booked o
 
   await box(page, "Petal Co").check();
   const bar = page.getByRole("region", { name: "Selected vendors" });
-  await expect(bar.getByRole("button", { name: "Move 1 vendor to a stage" })).toBeHidden();
+  await expect(bar.getByRole("button", { name: "Change status of 1 vendor" })).toBeHidden();
   await bar.getByRole("button", { name: "Actions for 1 vendor" }).click();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/bulk-actions-320.png` });
   await page.getByRole("menuitem", { name: "Change type of vendor…" }).click();
@@ -242,14 +243,74 @@ test("Remove on a wide screen always asks first", async ({ page }) => {
   const owner = await appUser("bulk-remove");
   const wedding = await createWedding(owner, { name: "Bulk remove" });
   await mk(owner, wedding, "Alder Hall");
+  await mk(owner, wedding, "Birch Barn");
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/discover/venues`);
   await box(page, "Alder Hall").check();
+  const bar = page.getByRole("region", { name: "Selected venues" });
   await page.getByRole("button", { name: "Remove 1 venue" }).click();
   const dialog = page.getByRole("dialog", { name: "Remove 1 venue?" });
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   expect((await stages_(wedding))[0]!.archived).toBe(false);
+  // Cancelling keeps the selection and its bar.
+  await expect(bar).toContainText("1 venue selected.");
+  await expect(box(page, "Alder Hall")).toBeChecked();
+
+  // Removing every pick takes the bar away and hands focus to Select all.
+  await page.getByRole("button", { name: "Remove 1 venue" }).click();
+  await dialog.getByRole("button", { name: "Remove from your list (1)" }).click();
+  await expect(page.getByText("Removed 1 venue from your list.")).toBeVisible();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByTestId("select-all")).toBeFocused();
+  expect((await stages_(wedding)).map((r) => [r.name, r.archived])).toEqual([
+    ["Alder Hall", true],
+    ["Birch Barn", false],
+  ]);
+});
+
+test("a status preview from a filtered compact list, with two records of the same name (RD-04B)", async ({
+  page,
+}) => {
+  const owner = await appUser("bulk-same-name");
+  const wedding = await createWedding(owner, { name: "Bulk same name" });
+  await mk(owner, wedding, "Rose Hall");
+  await mk(owner, wedding, "Rose Hall");
+  const booked = await mk(owner, wedding, "Rose Hall Annex");
+  await mk(owner, wedding, "Birch Barn");
+  await withSuperuser((db) =>
+    db.query("update public.candidates set stage = 'booked' where id = $1", [booked]),
+  );
+  await signInViaUi(page, owner);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/app/${wedding}/discover/venues?q=rose&spacing=compact`);
+  await expect(page.locator("li[id^=candidate-]")).toHaveCount(3);
+  // Neither place nor category tells the two apart, so their tick boxes carry their position.
+  await page.getByRole("checkbox", { name: "Select Rose Hall (1 of 2)" }).check();
+  await page.getByRole("checkbox", { name: "Select Rose Hall (2 of 2)" }).check();
+  await box(page, "Rose Hall Annex").check();
+  const bar = page.getByRole("region", { name: "Selected venues" });
+  await expect(bar).toContainText("3 venues selected.");
+  await bar.getByRole("button", { name: "Actions for 3 venues" }).click();
+  await page.getByRole("menuitem", { name: /^Change status/ }).click();
+  const tray = page.getByRole("dialog", { name: /status of 3 venues/i });
+  await tray.getByLabel("New status").selectOption("contacted");
+  const preview = tray.getByTestId("bulk-preview");
+  await expect(preview).toContainText("2 will change.");
+  await expect(preview).toContainText("Rose Hall Annex skipped.");
+  await axe(page);
+  // Cancelling changes nothing and keeps the picks, the search and the spacing.
+  await page.keyboard.press("Escape");
+  await expect(tray).toBeHidden();
+  expect((await stages_(wedding)).map((r) => r.stage)).toEqual([
+    "saved",
+    "saved",
+    "saved",
+    "booked",
+  ]);
+  await expect(bar).toContainText("3 venues selected.");
+  await expect(page).toHaveURL(/q=rose/);
+  await expect(page).toHaveURL(/spacing=compact/);
 });
 
 test("a viewer can tick and compare but gets no bulk actions", async ({ page }) => {
@@ -269,5 +330,5 @@ test("a viewer can tick and compare but gets no bulk actions", async ({ page }) 
   await page.getByTestId("select-all").check();
   const bar = page.getByRole("region", { name: "Selected venues" });
   await expect(bar.getByTestId("compare-button")).toBeEnabled();
-  await expect(bar.getByRole("button", { name: /stage|Actions|Remove|favorites/ })).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: /status|Actions|Remove|favorites/ })).toHaveCount(0);
 });

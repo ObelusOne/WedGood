@@ -89,13 +89,19 @@ test("owner marks an invitation shared and the page never claims delivery", asyn
   await expect(page.getByTestId("mail-status")).toContainText(
     "Email is in test mode and reaches no one",
   );
-  await expect(page.getByText("Not shared yet")).toBeVisible();
+  await expect(page.getByText("Not shared yet", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /Mark as shared/ }).click();
   await expect(page.getByText(/Shared by you/)).toBeVisible();
-  await expect(page.getByRole("button", { name: /Mark as not shared/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Mark as shared/ })).toHaveCount(0);
   await expect(page.getByText(/Shared by you/)).not.toContainText(/deliver/i);
-  await page.getByRole("button", { name: /Mark as not shared/ }).click();
-  await expect(page.getByText("Not shared yet")).toBeVisible();
+  // Undoing it is a less frequent command, in the row's menu (RD-05C).
+  await page.getByRole("button", { name: "More actions for Ada Example" }).click();
+  await page.getByRole("menuitem", { name: "Mark as not shared" }).click();
+  await page
+    .getByRole("dialog", { name: /as not shared\?$/ })
+    .getByRole("button", { name: /Mark as not shared/ })
+    .click();
+  await expect(page.getByText("Not shared yet", { exact: true })).toBeVisible();
 });
 
 test("calendar download is a valid snapshot without private fields, and only for exporters", async ({

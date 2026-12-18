@@ -9,6 +9,7 @@ import {
   withSuperuser,
   type TestUser,
 } from "../integration/helpers";
+import { openFilters, openSection, openView, recordCommand } from "./pick";
 
 // Drives the real app against the real local Supabase stack (see membership.spec.ts).
 let stackUp = true;
@@ -80,6 +81,15 @@ async function seedImage(owner: TestUser, wedding: string, board: string, title:
   return id;
 }
 
+/** Runs a command from one record's "More actions for [name]" menu (anchored menu or phone sheet). */
+async function runCommand(page: Page, record: string, command: string | RegExp) {
+  await page.getByRole("button", { name: `More actions for ${record}`, exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: command })
+    .or(page.getByRole("dialog").getByRole("button", { name: command }))
+    .click();
+}
+
 async function titles(page: Page): Promise<string[]> {
   return page.locator("article h2").allTextContents();
 }
@@ -123,8 +133,9 @@ test("build a board: palette, link, note, image, favourite, reorder, edit and re
   await expect(palette.getByRole("listitem")).toHaveText(["#d88c9a", "#3d5a50", "#aabbcc"]);
 
   // Links: unsafe schemes are refused; a good one is stored and rendered as a plain outbound link.
-  await page.getByRole("button", { name: "Save a link" }).click();
-  const linkForm = page.getByRole("dialog", { name: "Save a link" });
+  await page.getByRole("button", { name: "Add inspiration" }).click();
+  const linkForm = page.getByRole("dialog", { name: "Add inspiration" });
+  await linkForm.getByRole("button", { name: "Link", exact: true }).click();
   await linkForm.getByLabel(/^Link \(required\)/).fill("javascript:alert(1)");
   await linkForm.getByLabel(/^Title/).fill("Bad link");
   await linkForm.getByRole("button", { name: "Save link" }).click();
@@ -147,16 +158,21 @@ test("build a board: palette, link, note, image, favourite, reorder, edit and re
   await expect(arch.getByText("For Petal Co")).toBeVisible();
 
   // Notes.
-  await page.getByRole("button", { name: "Add a note" }).click();
-  const noteForm = page.getByRole("dialog", { name: "Add a note" });
+  await page.getByRole("button", { name: "Add inspiration" }).click();
+  const noteForm = page.getByRole("dialog", { name: "Add inspiration" });
+  await noteForm.getByRole("button", { name: "Note", exact: true }).click();
   await noteForm.getByLabel(/^Note title/).fill("Colour idea");
   await noteForm.getByRole("button", { name: "Add note" }).click();
   await expect(noteForm).toBeHidden();
   await expect(page.locator("article").filter({ hasText: "Colour idea" })).toBeVisible();
 
   // Images: validated from the bytes, rights required, shown through the authorized route.
-  await page.getByRole("button", { name: "Add image", exact: true }).click();
-  const imageForm = page.getByRole("dialog", { name: "Add an image" });
+  await page.getByRole("button", { name: "Add inspiration" }).click();
+  const imageForm = page.getByRole("dialog", { name: "Add inspiration" });
+  await expect(imageForm.getByRole("button", { name: "Photo", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await imageForm
     .getByLabel(/^Image/)
     .setInputFiles({ name: "fake.png", mimeType: "image/png", buffer: PDF });
@@ -194,9 +210,13 @@ test("build a board: palette, link, note, image, favourite, reorder, edit and re
   expect(await titles(page)).toEqual(["Ceremony arch", "Colour idea", "bouquet"]);
 
   // Reorder with buttons (no drag needed), then favourite.
-  await page.getByRole("button", { name: "Move earlier: bouquet" }).click();
+  await runCommand(page, "bouquet", "Move earlier");
   await expect.poll(() => titles(page)).toEqual(["Ceremony arch", "bouquet", "Colour idea"]);
-  await expect(page.getByRole("button", { name: "Move earlier: Ceremony arch" })).toBeDisabled();
+  // The first item can't go earlier, so the menu doesn't offer it.
+  await page.getByRole("button", { name: "More actions for Ceremony arch", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Move later" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Move earlier" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Mark as favourite: bouquet" }).click();
   await expect(
     page.getByRole("button", { name: "Remove from favourites: bouquet" }),
@@ -206,23 +226,27 @@ test("build a board: palette, link, note, image, favourite, reorder, edit and re
   await page.getByRole("link", { name: /^All \(3\)/ }).click();
 
   // Edit, then confirm persistence across a reload.
-  const note = page.locator("article").nth(2);
-  await note.getByText("Edit or remove").click();
-  await note.getByLabel(/^Title/).fill("Colour story");
-  await note.getByRole("button", { name: "Save changes" }).click();
-  await expect(note.getByText("Saved.")).toBeVisible();
+  await runCommand(page, "Colour idea", "Edit");
+  const editItem = page.getByRole("dialog", { name: 'Edit "Colour idea"' });
+  await editItem.getByLabel(/^Title/).fill("Colour story");
+  await editItem.getByRole("button", { name: "Save changes" }).click();
+  await expect(editItem).toBeHidden();
   await page.reload();
   expect(await titles(page)).toEqual(["Ceremony arch", "bouquet", "Colour story"]);
 
-  await page.getByRole("button", { name: "Edit board" }).click();
+  await runCommand(page, "Florals", "Edit board");
   const edit = page.getByRole("dialog", { name: "Edit board" });
   await expect(edit.getByLabel("Category")).toHaveValue("Ceremony");
   await edit.getByLabel("Cover photo").selectOption({ label: "bouquet" });
   await edit.getByRole("button", { name: "Save board" }).click();
   await expect(edit).toBeHidden();
-  await page.getByRole("link", { name: "All boards" }).click();
+  // The shell's way up (the breadcrumb on desktop, a short link on a phone) replaces a page link.
+  await page
+    .getByRole("link", { name: /Mood boards$/ })
+    .first()
+    .click();
   await page.getByLabel("Category").selectOption("ceremony");
-  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page).toHaveURL(/category=ceremony/);
   const card = page
     .getByRole("listitem")
     .filter({ has: page.getByRole("link", { name: "Florals", exact: true }) });
@@ -230,9 +254,11 @@ test("build a board: palette, link, note, image, favourite, reorder, edit and re
   await card.getByRole("link", { name: "Florals", exact: true }).click();
 
   // Remove the image: the row and the object are gone.
-  const again = page.locator("article").filter({ hasText: "bouquet" });
-  await again.getByText("Edit or remove").click();
-  await again.getByRole("button", { name: "Remove from board: bouquet" }).click();
+  await runCommand(page, "bouquet", "Remove from board");
+  await page
+    .getByRole("dialog", { name: 'Remove "bouquet" from this board?' })
+    .getByRole("button", { name: "Remove from board: bouquet" })
+    .click();
   await expect(page.locator("article").filter({ hasText: "bouquet" })).toHaveCount(0);
   expect((await page.request.get(src!)).status()).toBe(404);
   const left = await withSuperuser(async (db) =>
@@ -248,9 +274,11 @@ test("build a board: palette, link, note, image, favourite, reorder, edit and re
   expect(left).toBe(0);
 
   // Archive the board.
-  await page.getByRole("button", { name: "Edit board" }).click();
-  await expect(page.getByLabel("Cover photo")).toHaveCount(0);
-  await page.getByRole("button", { name: "Archive this board" }).click();
+  await runCommand(page, "Florals", "Archive board");
+  await page
+    .getByRole("dialog", { name: 'Archive "Florals"?' })
+    .getByRole("button", { name: "Archive this board" })
+    .click();
   await page.waitForURL(`**/app/${wedding}/design`);
   await expect(page.getByText("No boards yet")).toBeVisible();
 });
@@ -287,9 +315,9 @@ test("viewers can look but not change; non-members get a 404 for pages and image
   await expect(page.getByText("Veil length")).toBeVisible();
   await expect(page.getByText("View only", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("button", { name: /Add image|Save link|Add note|Create/ }),
+    page.getByRole("button", { name: /Add inspiration|Add image|Save link|Add note|Create/ }),
   ).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Move|favourite/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^More actions|favourite/i })).toHaveCount(0);
   expect((await page.request.get(`/app/${wedding}/design/${board}/image/${image}`)).status()).toBe(
     200,
   );
@@ -353,7 +381,8 @@ test("design pages pass axe and reflow at 320px and 1280px", async ({ page }) =>
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       if (name === "design-board") {
-        await page.getByText("Edit or remove").first().click();
+        await page.getByRole("button", { name: "Add inspiration" }).click();
+        await expect(page.getByRole("dialog", { name: "Add inspiration" })).toBeVisible();
         await expect
           .poll(() =>
             page.evaluate(() =>
@@ -398,7 +427,7 @@ test("venue photos and categories work in list and grid views", async ({ page, b
   await signInViaUi(page, owner, `${path}/${venue}`);
   // Photo and category are part of Edit details; there are no separate buttons for them.
   await expect(page.getByRole("button", { name: /^(Add|Edit) (photo|category)$/ })).toHaveCount(0);
-  await page.getByRole("button", { name: /^Edit (venue|vendor)$/ }).click();
+  await recordCommand(page, /^Edit (venue|vendor)$/);
   const dialog = page.getByRole("dialog", { name: "Edit Oak Garden" });
   await dialog.getByLabel("Category", { exact: true }).fill("Garden reception");
   await dialog
@@ -413,6 +442,8 @@ test("venue photos and categories work in list and grid views", async ({ page, b
   await expect(page.getByText("Changes saved with the new photo.")).toBeVisible();
 
   await page.goto(`${path}/venues`);
+  // Layouts sit in the View control (RD-04B).
+  await openView(page);
   await expect(page.getByRole("link", { name: "List", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
@@ -423,12 +454,14 @@ test("venue photos and categories work in list and grid views", async ({ page, b
     .toBeGreaterThan(0);
   const src = (await photo.getAttribute("src"))!;
   await page.getByRole("link", { name: "Grid", exact: true }).click();
+  await expect(page).toHaveURL(/layout=grid/);
+  await openView(page);
   await expect(page.getByRole("link", { name: "Grid", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );
+  await openFilters(page);
   await page.getByLabel("Category", { exact: true }).selectOption("garden reception");
-  await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.getByRole("link", { name: "Oak Garden" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Town Hall" })).toHaveCount(0);
   for (const width of [320, 390, 768, 1280, 1440]) {
@@ -453,7 +486,7 @@ test("venue photos and categories work in list and grid views", async ({ page, b
 
   await page.getByRole("link", { name: "Oak Garden" }).click();
   await expect(photo).toHaveCSS("object-fit", "contain");
-  await page.getByRole("button", { name: /^Edit (venue|vendor)$/ }).click();
+  await recordCommand(page, /^Edit (venue|vendor)$/);
   await expect(dialog.getByRole("img", { name: "The current photo" })).toHaveCSS(
     "object-fit",
     "contain",
@@ -491,7 +524,7 @@ test("venue and vendor records reflow and the vendor photo survives website chan
   });
   const path = `/app/${wedding}/discover`;
   await signInViaUi(page, owner, `${path}/${vendor}`);
-  await page.getByRole("button", { name: /^Edit (venue|vendor)$/ }).click();
+  await recordCommand(page, /^Edit (venue|vendor)$/);
   const edit = page.getByRole("dialog", { name: `Edit ${vendorName}` });
   await edit.getByLabel("Upload a photo").setInputFiles({
     name: "floral.png",
@@ -505,7 +538,7 @@ test("venue and vendor records reflow and the vendor photo survives website chan
     .poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0);
   const src = await photo.getAttribute("src");
-  await page.getByRole("button", { name: /^Edit (venue|vendor)$/ }).click();
+  await recordCommand(page, /^Edit (venue|vendor)$/);
   await edit.getByLabel("Page to read", { exact: true }).fill("https://example.test/new-site");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).toBeHidden();
@@ -517,10 +550,7 @@ test("venue and vendor records reflow and the vendor photo survives website chan
   ] as const) {
     await page.goto(`${path}/${id}`);
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-    await page
-      .getByRole("navigation", { name: "Record sections" })
-      .getByRole("link", { name: kind === "venue" ? "Spaces" : "Events", exact: true })
-      .click();
+    await openSection(page, kind === "venue" ? "Guests and spaces" : "Events");
     await expect(
       page.getByRole("heading", { name: kind === "venue" ? "Spaces" : "Works at" }),
     ).toBeVisible();

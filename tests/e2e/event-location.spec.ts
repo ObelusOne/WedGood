@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { recordCommand } from "./pick";
 import { expect, test, type Page } from "@playwright/test";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import {
@@ -450,9 +451,9 @@ test("the Venue tab shows the venue's photo", async ({ page }) => {
   // No photo yet: nothing to show.
   await expect(page.locator(`img[src*="/${f.barn}/photo/"]`)).toHaveCount(0);
 
-  await page.goto(`/app/${f.w}/discover/${f.barn}?tab=spaces`);
-  await page.getByRole("button", { name: "Add photo" }).click();
-  const tray = page.getByRole("dialog", { name: "Venue photo" });
+  await page.goto(`/app/${f.w}/discover/${f.barn}`);
+  await recordCommand(page, "Edit venue");
+  const tray = page.getByRole("dialog", { name: /^Edit / });
   await tray.getByLabel("Upload a photo").setInputFiles({
     name: "barn.png",
     mimeType: "image/png",
@@ -461,7 +462,7 @@ test("the Venue tab shows the venue's photo", async ({ page }) => {
       "base64",
     ),
   });
-  await tray.getByRole("button", { name: "Save photo" }).click();
+  await tray.getByRole("button", { name: "Save changes" }).click();
   await expect(tray).toBeHidden();
 
   await page.goto(`/app/${f.w}/plan/events/${f.reception}`);

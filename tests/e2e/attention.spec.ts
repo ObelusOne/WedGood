@@ -219,18 +219,23 @@ test("owner: the list, dismiss and show again, handled, and the Event page", asy
   await page.setViewportSize({ width: 390, height: 844 });
   await signInViaUi(page, f.owner);
 
-  // Home shows the top three, most urgent first, with a link to the rest.
+  // Home leads with the three most urgent in Next up (RD-03A), the rest in the card, the full
+  // list one link away. Nothing is shown twice.
   await page.goto(`/app/${f.w}`);
-  const card = page.getByTestId("home-attention");
-  await expect(card.getByRole("heading", { name: "Needs attention" })).toBeVisible();
-  await expect(card).toContainText("4 things need you.");
-  expect(await kindsOn(page)).toEqual(["over_capacity", "seats_missing", "seats_released"]);
-  await expect(card.getByTestId("attention-item").first()).toContainText(
+  const next = page.getByRole("region", { name: "Next up" });
+  await expect(next.getByTestId("next-up-lead")).toContainText(
     "Reception: more guests than the room holds",
   );
-  await expect(card.getByTestId("attention-item").first()).toContainText(
+  await expect(next.getByTestId("next-up-lead")).toContainText(
     "Short by 1: planning for 3, room for 2",
   );
+  await expect(next.getByTestId("next-up-follow-up")).toHaveCount(2);
+  await expect(next.getByTestId("next-up-follow-up").nth(0)).toContainText("without a seat");
+  await expect(next.getByTestId("next-up-follow-up").nth(1)).toContainText("a seat was released");
+  const card = page.getByTestId("home-attention");
+  await expect(card.getByRole("heading", { name: "Needs attention" })).toBeVisible();
+  await expect(card).toContainText("4 things need you. 3 are in Next up.");
+  expect(await kindsOn(page)).toEqual(["venue_unused"]);
   await card.getByRole("link", { name: "See all 4" }).click();
 
   // The full list has all four, with the unused venue last.
@@ -311,10 +316,12 @@ test("a viewer sees only the items that carry no guest data, and cannot act on t
   await signInViaUi(page, viewer);
   await page.goto(`/app/${f.w}`);
   const card = page.getByTestId("home-attention");
-  await expect(card).toContainText("1 thing needs you.");
-  expect(await kindsOn(page)).toEqual(["venue_unused"]);
-  await expect(card.getByRole("button", { name: /Dismiss/ })).toHaveCount(0);
-  await expect(card).not.toContainText("more guests than the room holds");
+  await expect(card).toContainText("1 thing needs you. It's in Next up.");
+  await expect(page.getByRole("region", { name: "Next up" })).toContainText(
+    "Old Barn is booked but no event uses it",
+  );
+  await expect(page.getByRole("main").getByRole("button", { name: /Dismiss/ })).toHaveCount(0);
+  await expect(page.getByRole("main")).not.toContainText("more guests than the room holds");
 
   await page.goto(`/app/${f.w}/plan/attention`);
   expect(await kindsOn(page)).toEqual(["venue_unused"]);

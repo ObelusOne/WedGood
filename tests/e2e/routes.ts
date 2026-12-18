@@ -2,10 +2,12 @@ export const publicRoutes = ["/", "/design-system"] as const;
 
 export const previewRoutes = [
   "/preview",
-  "/preview/discover",
+  "/preview/vendors",
   "/preview/plan",
   "/preview/guests",
-  "/preview/more",
+  "/preview/money",
+  "/preview/share",
+  "/preview/settings",
 ] as const;
 
 export const allRoutes = [...publicRoutes, ...previewRoutes];

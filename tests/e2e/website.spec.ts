@@ -46,6 +46,14 @@ async function signInViaUi(page: Page, user: { email: string }) {
   await page.waitForURL((url) => !url.pathname.startsWith("/sign-in"));
 }
 
+/** Opens one editor section; all of them belong to the same saved draft. */
+async function openSection(page: Page, name: string) {
+  await page
+    .getByRole("navigation", { name: "Website sections" })
+    .getByRole("button", { name })
+    .click();
+}
+
 async function rpc<T>(user: TestUser, fn: string, args: Record<string, unknown>): Promise<T> {
   const r = await user.client.rpc(fn, args);
   if (r.error) throw new Error(`${fn}: ${r.error.message}`);
@@ -96,6 +104,7 @@ test("write, preview, publish, share with an invitation, then unpublish", async 
 
   // Invalid input is explained and nothing typed is lost.
   await page.getByLabel(/^Title/).fill("Alex & Morgan");
+  await openSection(page, "Registry");
   await page.getByLabel(/^Registry name 1/).fill("Gifts");
   await page.getByLabel(/^Registry link 1/).fill("javascript:alert(1)");
   await page.getByRole("button", { name: "Save draft" }).click();
@@ -105,11 +114,15 @@ test("write, preview, publish, share with an invitation, then unpublish", async 
 
   // A valid draft, including markup that must render as plain text.
   await page.getByLabel(/^Registry link 1/).fill("https://shop.example.com/alex-morgan");
+  await openSection(page, "Basics");
   await page.getByLabel("Tagline").fill("We're getting married");
   await page.getByLabel("Date to show").fill("2027-06-12");
+  await openSection(page, "Story");
   await page.getByLabel("Our story").fill("We met at a bakery <script>window.__pwned=1</script>.");
+  await openSection(page, "FAQs");
   await page.getByLabel(/^Question 1/).fill("Is there parking?");
   await page.getByLabel(/^Answer 1/).fill("Yes, on site.");
+  await openSection(page, "Events");
   const ceremonyGroup = page.getByRole("group", { name: "Ceremony" });
   await ceremonyGroup.getByLabel("Who can see it").selectOption("public");
   await ceremonyGroup.getByLabel("Time").fill("4 pm");
@@ -125,7 +138,10 @@ test("write, preview, publish, share with an invitation, then unpublish", async 
   expect((await visitor.goto(`/w/${slug}`))?.status()).toBe(404);
 
   // Owner preview shows everything, labelled as a draft.
-  await page.getByRole("link", { name: "Preview the saved draft" }).click();
+  await page
+    .getByRole("region", { name: "Draft actions" })
+    .getByRole("link", { name: "Preview" })
+    .click();
   await expect(page.getByText(/Draft preview/)).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: "Alex & Morgan" })).toBeVisible();
   await expect(page.getByText("The Garden Room")).toBeVisible();
@@ -140,20 +156,29 @@ test("write, preview, publish, share with an invitation, then unpublish", async 
   await expect(signedOut).toHaveURL(/sign-in/);
   await signedOut.close();
 
-  // Publishing needs the confirmation and a valid address.
+  // Publishing needs both reviews confirmed and a valid address.
   await page.goto(`/app/${wedding}/website`);
   await page.getByLabel(/^Web address/).fill("Bad Address!");
   await page.getByRole("button", { name: "Publish website" }).click();
+  await expect(page.getByText("Please confirm both reviews before publishing.")).toBeVisible();
+  await expect(
+    page.getByText("Please confirm you've checked who can see each part."),
+  ).toBeVisible();
   await expect(
     page.getByText("Please confirm that you want this page to be public."),
   ).toBeVisible();
-  await page.getByRole("checkbox", { name: /I.ve previewed the saved draft/ }).check();
+  const audienceOk = page.getByRole("checkbox", { name: /I.ve checked who can see each part/ });
+  const contentOk = page.getByRole("checkbox", { name: /I.ve previewed the saved draft/ });
+  await page.getByLabel(/^Web address/).fill("Bad Address!");
+  await audienceOk.check();
+  await contentOk.check();
   await page.getByRole("button", { name: "Publish website" }).click();
   await expect(
     page.getByText("Use lowercase letters, numbers and single hyphens only."),
   ).toBeVisible();
   await page.getByLabel(/^Web address/).fill(slug);
-  await page.getByRole("checkbox", { name: /I.ve previewed the saved draft/ }).check();
+  await audienceOk.check();
+  await contentOk.check();
   await page.getByRole("button", { name: "Publish website" }).click();
   await expect(page.getByText(/Published\. Your website is now public/)).toBeVisible();
   await expect(page.getByText("Published", { exact: true })).toBeVisible();
@@ -198,6 +223,11 @@ test("write, preview, publish, share with an invitation, then unpublish", async 
   await expect(visitor.getByText("Changed tagline")).toHaveCount(0);
 
   // Unpublish: public and invitation pages disappear at once; the draft stays.
+  await page.getByRole("button", { name: "Unpublish website" }).click();
+  await expect(
+    page.getByText("Please confirm that you want to take the website down."),
+  ).toBeVisible();
+  await page.getByRole("checkbox", { name: /guests will no longer be able to open/ }).check();
   await page.getByRole("button", { name: "Unpublish website" }).click();
   // The form unmounts with the page state; the status badge (a live region) is the confirmation.
   await expect(page.getByText("Unpublished, not public")).toBeVisible();

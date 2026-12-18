@@ -168,7 +168,7 @@ test("owner builds a plan: tables, capacity, queue, meals, finalize, stale after
     eventPath,
   );
   await expect(breadcrumbs.getByText("Seating plan")).toHaveAttribute("aria-current", "page");
-  await openTab(page, "Guests to seat");
+  await openTab(page, "Seat guests");
   await expect(page.getByRole("heading", { name: "Guests to seat (3)" })).toBeVisible();
 
   // The existing chart bookmark retains the requested list view.
@@ -208,7 +208,7 @@ test("owner builds a plan: tables, capacity, queue, meals, finalize, stale after
   // The tray gives focus back to its button as it finishes closing; wait for that before typing.
   await expect(tray).toBeHidden();
 
-  await openTab(page, "Guests to seat");
+  await openTab(page, "Seat guests");
   // Seat with the keyboard only: focus the select, choose by typing, tab to the button, press it.
   const ada = page
     .getByRole("listitem")
@@ -240,11 +240,11 @@ test("owner builds a plan: tables, capacity, queue, meals, finalize, stale after
   await cy.getByLabel("Table for Cy Example").selectOption({ label: "Table 2 (1 open)" });
   await cy.getByRole("button", { name: "Seat Cy Example" }).click();
   await expect(page.getByText("Everyone who is attending has a seat.")).toBeVisible();
-  await openTab(page, "Tables");
+  await openTab(page, "Seat guests");
   await expect(page.getByText("Table 1").first()).toBeVisible();
   await expect(page.getByText("2 of 2 seats")).toBeVisible();
 
-  await openTab(page, "Meals and exports");
+  await openTab(page, "Meals");
   // Meal report: counted once each, with the missing choice called out.
   const meals = page.getByRole("table", { name: "Meal choices of guests who are attending" });
   await expect(meals.getByRole("row", { name: /Chicken\s+2/ })).toBeVisible();
@@ -259,21 +259,23 @@ test("owner builds a plan: tables, capacity, queue, meals, finalize, stale after
   await expect(page.getByText(/The plan hasn.t changed since/)).toBeVisible();
   await answer(0, "declined");
   await page.reload();
-  await expect(page.getByText("Out of date")).toBeVisible();
+  // The chart's status is in its header on every section (RD-05F).
+  await expect(page.getByTestId("seating-status")).toHaveText("Out of date");
+  await expect(page.getByText(/but seating, an answer or a meal has changed since/)).toBeVisible();
   await expect(page.getByText("Ada Example")).toHaveCount(0);
-  await openTab(page, "Guests to seat");
+  await openTab(page, "Seat guests");
   await expect(page.getByRole("heading", { name: "Guests to seat (0)" })).toBeVisible();
   await openTab(page, "Final plan");
   await expect(page.getByText("The frozen copy had 3 attending and 3 seated.")).toBeVisible();
   await page.getByRole("button", { name: "Finalize again" }).click();
   await expect(page.getByText(/The plan hasn.t changed since/)).toBeVisible();
 
-  await openTab(page, "Tables");
+  await openTab(page, "Seat guests");
   // Move and remove, and shrinking a full table is refused with an explanation.
   await page.getByRole("button", { name: "Remove Bo Example from the table" }).click();
-  await openTab(page, "Guests to seat");
+  await openTab(page, "Seat guests");
   await expect(page.getByRole("heading", { name: "Guests to seat (1)" })).toBeVisible();
-  await openTab(page, "Tables");
+  await openTab(page, "Seat guests");
   await page.getByRole("button", { name: "Details and edit for Table 2" }).click();
   await tray.getByLabel("Seats").fill("1");
   await tray.getByRole("button", { name: "Save Table 2" }).click();
@@ -340,7 +342,7 @@ test("table and guest trays show answers, notes and captain; a household seats t
   await group.getByLabel(/^Table/).selectOption({ label: "Garden (3 open)" });
   await group.getByRole("button", { name: /^Seat together/ }).click();
   await expect(page.getByRole("heading", { name: "Guests to seat (0)" })).toBeVisible();
-  await openTab(page, "Tables");
+  await openTab(page, "Seat guests");
   await expect(page.getByText("3 of 3 seats (full)")).toBeVisible();
 
   // Tap the table: answers, dietary notes and a captain.
@@ -412,7 +414,7 @@ test("table and guest trays show answers, notes and captain; a household seats t
   ).toBe(400);
 
   // The Print form downloads the chosen document.
-  await openTab(page, "Meals and exports");
+  await openTab(page, "Meals");
   await page.getByLabel("Document").selectOption("cards");
   await page.getByLabel("Paper").selectOption("letter");
   const [download] = await Promise.all([
@@ -884,7 +886,7 @@ test("numbered seats: chips on the plan and in the tray, number, swap, move and 
   ).tables[0]!.guests.map((g) => `${g.name}:${g.seat}`);
   expect(frozenSeats.sort()).toEqual(["Ada Example:1", "Bo Example:2", "Cy Example:3"]);
 
-  await openTab(page, "Tables");
+  await openTab(page, "Seat guests");
   // At 320 the tray still works without sideways scrolling.
   await page.setViewportSize({ width: 320, height: 700 });
   await openTableTray(page, page.getByRole("button", { name: /^Garden, 3 of 4 seats/ }));

@@ -156,7 +156,8 @@ test("a new per-guest cost counts the reception and follows replies; the guest t
   ).toBeVisible();
 
   // Switch the dinner to the guest target from its edit tray.
-  await page.getByRole("button", { name: "Edit Dinner" }).click();
+  await page.getByRole("button", { name: "More actions for Dinner" }).click();
+  await page.getByRole("menuitem", { name: "Edit cost" }).click();
   const edit = page.getByRole("dialog", { name: "Edit cost" });
   await expect(edit.getByLabel(/^Which guest count/)).toHaveValue("event_plan");
   await edit.getByLabel(/^Which guest count/).selectOption("typed");
@@ -315,7 +316,12 @@ test("the cost form and list have no accessibility violations and do not overflo
     await page.goto(`/app/${f.w}/plan/budget`);
     await expect(page.getByText(/minimum 120 applies/)).toBeVisible();
     const open = async () => {
-      await page.getByRole("button", { name: "Edit Dinner" }).click();
+      await page.getByRole("button", { name: "More actions for Dinner" }).click();
+      // An anchored menu on wide screens, a bottom sheet of buttons at 320.
+      await page
+        .getByRole("menuitem", { name: "Edit cost" })
+        .or(page.getByRole("dialog", { name: "Dinner" }).getByRole("button", { name: "Edit cost" }))
+        .click();
       const dialog = page.getByRole("dialog", { name: "Edit cost" });
       await expect(dialog.getByLabel(/^Which event/)).toHaveValue(f.reception);
       return dialog;

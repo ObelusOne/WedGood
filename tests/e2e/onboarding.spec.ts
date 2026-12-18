@@ -46,11 +46,30 @@ async function signInViaUi(page: Page, user: { email: string }, next?: string) {
   await page.waitForURL((url) => !url.pathname.startsWith("/sign-in"));
 }
 
+/** Onboarding folds date, location and targets under "Add what you know" (RD-03B). */
+async function openAddWhatYouKnow(page: Page) {
+  const summary = page.locator("summary", { hasText: "Add what you know" });
+  if (!(await summary.evaluate((el) => (el.parentElement as HTMLDetailsElement).open))) {
+    await summary.click();
+  }
+  await expect(page.getByLabel("Wedding date")).toBeVisible();
+}
+
+async function weddingCount(userId: string): Promise<number> {
+  return withSuperuser(async (db) => {
+    const r = await db.query(
+      "select count(*)::int n from public.memberships where user_id=$1 and status='active'",
+      [userId],
+    );
+    return r.rows[0].n as number;
+  });
+}
+
 test("a new user creates a workspace with only a name; unknowns stay unknown", async ({ page }) => {
   const user = await appUser("onb-min");
   await signInViaUi(page, user);
+  // No wedding yet: the workspace list sends a new member straight to onboarding.
   await page.goto("/app");
-  await page.getByRole("link", { name: "Start a new wedding workspace" }).click();
   await expect(page).toHaveURL(/\/app\/onboarding$/);
 
   await page.getByLabel(/^Wedding name/).fill("Jules & Sam");
@@ -84,6 +103,7 @@ test("optional details persist across reload and show a date-only countdown", as
   await signInViaUi(page, user);
   await page.goto("/app/onboarding");
   await page.getByLabel(/^Wedding name/).fill("Alex & Morgan");
+  await openAddWhatYouKnow(page);
   await page.getByLabel("Wedding date").fill("2099-05-22");
   await page.getByLabel("Location").fill("Napa Valley");
   await page.getByLabel("Budget target").fill("40,000");
@@ -161,6 +181,7 @@ test("invalid details show field errors and keep what was typed", async ({ page 
   const user = await appUser("onb-invalid");
   await signInViaUi(page, user);
   await page.goto("/app/onboarding");
+  await openAddWhatYouKnow(page);
   await page.getByLabel("Budget target").fill("lots");
   await page.getByLabel("Guest count target").fill("-4");
   await page.getByLabel("Location").fill("Somewhere");
@@ -178,6 +199,139 @@ test("invalid details show field errors and keep what was typed", async ({ page 
     ]);
     expect(r.rows[0].n).toBe(0);
   });
+});
+
+test("first visit at 320px: names, time zone and currency first, optional details folded", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const user = await appUser("onb-first");
+  await signInViaUi(page, user);
+  await page.goto("/app");
+  await expect(page).toHaveURL(/\/app\/onboarding$/);
+
+  await expect(page.getByRole("group", { name: "The couple" })).toBeVisible();
+  const zoneAndCurrency = page.getByRole("group", { name: "Time zone and currency" });
+  await expect(zoneAndCurrency.getByLabel(/^Time zone/)).toBeVisible();
+  await expect(zoneAndCurrency.getByLabel(/^Currency/)).toHaveValue("USD");
+  await expect(zoneAndCurrency.getByText("We started with this device's zone")).toBeVisible();
+
+  // Optional details are folded, and say what they hold.
+  const summary = page.locator("summary", { hasText: "Add what you know" });
+  await expect(summary).toContainText("Date, location, guest count and budget. All optional.");
+  for (const label of ["Wedding date", "Location", "Guest count target", "Budget target"]) {
+    await expect(page.getByLabel(label)).toBeHidden();
+  }
+  // No other wedding yet: point invited helpers at their link instead of a list to go back to.
+  await expect(page.getByText("Invited to help with someone else's wedding?")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to your workspaces" })).toHaveCount(0);
+
+  // Keyboard: the summary opens the section; what was added shows when it is folded again.
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Guest count target").fill("90");
+  await summary.click();
+  await expect(summary).toContainText("Added: guest count");
+
+  const create = page.getByRole("button", { name: "Create workspace" });
+  await create.scrollIntoViewIfNeeded();
+  const box = (await create.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(results.violations.map((v) => v.id)).toEqual([]);
+  await page.screenshot({
+    path: "test-results/screenshots/rd03b-onboarding-320.png",
+    fullPage: true,
+  });
+
+  await page.getByLabel(/^Wedding name/).fill("Folded & Found");
+  await create.click();
+  await page.waitForURL(/\/app\/[0-9a-f-]{36}$/);
+  const id = page.url().split("/").pop()!;
+  await withSuperuser(async (db) => {
+    const r = await db.query("select target_guest_count from public.weddings where id=$1", [id]);
+    expect(r.rows[0].target_guest_count).toBe(90);
+  });
+
+  // With a wedding, onboarding offers the way back to the list instead.
+  await page.goto("/app/onboarding");
+  await page.getByRole("link", { name: "Back to your workspaces" }).click();
+  await expect(page).toHaveURL(/\/app\?all=1$/);
+  await expect(page.getByText("Folded & Found")).toBeVisible();
+});
+
+test("an error in a folded optional field reopens it and takes focus there", async ({ page }) => {
+  const user = await appUser("onb-fold-err");
+  await signInViaUi(page, user);
+  await page.goto("/app/onboarding");
+  await page.getByLabel(/^Wedding name/).fill("Fold Test");
+  await openAddWhatYouKnow(page);
+  await page.getByLabel("Budget target").fill("lots");
+  await page.locator("summary", { hasText: "Add what you know" }).click();
+  await expect(page.getByLabel("Budget target")).toBeHidden();
+
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByText("Enter an amount like 40000")).toBeVisible();
+  await expect(page.getByLabel("Budget target")).toBeFocused();
+  await expect(page.getByLabel("Budget target")).toHaveValue("lots");
+  await expect(page.getByLabel(/^Wedding name/)).toHaveValue("Fold Test");
+  await expect(page.locator("summary", { hasText: "Add what you know" })).toContainText(
+    "Needs attention",
+  );
+  expect(await weddingCount(user.id)).toBe(0);
+});
+
+test("a lost response keeps the form, and trying again creates only one wedding", async ({
+  page,
+}) => {
+  const user = await appUser("onb-retry");
+  await signInViaUi(page, user);
+  await page.goto("/app/onboarding");
+  await page.getByLabel(/^Wedding name/).fill("Only Once");
+  await openAddWhatYouKnow(page);
+  await page.getByLabel("Location").fill("Asheville");
+
+  // The first submission reaches the server and creates the wedding, but its response is lost.
+  let dropped = false;
+  await page.route("**/app/onboarding", async (route) => {
+    if (route.request().method() !== "POST" || dropped) return route.fallback();
+    dropped = true;
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.locator('main [role="alert"]')).toContainText("Your details are still here");
+  await expect(page).toHaveURL(/\/app\/onboarding$/);
+  await expect(page.getByLabel(/^Wedding name/)).toHaveValue("Only Once");
+  await expect(page.getByLabel("Location")).toHaveValue("Asheville");
+  expect(await weddingCount(user.id)).toBe(1);
+
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.waitForURL(/\/app\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: "Only Once", level: 1 })).toBeVisible();
+  expect(await weddingCount(user.id)).toBe(1);
+  // A double click on a fresh form is covered by the same key.
+});
+
+test("a failed sign-in keeps the email and still returns to the requested page", async ({
+  page,
+}) => {
+  const user = await appUser("onb-signin");
+  await page.goto(`/sign-in?next=${encodeURIComponent("/app/onboarding")}`);
+  await page.getByLabel(/^Email/).fill(user.email);
+  await page.getByLabel(/^Password/).fill("not-the-right-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator('main [role="alert"]')).toHaveText(
+    "That email and password don't match.",
+  );
+  await expect(page.getByLabel(/^Email/)).toHaveValue(user.email);
+  await expect(page.getByLabel(/^Password/)).toHaveValue("");
+  await page.getByLabel(/^Password/).fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/app\/onboarding$/);
 });
 
 test("owner edits event details and clears one back to unknown", async ({ page }) => {
@@ -200,7 +354,9 @@ test("owner edits event details and clears one back to unknown", async ({ page }
   await expect(page.getByText("Date to be decided")).toBeVisible();
 });
 
-test("airport travel time is kept in Vendors beside the preferred maximum", async ({ page }) => {
+test("airport travel time is kept in Planning preferences beside the preferred maximum", async ({
+  page,
+}) => {
   const owner = await appUser("onb-airport");
   const wedding = await createWedding(owner);
   const legacy = await owner.client.rpc("update_wedding_airport", {
@@ -210,30 +366,26 @@ test("airport travel time is kept in Vendors beside the preferred maximum", asyn
     p_miles: 22.5,
   });
   expect(legacy.error).toBeNull();
-  // Wedding details holds only the core facts; the estimate lives in Vendors.
+  // Wedding details holds only the core facts; the estimate lives in Planning preferences.
   await signInViaUi(page, owner, `/app/${wedding}/settings/event`);
   await expect(page.getByRole("heading", { level: 1, name: "Wedding details" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /travel time/ })).toHaveCount(0);
-  await page.goto(`/app/${wedding}/vendors`);
-  await page.getByRole("button", { name: "Add travel time" }).click();
-  const tray = page.getByRole("dialog", { name: "Estimated airport travel time" });
-  const minutes = tray.getByLabel("Travel time (minutes)");
-  await expect(tray.getByLabel("Airport name or code")).toHaveCount(0);
+  await expect(page.getByLabel(/travel time/i)).toHaveCount(0);
+  await page.goto(`/app/${wedding}/settings/planning-preferences`);
+  const form = page.getByRole("form", { name: "Planning preferences form" });
+  const minutes = form.getByLabel("Estimated travel time from the nearest major airport");
+  await expect(form.getByLabel("Airport name or code")).toHaveCount(0);
   await minutes.fill("-1");
-  await tray.getByRole("button", { name: "Save travel time" }).click();
-  await expect(tray.getByText("Enter a whole number from 0 to 1,440.")).toBeVisible();
+  await form.getByRole("button", { name: "Save preferences" }).click();
+  await expect(form.getByText("Enter a whole number from 0 to 1,440.")).toBeVisible();
   await minutes.fill("35");
-  await tray.getByRole("button", { name: "Save travel time" }).click();
-  await expect(tray).toBeHidden();
-  await expect(page.getByText("About 35 min from the nearest major airports")).toBeVisible();
+  await form.getByRole("button", { name: "Save preferences" }).click();
+  await expect(form.getByText("Planning preferences saved.")).toBeVisible();
+  // Read back from Settings; /vendors is My team now (ADR-048) and has no preferences summary.
   await page.reload();
-  await page.getByRole("button", { name: "Edit travel time" }).click();
   await expect(minutes).toHaveValue("35");
   await minutes.fill("");
-  await tray.getByRole("button", { name: "Save travel time" }).click();
-  await expect(
-    page.getByText("How long it takes from the nearest major airports to your wedding location."),
-  ).toBeVisible();
+  await form.getByRole("button", { name: "Save preferences" }).click();
+  await expect(form.getByText("Planning preferences saved.")).toBeVisible();
   const { data } = await owner.client
     .from("weddings")
     .select("nearest_airport, airport_travel_minutes, airport_distance_miles")

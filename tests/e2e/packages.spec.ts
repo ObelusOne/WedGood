@@ -118,7 +118,7 @@ async function startPreview(page: Page, wedding: string, preset: string, label: 
 test("preview, create, download PDF and CSV, then notice the plan changed", async ({ page }) => {
   const { owner, wedding, event } = await seed("pk-flow");
   await signInViaUi(page, owner);
-  await startPreview(page, wedding, "caterer", /Start with caterer brief/i);
+  await startPreview(page, wedding, "caterer", /^Caterer brief/);
   await page.getByLabel("CSV").check();
   await page.getByRole("button", { name: "Preview package" }).click();
 
@@ -177,13 +177,17 @@ test("preview, create, download PDF and CSV, then notice the plan changed", asyn
 test("contacts and notes appear only when chosen", async ({ page }) => {
   const { owner, wedding } = await seed("pk-opt-in");
   await signInViaUi(page, owner);
-  await startPreview(page, wedding, "coordinator", /Start with coordinator handoff/i);
+  await startPreview(page, wedding, "coordinator", /^Coordinator handoff/);
   await page.getByLabel(/Include contact details/).check();
   await page.getByRole("button", { name: "Preview package" }).click();
   await expect(page.getByText("Pat 555-0142").first()).toBeVisible();
   await expect(page.getByText("Side door code")).toHaveCount(0);
   await page.getByRole("button", { name: "Create package" }).click();
-  await expect(page.getByText("Contacts included; notes not included")).toBeVisible();
+  const review = page.getByTestId("package-review");
+  await expect(review).toContainText(
+    "Also included, because you chose it: contact details on schedule items",
+  );
+  await expect(review).toContainText("Notes on schedule and design items.");
   const csv = await (await page.request.get(`${page.url()}/download?format=pdf`)).body();
   expect(csv.length).toBeGreaterThan(500);
 });
@@ -191,7 +195,7 @@ test("contacts and notes appear only when chosen", async ({ page }) => {
 test("a changed preview is refused instead of silently saved", async ({ page }) => {
   const { owner, wedding } = await seed("pk-digest");
   await signInViaUi(page, owner);
-  await startPreview(page, wedding, "financial", /Start with financial report/i);
+  await startPreview(page, wedding, "financial", /^Financial report/);
   await page.getByRole("button", { name: "Preview package" }).click();
   await expect(page.getByRole("heading", { name: "Preview" })).toBeVisible();
   await page.evaluate(() => {
@@ -216,7 +220,7 @@ test("a changed preview is refused instead of silently saved", async ({ page }) 
 test("budget unknowns and recorded payments are stated plainly", async ({ page }) => {
   const { owner, wedding } = await seed("pk-budget");
   await signInViaUi(page, owner);
-  await startPreview(page, wedding, "financial", /Start with financial report/i);
+  await startPreview(page, wedding, "financial", /^Financial report/);
   await page.getByRole("button", { name: "Preview package" }).click();
   await expect(page.getByText(/lower bound/)).toBeVisible();
   await expect(page.getByText(/do not confirm that money moved/)).toBeVisible();
@@ -226,7 +230,7 @@ test("budget unknowns and recorded payments are stated plainly", async ({ page }
 test("a long package runs to several PDF pages with every row present", async ({ page }) => {
   const { owner, wedding } = await seed("pk-long", 70);
   await signInViaUi(page, owner);
-  await startPreview(page, wedding, "coordinator", /Start with coordinator handoff/i);
+  await startPreview(page, wedding, "coordinator", /^Coordinator handoff/);
   await page.getByLabel("Orientation (PDF)").selectOption("landscape");
   await page.getByLabel("Paper (PDF)").selectOption("letter");
   await page.getByRole("button", { name: "Preview package" }).click();
@@ -242,7 +246,7 @@ test("a long package runs to several PDF pages with every row present", async ({
 test("collaborators without export rights see nothing and cannot download", async ({ page }) => {
   const { owner, wedding } = await seed("pk-acl");
   await signInViaUi(page, owner);
-  await startPreview(page, wedding, "financial", /Start with financial report/i);
+  await startPreview(page, wedding, "financial", /^Financial report/);
   await page.getByRole("button", { name: "Preview package" }).click();
   await page.getByRole("button", { name: "Create package" }).click();
   await page.waitForURL(/\/plan\/packages\/[0-9a-f-]{36}$/);
@@ -273,7 +277,7 @@ test("package pages pass axe and reflow at 320px and 1280px", async ({ page }) =
   test.setTimeout(90_000);
   const { owner, wedding } = await seed("pk-a11y", 12);
   await signInViaUi(page, owner);
-  await startPreview(page, wedding, "master", /Start with wedding book/i);
+  await startPreview(page, wedding, "master", /^Wedding book/);
   await page.getByRole("button", { name: "Preview package" }).click();
   await page.getByRole("button", { name: "Create package" }).click();
   await page.waitForURL(/\/plan\/packages\/[0-9a-f-]{36}$/);

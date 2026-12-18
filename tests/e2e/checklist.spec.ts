@@ -65,10 +65,9 @@ test("start the suggested checklist, once, and see it on the dashboard", async (
   await signInViaUi(page, owner);
 
   await page.goto(`/app/${wedding}`);
-  await expect(page.getByRole("heading", { name: "Next steps" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Start your checklist" })).toBeVisible();
-
-  await page.getByRole("link", { name: "Start your checklist" }).click();
+  const next = page.getByRole("region", { name: "Next up" });
+  await expect(next.getByTestId("next-up-lead")).toContainText("Start your checklist");
+  await next.getByRole("link", { name: "Start the checklist" }).click();
   await expect(
     page.getByRole("heading", { name: "Start with a suggested checklist" }),
   ).toBeVisible();
@@ -84,12 +83,25 @@ test("start the suggested checklist, once, and see it on the dashboard", async (
   expect(await taskCount(wedding)).toBe(added);
 
   await page.goto(`/app/${wedding}`);
-  await expect(page.getByText(`0 of ${added} done`)).toBeVisible();
-  const nextSteps = page.getByRole("region", { name: "Next steps" });
-  const nextTask = nextSteps.getByRole("link", { name: /Talk through your budget/ });
-  await expect(nextTask).toBeVisible();
-  await nextTask.click();
-  await expect(page).toHaveURL(/\/plan#task-/);
+  await expect(
+    page.getByRole("list", { name: "Planning overview" }).getByRole("link", { name: /Tasks/ }),
+  ).toContainText(`0 / ${added}`);
+  // The budget task and the budget prompt are one suggestion (RD-03A): the prompt, set in place.
+  await expect(next).toContainText("Set a budget target");
+  await expect(next).not.toContainText("Talk through your budget");
+  await next.getByRole("link", { name: "Open checklist" }).click();
+  await expect(page).toHaveURL(/\/plan$/);
+  // A task link (as Next up gives one) opens the row in place.
+  const id = await withSuperuser(
+    async (db) =>
+      (
+        await db.query("select id from public.tasks where wedding_id=$1 and title like $2", [
+          wedding,
+          "Talk through your budget%",
+        ])
+      ).rows[0].id as string,
+  );
+  await page.goto(`/app/${wedding}/plan#task-${id}`);
   const row = page.locator(new URL(page.url()).hash);
   await expect(row).toContainText("Talk through your budget");
   await expect(row).toBeInViewport();
@@ -145,6 +157,9 @@ test("add, complete, edit and remove tasks; edits to a date make a flexible task
   await page.getByRole("button", { name: 'Edit "Order the cake"' }).click();
   const tray = page.getByRole("dialog", { name: "Edit task" });
   await tray.getByLabel(/^Due date/).fill("2031-01-10");
+  // Notes are folded under a summary in the short edit (RD-03C).
+  await expect(tray.getByTestId("task-notes-summary")).toHaveText("None yet. Optional.");
+  await tray.locator("summary", { hasText: "Notes" }).click();
   await tray.getByRole("textbox", { name: /^Notes/ }).fill("Lemon, two tiers");
   await tray.getByRole("button", { name: "Save changes" }).click();
   await expect(tray).toBeHidden();
@@ -152,8 +167,15 @@ test("add, complete, edit and remove tasks; edits to a date make a flexible task
   await expect(page.getByText("Due Jan 10, 2031")).toBeVisible();
 
   await page.getByRole("button", { name: 'Edit "Order the cake"' }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Edit task" }).getByTestId("task-notes-summary"),
+  ).toHaveText("Lemon, two tiers");
+  await page.keyboard.press("Escape");
+  // Removal lives in the row's menu, set apart, behind a confirmation (RD-03C).
+  await page.getByRole("button", { name: "More actions for Order the cake" }).click();
+  await page.getByRole("menuitem", { name: "Remove task" }).click();
   await page
-    .getByRole("dialog", { name: "Edit task" })
+    .getByRole("dialog", { name: 'Remove "Order the cake"?' })
     .getByRole("button", { name: "Remove this task" })
     .click();
   await expect(page.getByRole("button", { name: 'Edit "Order the cake"' })).toHaveCount(0);
@@ -208,8 +230,10 @@ test("changing the wedding date moves nothing until the preview is reviewed and 
 
   await page.getByRole("link", { name: /^Review \d+ checklist dates$/ }).click();
   await expect(page.getByRole("heading", { name: "Review checklist dates" })).toBeVisible();
-  await expect(page.getByText(/1 task with a date you chose/)).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ hasText: "Venue deposit due" })).toHaveCount(0);
+  // The chosen deadline is listed apart from the moves and stays (RD-03C).
+  await expect(page.getByTestId("review-kept")).toContainText("Venue deposit due");
+  await expect(page.getByTestId("review-kept")).toContainText("Nov 1, 2030 · stays");
+  await expect(page.getByTestId("review-moves")).not.toContainText("Venue deposit due");
   expect(await snapshot()).toEqual(before);
 
   await page.getByRole("button", { name: /^Update \d+ dates$/ }).click();

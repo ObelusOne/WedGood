@@ -109,8 +109,9 @@ test("plan a shuttle, fill it without dragging, export it, and a decline frees t
   await page.setViewportSize({ width: 390, height: 900 });
   await signInViaUi(page, f.owner);
 
-  // Shuttles are a tab of the event page.
+  // Shuttles are a tool of the event page, in the Section chooser on a phone.
   await page.goto(`/app/${f.w}/plan/events/${f.reception}`);
+  await page.getByTestId("section-chooser").locator("summary").click();
   await page
     .getByRole("navigation", { name: "Reception sections" })
     .getByRole("link", { name: "Shuttles" })

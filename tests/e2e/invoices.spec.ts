@@ -57,6 +57,12 @@ async function scalar(sql: string, params: unknown[]): Promise<unknown> {
   return withSuperuser(async (db) => (await db.query(sql, params)).rows[0]?.v);
 }
 
+/** Opens "More actions for [booking]" and chooses a command (RD-06A moved these into the menu). */
+async function bookingCommand(page: Page, command: string) {
+  await page.getByRole("button", { name: /^More actions for / }).click();
+  await page.getByRole("menuitem", { name: command, exact: true }).click();
+}
+
 const figure = (page: Page, label: string) =>
   page
     .locator("dt", { hasText: new RegExp(`^${label}$`) })
@@ -99,10 +105,15 @@ async function seed(label: string) {
   return { owner, wedding, item, candidate, commitment };
 }
 
-const invoiceForm = (page: Page) =>
-  page.locator("form").filter({ has: page.getByRole("button", { name: "Add this invoice" }) });
-const paymentForm = (page: Page) =>
-  page.locator("form").filter({ has: page.getByRole("button", { name: "Record this" }) });
+// The booking page opens these forms in trays (FLOW-2); a save closes the tray with a toast.
+async function invoiceForm(page: Page) {
+  await bookingCommand(page, "Add an invoice");
+  return page.getByRole("dialog", { name: "Add an invoice" });
+}
+async function paymentForm(page: Page) {
+  await page.getByRole("button", { name: "Record a payment", exact: true }).click();
+  return page.getByRole("dialog", { name: "Record a payment or refund" });
+}
 
 test("record an invoice, pay it, and read the ladder; the budget shows invoiced and unpaid", async ({
   page,
@@ -113,14 +124,15 @@ test("record an invoice, pay it, and read the ladder; the budget shows invoiced 
   await page.goto(detail);
 
   await expect(figure(page, "Contract")).toHaveText("$12,000.00");
-  await expect(figure(page, "Invoiced")).toHaveText("$0.00");
+  // With no invoices there is no invoiced figure, only the explanation below.
+  await expect(page.locator("dt", { hasText: /^Invoiced$/ })).toHaveCount(0);
   await expect(figure(page, "Paid so far")).toHaveText("$0.00");
   await expect(figure(page, "Still to pay")).toHaveText("$12,000.00");
   await expect(page.getByText("No invoices recorded. When the vendor sends one")).toBeVisible();
   // No invoice to name yet, so the payment form offers no picker.
   await expect(page.getByLabel("Which invoice is this paying?")).toHaveCount(0);
 
-  const inv = invoiceForm(page);
+  const inv = await invoiceForm(page);
   await inv.getByLabel(/^Amount on the invoice/).fill("6000");
   await inv.getByLabel("Invoice number").fill("INV-1");
   await inv.getByLabel("Date issued").fill("2026-10-15");
@@ -139,7 +151,7 @@ test("record an invoice, pay it, and read the ladder; the budget shows invoiced 
   await expect(row.getByText("Past due")).toBeVisible();
 
   // Pay $4,000 against it.
-  const pay = paymentForm(page);
+  const pay = await paymentForm(page);
   await pay.getByLabel("Which invoice is this paying?").selectOption({ index: 1 });
   await pay.getByLabel(/^Amount/).fill("4000");
   await pay.getByRole("button", { name: "Record this" }).click();
@@ -154,15 +166,16 @@ test("record an invoice, pay it, and read the ladder; the budget shows invoiced 
   // The budget page says how much is invoiced and not yet paid; the forecast is the contract.
   await page.goto(`/app/${wedding}/plan/budget`);
   await expect(figure(page, "Forecast")).toHaveText("$12,000.00");
-  await expect(figure(page, "Committed and paid")).toHaveText("$12,000.00 · $4,000.00");
-  await expect(page.getByText(/\$2,000\.00 of it invoiced and not yet paid/)).toBeVisible();
+  await expect(figure(page, "Paid so far")).toHaveText("$4,000.00");
+  await expect(figure(page, "Confirmed outstanding")).toHaveText("$8,000.00");
+  await expect(page.getByText("$2,000.00 of it invoiced.")).toBeVisible();
 });
 
 test("an invoice larger than the contract is flagged, not blocked", async ({ page }) => {
   const { owner, wedding, commitment } = await seed("inv-big");
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/plan/budget/bookings/${commitment}`);
-  const inv = invoiceForm(page);
+  const inv = await invoiceForm(page);
   await inv.getByLabel(/^Amount on the invoice/).fill("15000");
   await inv.getByRole("button", { name: "Add this invoice" }).click();
   await expect(page.getByText("Invoice recorded.")).toBeVisible();
@@ -177,7 +190,7 @@ test("a bad invoice keeps the input and records nothing; a repeated number is re
   const { owner, wedding, commitment } = await seed("inv-bad");
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/plan/budget/bookings/${commitment}`);
-  const inv = invoiceForm(page);
+  const inv = await invoiceForm(page);
   await inv.getByLabel(/^Amount on the invoice/).fill("0");
   await inv.getByLabel("Invoice number").fill("A-9");
   await inv.getByLabel("Date issued").fill("2026-12-10");
@@ -196,7 +209,7 @@ test("a bad invoice keeps the input and records nothing; a repeated number is re
   await inv.getByLabel("Due date").fill("");
   await inv.getByRole("button", { name: "Add this invoice" }).click();
   await expect(page.getByText("Invoice recorded.")).toBeVisible();
-  const again = invoiceForm(page);
+  const again = await invoiceForm(page);
   // A refused try followed by a saved one leaves the next form blank, not filled with the old values.
   await expect(again.getByLabel("Date issued")).toHaveValue("");
   await expect(again.getByLabel("Due date")).toHaveValue("");
@@ -271,7 +284,7 @@ test("amending the booking keeps its invoices and the payments that name them", 
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/plan/budget/bookings/${commitment}/amend`);
   await page.getByLabel(/^Total you're committing to/).fill("13000");
-  await page.getByLabel("Cost 1").selectOption({ index: 1 });
+  await page.getByLabel("Which planned cost?").selectOption({ index: 1 });
   await page
     .getByLabel(/^Amount \(USD\)/)
     .first()
@@ -311,7 +324,8 @@ test("a viewer sees invoices read-only", async ({ page }) => {
   await signInViaUi(page, viewer);
   await page.goto(`/app/${wedding}/plan/budget/bookings/${commitment}`);
   await expect(page.getByText("Invoice VIEW")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add this invoice" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add an invoice" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^More actions for / })).toHaveCount(0);
   await expect(page.getByText("Entered by mistake?")).toHaveCount(0);
 });
 

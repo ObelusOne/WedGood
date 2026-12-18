@@ -524,6 +524,65 @@ describe("dismiss_attention and restore_attention", () => {
     ]);
   });
 
+  it("dismisses a scheduled payment of this wedding only (FLOW-3)", async () => {
+    const { f, venue } = await wedding();
+    const foreign = await setup(1);
+    const rowOf = async (w: string, candidate: string) => {
+      const cat = (await ok(
+        owner.client.rpc("create_budget_category", { p_wedding: w, p_name: "Venue" }),
+      )) as string;
+      const item = (await ok(
+        owner.client.rpc("create_budget_item", {
+          p_wedding: w,
+          p_category: cat,
+          p_name: "Venue fee",
+          p_amount_minor: 100_000,
+        }),
+      )) as string;
+      const commitment = (await ok(
+        owner.client.rpc("book_commitment", {
+          p_wedding: w,
+          p_candidate: candidate,
+          p_expected_candidate_version: 1,
+          p_title: "Old Barn",
+          p_amount_minor: 100_000,
+          p_allocations: [{ itemId: item, amountMinor: 100_000 }],
+          p_installments: [{ dueOn: "2027-01-15", amountMinor: 100_000 }],
+          p_confirmed: true,
+        }),
+      )) as string;
+      return withSuperuser(
+        async (db) =>
+          (
+            await db.query<{ id: string }>(
+              "select id from public.payment_installments where commitment_id=$1",
+              [commitment],
+            )
+          ).rows[0]!.id,
+      );
+    };
+    const row = await rowOf(f.w, venue);
+    const foreignVenue = (await ok(
+      owner.client.rpc("create_candidate", {
+        p_wedding: foreign.w,
+        p_kind: "venue",
+        p_category: "venue",
+        p_name: "Elsewhere",
+      }),
+    )) as string;
+    const foreignRow = await rowOf(foreign.w, foreignVenue);
+    expect(
+      (await dismiss(owner, f.w, "payment_due", foreignRow, "2027-01-15|100000")).error?.code,
+    ).toBe("42501");
+    expect((await dismiss(owner, f.w, "payment_due", venue, "2027-01-15|100000")).error?.code).toBe(
+      "42501",
+    );
+    await ok(dismiss(owner, f.w, "payment_due", row, "2027-01-15|100000"));
+    expect(await dismissals(f.w)).toMatchObject([
+      { kind: "payment_due", subject_id: row, fingerprint: "2027-01-15|100000" },
+    ]);
+  });
+
   it("refuses unknown kinds and empty or over-long fingerprints", async () => {
     const { f } = await wedding();
     expect((await dismiss(owner, f.w, "seats_released", f.event)).error?.code).toBe("22023");

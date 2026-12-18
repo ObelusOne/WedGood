@@ -171,9 +171,15 @@ async function setup(label: string) {
 
 async function openTray(page: Page, w: string) {
   await page.goto(`/app/${w}/guests/invitations`);
+  // RD-05C: Change an answer is in the invitation's "More actions" menu.
   await page
-    .getByRole("button", { name: /^Change an answer for/ })
+    .getByRole("button", { name: /^More actions for/ })
     .first()
+    .click();
+  // A menu on wide screens, a sheet of buttons on phones.
+  await page
+    .getByRole("menuitem", { name: "Change an answer" })
+    .or(page.getByRole("dialog").getByRole("button", { name: "Change an answer" }))
     .click();
   const tray = page.getByRole("dialog", { name: "Change an answer" });
   await expect(tray).toBeVisible();

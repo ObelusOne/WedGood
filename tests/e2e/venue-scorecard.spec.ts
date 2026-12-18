@@ -1,7 +1,15 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { pick, picker, openSections } from "./pick";
+import {
+  backToList,
+  editSection,
+  openFilters,
+  pick,
+  picker,
+  openSections,
+  openSection,
+} from "./pick";
 import {
   adminClient,
   anonClient,
@@ -50,8 +58,8 @@ async function signInViaUi(page: Page, user: { email: string }) {
 async function venueRow(id: string) {
   return withSuperuser(async (db) => {
     const r = await db.query(
-      `select c.general_email, c.contact_name, c.contact_email, v.max_guests, v.availability,
-              v.availability_note, c.country_code, c.subdivision_code, c.locality_name,
+      `select c.general_email, c.contact_name, c.contact_email, v.max_guests, c.availability,
+              c.country_code, c.subdivision_code, c.locality_name,
               c.region_id, v.score_vibe, v.score_service
          from public.candidates c join public.venues v on v.candidate_id = c.id where c.id = $1`,
       [id],
@@ -105,26 +113,48 @@ test("venue details: location, region, availability, contacts and max guests", a
   await page.goto(`/app/${wedding}/discover/${garden}`);
   await expect(page.getByRole("heading", { level: 1, name: "Garden House" })).toBeVisible();
 
-  await page.getByRole("button", { name: /^Edit (venue|vendor)$/ }).click();
-  await openSections(page.getByRole("dialog"));
-  const dialog = page.getByRole("dialog", { name: /Edit Garden House/ });
-  await expect(picker(dialog, "Region")).toHaveAccessibleName("Region No region");
+  // Each part is edited from its own card; the trays hold only that part.
+  const where = await editSection(page, "Details", "Edit where it is");
+  await expect(picker(where, "Region")).toHaveAccessibleName("Region No region");
+  await expect(where.getByLabel(/^General email/)).toBeHidden();
   await expect(async () => {
-    await dialog.getByLabel(/^City or town/).fill("Yountville");
-    await pick(dialog, "Country", "United States");
-    await pick(dialog, "State", "California");
-    await dialog.getByLabel(/^Max guests/).fill("180");
-    await dialog.getByLabel(/^Seated capacity/).fill("150");
-    await dialog.getByLabel(/^Availability$/).selectOption("limited");
-    await dialog.getByLabel(/^Availability note/).fill("Fridays open in June 2027");
-    await dialog.getByLabel(/^General email/).fill("Events@GardenHouse.example");
-    await dialog.getByLabel(/^Contact name/).fill("Jo Planner");
-    await dialog.getByLabel(/^Contact email/).fill("jo@gardenhouse.example");
+    await where.getByLabel(/^City or town/).fill("Yountville");
+    await pick(where, "Country", "United States");
+    await pick(where, "State", "California");
     await page.waitForTimeout(300);
-    await expect(dialog.getByLabel(/^Contact email/)).toHaveValue("jo@gardenhouse.example");
+    await expect(where.getByLabel(/^City or town/)).toHaveValue("Yountville");
   }).toPass();
-  await dialog.getByRole("button", { name: "Save changes" }).click();
-  await expect(dialog).toBeHidden();
+  await where.getByRole("button", { name: "Save changes" }).click();
+  await expect(where).toBeHidden();
+
+  const contactTray = await editSection(page, null, "Edit contact details");
+  await expect(async () => {
+    await contactTray.getByLabel(/^General email/).fill("Events@GardenHouse.example");
+    await contactTray.getByLabel(/^Contact name/).fill("Jo Planner");
+    await contactTray.getByLabel(/^Contact email/).fill("jo@gardenhouse.example");
+    await page.waitForTimeout(300);
+    await expect(contactTray.getByLabel(/^Contact email/)).toHaveValue("jo@gardenhouse.example");
+  }).toPass();
+  await contactTray.getByRole("button", { name: "Save changes" }).click();
+  await expect(contactTray).toBeHidden();
+
+  const guests = await editSection(page, "Guests and spaces", "Edit guest numbers");
+  await guests.getByLabel(/^Max guests/).fill("180");
+  await guests.getByLabel(/^Seated capacity/).fill("150");
+  await guests.getByRole("button", { name: "Save changes" }).click();
+  await expect(guests).toBeHidden();
+  await expect(page.getByRole("region", { name: "Guests", exact: true })).toContainText("150");
+
+  // The availability status lives with the stage on Overview.
+  await page
+    .getByRole("navigation", { name: "Record sections" })
+    .getByRole("link", { name: "Overview", exact: true })
+    .click();
+  await page
+    .getByRole("region", { name: "Planning" })
+    .getByLabel("Availability")
+    .selectOption("limited");
+  await expect(page.getByText("Availability updated.")).toBeVisible();
 
   expect(await venueRow(garden)).toMatchObject({
     general_email: "events@gardenhouse.example",
@@ -138,20 +168,22 @@ test("venue details: location, region, availability, contacts and max guests", a
     region_id: null,
   });
 
-  // Header: identity and the facts used to decide.
+  // Header: who and where in brief; the score strip is on Overview now.
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
-  await expect(header).toContainText("Yountville, CA, United States");
+  await expect(header.getByTestId("header-town")).toHaveText(/Yountville, CA, United States$/);
   await expect(header).toContainText("Limited availability");
-  await expect(header.getByRole("definition").filter({ hasText: "180" })).toBeVisible();
-  // The email is in Contact; the header has no separate email button.
+  await expect(header.getByRole("definition")).toHaveCount(0);
   await expect(header.getByRole("link", { name: "Email venue" })).toHaveCount(0);
+  const glance = page.getByRole("region", { name: "At a glance" });
+  await expect(glance).toContainText("Up to 180");
+  await expect(glance).toContainText("Seats 150");
+  await expect(glance).toContainText("Limited availability");
 
-  // Details tab: the full facts and where the region came from.
-  const details = page.getByRole("region", { name: "Details" });
-  await expect(details).toContainText("Seats 150");
-  await expect(details).toContainText("Fridays open in June 2027");
-  await expect(details.getByTestId("place-address")).toHaveText("Yountville, CA, United States");
-  await expect(details.getByTestId("place-region")).toHaveText("None");
+  // Details: the full address and region, and contacts, each once.
+  await openSection(page, "Details");
+  const place = page.getByRole("region", { name: "Where it is" });
+  await expect(place.getByTestId("place-address")).toHaveText("Yountville, CA, United States");
+  await expect(place.getByTestId("place-region")).toHaveText("None");
   const contact = page.getByRole("region", { name: "Contact" });
   await expect(contact).toContainText("Jo Planner");
   await expect(contact.getByRole("link", { name: "jo@gardenhouse.example" })).toHaveAttribute(
@@ -160,34 +192,30 @@ test("venue details: location, region, availability, contacts and max guests", a
   );
 
   // A region is created from the picker and chosen by hand; later saves keep it.
-  await page.getByRole("button", { name: /^Edit (venue|vendor)$/ }).click();
-  await openSections(page.getByRole("dialog"));
-  await picker(dialog, "Region").click();
-  await dialog.getByRole("combobox", { name: "Search Region" }).fill("Wine country");
-  await expect(dialog.getByText("Create new", { exact: true })).toBeVisible();
-  await dialog.getByRole("option", { name: "Create region “Wine country”" }).click();
-  await expect(picker(dialog, "Region")).toHaveAccessibleName("Region Wine country");
-  await dialog.getByRole("button", { name: "Save changes" }).click();
-  await expect(dialog).toBeHidden();
-  await expect(header).toContainText("Wine country");
-  await expect(details.getByTestId("place-region")).toHaveText("Wine country");
-  await page.getByRole("button", { name: /^Edit (venue|vendor)$/ }).click();
-  await openSections(page.getByRole("dialog"));
-  await expect(picker(dialog, "Region")).toHaveAccessibleName("Region Wine country");
-  await dialog.getByLabel(/^Availability note/).fill("Fridays and Sundays");
-  await dialog.getByRole("button", { name: "Save changes" }).click();
-  await expect(dialog).toBeHidden();
+  const regionTray = await editSection(page, null, "Edit where it is");
+  await picker(regionTray, "Region").click();
+  await regionTray.getByRole("combobox", { name: "Search Region" }).fill("Wine country");
+  await expect(regionTray.getByText("Create new", { exact: true })).toBeVisible();
+  await regionTray.getByRole("option", { name: "Create region “Wine country”" }).click();
+  await expect(picker(regionTray, "Region")).toHaveAccessibleName("Region Wine country");
+  await regionTray.getByRole("button", { name: "Save changes" }).click();
+  await expect(regionTray).toBeHidden();
+  await expect(place.getByTestId("place-region")).toHaveText("Wine country");
+  // Saving another section keeps the region and the address.
+  const keep = await editSection(page, null, "Edit contact details");
+  await keep.getByRole("button", { name: "Save changes" }).click();
+  await expect(keep).toBeHidden();
   const row = await venueRow(garden);
   expect(row.locality_name).toBe("Yountville");
+  expect(row.max_guests).toBe(180);
   expect(row.region_id).toMatch(/^[0-9a-f-]{36}$/);
 
   // Bad email is caught before saving and nothing else is lost.
-  await page.getByRole("button", { name: /^Edit (venue|vendor)$/ }).click();
-  await openSections(page.getByRole("dialog"));
-  await dialog.getByLabel(/^Contact email/).fill("not-an-email");
-  await dialog.getByRole("button", { name: "Save changes" }).click();
-  await expect(dialog.getByText("Enter an email like name@example.com.")).toBeVisible();
-  await expect(dialog.getByLabel(/^Contact name/)).toHaveValue("Jo Planner");
+  const bad = await editSection(page, null, "Edit contact details");
+  await bad.getByLabel(/^Contact email/).fill("not-an-email");
+  await bad.getByRole("button", { name: "Save changes" }).click();
+  await expect(bad.getByText("Enter an email like name@example.com.")).toBeVisible();
+  await expect(bad.getByLabel(/^Contact name/)).toHaveValue("Jo Planner");
 });
 
 test("a venue with no region is still saved, searchable, browsable and editable", async ({
@@ -206,6 +234,7 @@ test("a venue with no region is still saved, searchable, browsable and editable"
   await pick(add, "State", "California");
   await add.getByRole("button", { name: "Save", exact: true }).click();
   await expect(add).toBeHidden();
+  await backToList(page, `/app/${wedding}/discover/venues`);
 
   // A different country names its subdivision differently, and needs no region either.
   await page.getByRole("button", { name: "Add a venue" }).click();
@@ -217,35 +246,37 @@ test("a venue with no region is still saved, searchable, browsable and editable"
   await add.getByLabel(/^City or town/).fill("Arashiyama");
   await add.getByRole("button", { name: "Save", exact: true }).click();
   await expect(add).toBeHidden();
+  await backToList(page, `/app/${wedding}/discover/venues`);
 
   // Search by city.
-  await page.getByLabel("Search").fill("Fresno");
-  await page.getByRole("button", { name: "Apply filters" }).click();
+  await page.getByLabel("Search", { exact: true }).fill("Fresno");
   await expect(page.getByTestId("result-count")).toHaveText("(1)");
   await expect(page.getByRole("link", { name: "Valley Barn" })).toBeVisible();
 
   // Browse: skip straight to "No region", then step down by country.
   await page.goto(`/app/${wedding}/discover/venues`);
+  // Each choice applies at once and shows as a chip; the panel stays open between them.
+  await openFilters(page);
   const where = page.getByTestId("place-filters");
   await pick(where, "Region", "No region");
-  await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.getByTestId("result-count")).toHaveText("(2)");
-  await pick(page.getByTestId("place-filters"), "Country", "Japan");
-  await page.getByRole("button", { name: "Apply filters" }).click();
+  await pick(where, "Country", "Japan");
   await expect(page.getByTestId("result-count")).toHaveText("(1)");
-  await expect(page.getByRole("navigation", { name: "Place you're browsing" })).toContainText(
-    "Japan",
-  );
-  await expect(picker(page.getByTestId("place-filters"), "Prefecture")).toBeVisible();
+  const chips = page.getByRole("list", { name: "Filters on" });
+  await expect(chips).toContainText("Country: Japan");
+  await expect(chips).toContainText("No region");
+  await expect(picker(where, "Prefecture")).toBeVisible();
+  // Taking a chip off widens the list again and resets its field.
+  await chips.getByRole("link", { name: "Remove Country: Japan" }).click();
+  await expect(page.getByTestId("result-count")).toHaveText("(2)");
+  await expect(picker(where, "Country")).toContainText("Any country");
 
   // Edit: the record opens and saves with no region.
   await page.goto(`/app/${wedding}/discover/venues`);
   await page.getByRole("link", { name: "Valley Barn" }).click();
-  const details = page.getByRole("region", { name: "Details" });
+  const edit = await editSection(page, "Details", "Edit where it is");
+  const details = page.getByRole("region", { name: "Where it is" });
   await expect(details.getByTestId("place-region")).toHaveText("None");
-  await page.getByRole("button", { name: /^Edit (venue|vendor)$/ }).click();
-  await openSections(page.getByRole("dialog"));
-  const edit = page.getByRole("dialog", { name: /Edit Valley Barn/ });
   await edit.getByLabel(/^Street address/).fill("100 Main St");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).toBeHidden();
@@ -272,26 +303,24 @@ test("an older free-text location is kept and flagged until it is placed", async
   await expect(page.getByTestId("result-count")).toHaveText("(1)");
   await page.goto(`/app/${wedding}/discover/${id}`);
   await expect(page.getByText("Check location")).toBeVisible();
-  await page.getByRole("button", { name: /^Edit (venue|vendor)$/ }).click();
-  await openSections(page.getByRole("dialog"));
-  const edit = page.getByRole("dialog", { name: /Edit Hill House/ });
+  const edit = await editSection(page, "Details", "Edit where it is");
   await expect(edit.getByTestId("legacy-location")).toContainText("“Napa”");
   // Saving without placing it keeps the text and the flag.
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).toBeHidden();
   await expect(page.getByText("Check location")).toBeVisible();
   // Placing it clears the flag; no region is assigned on its own.
-  await page.getByRole("button", { name: /^Edit (venue|vendor)$/ }).click();
-  await openSections(page.getByRole("dialog"));
+  await editSection(page, null, "Edit where it is");
   await edit.getByLabel(/^City or town/).fill("Napa");
   await pick(edit, "Country", "United States");
   await pick(edit, "State", "California");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).toBeHidden();
   await expect(page.getByText("Check location")).toHaveCount(0);
-  const details = page.getByRole("region", { name: "Details" });
+  const details = page.getByRole("region", { name: "Where it is" });
   await expect(details.getByTestId("place-region")).toHaveText("None");
-  await expect(details).toContainText("As written: “Napa”");
+  await expect(details).not.toContainText("As written");
+  await expect(details).not.toContainText("From their website");
 });
 
 test("scorecard: ratings give a weighted score and rank; weights come from Wedding details", async ({
@@ -344,8 +373,16 @@ test("scorecard: ratings give a weighted score and rank; weights come from Weddi
   await expect(tray).toBeHidden();
   await expect(scorecard).toContainText("4.1");
   await expect(scorecard).toContainText("Ranked 1 of 2 fully rated venues");
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
-  await expect(header).toContainText("#1");
+  // The rank shows on Overview, not in the header.
+  await page
+    .getByRole("navigation", { name: "Record sections" })
+    .getByRole("link", { name: "Overview", exact: true })
+    .click();
+  await expect(page.getByRole("region", { name: "At a glance" })).toContainText("Ranked 1 of 2");
+  await page
+    .getByRole("navigation", { name: "Record sections" })
+    .getByRole("link", { name: "Scorecard", exact: true })
+    .click();
 
   // Clearing a rating removes the rank again ("Not rated" is never zero).
   await scorecard.getByRole("button", { name: "Edit ratings" }).click();
@@ -361,11 +398,12 @@ test("scorecard: ratings give a weighted score and rank; weights come from Weddi
   await tray.getByRole("button", { name: "Save ratings" }).click();
   await expect(tray).toBeHidden();
 
-  // Weights live in Planning preferences, in their own card that this link opens.
+  // Weights live in Settings > Planning preferences, in their own card that this link opens.
   await scorecard.getByRole("link", { name: "Change the weights" }).click();
-  const prefs = page.getByRole("dialog", { name: "Planning preferences" });
+  await expect(page).toHaveURL(new RegExp(`/settings/planning-preferences\\?weights=1$`));
+  const prefs = page.getByRole("form", { name: "Planning preferences form" });
   await expect(prefs).toBeVisible();
-  await expect(prefs.getByText("Venue scoring weights", { exact: true })).toBeVisible();
+  await expect(prefs.getByRole("heading", { name: "Venue scoring weights" })).toBeVisible();
   await expect(prefs.getByLabel(/^Location \(%\)/)).toHaveValue("15");
   await prefs.getByLabel(/^Vibe/).fill("35");
   await expect(prefs).toContainText("Total 115%. The weights need to add up to 100%.");
@@ -380,10 +418,11 @@ test("scorecard: ratings give a weighted score and rank; weights come from Weddi
   await prefs.getByLabel(/^Service/).fill("5");
   await expect(prefs).toContainText("Total 100%");
   await prefs.getByRole("button", { name: "Save preferences" }).click();
-  await expect(prefs).toBeHidden();
-  const summary = page.getByRole("region", { name: "Planning preferences" });
-  await expect(summary).toContainText("Vibe 70%");
-  await expect(summary).not.toContainText("Location 0%");
+  await expect(prefs.getByText("Planning preferences saved.")).toBeVisible();
+  // The saved weights read back from Settings; /vendors is My team now (ADR-048) and has no summary.
+  await page.reload();
+  await expect(prefs.getByLabel(/^Vibe/)).toHaveValue("70");
+  await expect(prefs.getByLabel(/^Location/)).toHaveValue("0");
 
   // Garden: 70*4+10*4+10*4+5*4+5*5 = 405 -> 4.1; Rival: 70*5 + 30*3 = 440 -> 4.4.
   await page.goto(`/app/${wedding}/discover/${garden}?tab=scorecard`);
@@ -434,20 +473,29 @@ test("venue page and trays: no axe violations or overflow at phone and desktop w
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/app/${wedding}/discover/${rival}`);
     await expect(page.getByRole("heading", { level: 1, name: "Rival Hall" })).toBeVisible();
+    await sweep("venue-overview", width);
+    await page.goto(`/app/${wedding}/discover/${rival}?tab=details`);
+    await expect(page.getByRole("region", { name: "Contact" })).toBeVisible();
     await sweep("venue-details", width);
+    await page.getByRole("button", { name: "Edit contact details" }).click();
+    await expect(page.getByRole("dialog", { name: "Contact" })).toBeVisible();
+    await sweep("venue-contact-tray", width);
+    await page.goto(`/app/${wedding}/discover/${rival}?tab=notes`);
+    await expect(page.getByTestId("pinned-note")).toBeVisible();
+    await sweep("venue-notes", width);
+    await page.goto(`/app/${wedding}/discover/${rival}?tab=spaces`);
+    await expect(page.getByTestId("guests")).toBeVisible();
+    await sweep("venue-guests-spaces", width);
     await page.goto(`/app/${wedding}/discover/${rival}?tab=scorecard`);
     await expect(page.getByTestId("scorecard")).toBeVisible();
     await sweep("venue-scorecard", width);
     await page.getByRole("button", { name: "Edit ratings" }).click();
     await expect(page.getByRole("dialog", { name: "Rate Rival Hall" })).toBeVisible();
     await sweep("venue-rate-tray", width);
-    await page.goto(`/app/${wedding}/vendors?weights=1`);
-    await expect(page.getByRole("dialog", { name: "Planning preferences" })).toBeVisible();
+    await page.goto(`/app/${wedding}/settings/planning-preferences?weights=1`);
+    await expect(page.getByRole("form", { name: "Planning preferences form" })).toBeVisible();
     await expect(page.getByLabel(/^Vibe \(%\)/)).toBeInViewport();
-    await sweep("venue-weights-tray", width);
-    await page
-      .getByRole("dialog", { name: "Planning preferences" })
-      .screenshot({ path: `test-results/screenshots/${width}/venue-weights-tray-view.png` });
+    await sweep("venue-weights-page", width);
   }
 });
 

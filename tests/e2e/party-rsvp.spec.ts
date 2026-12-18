@@ -265,7 +265,15 @@ test("planner makes one link; the household answers both events in one send; the
   await section
     .getByRole("button", { name: "Revoke the link for all events for The Examples" })
     .click();
-  await expect(section.getByText(/stops working now/)).toBeVisible();
+  // RD-05C: revoking asks first and says what stays.
+  const confirm = page.getByRole("dialog", {
+    name: "Revoke the link for all events for The Examples?",
+  });
+  await expect(confirm).toContainText("Their link for each event keeps working");
+  await confirm.getByRole("button", { name: "Revoke link" }).click();
+  await expect(page.getByRole("region", { name: "Notifications" })).toContainText(
+    /stops working now/,
+  );
   // Checked through the RPC with its own client key: a failed lookup from the browser would count
   // against the shared localhost throttle key and slow other specs. The generic page for a dead
   // link is covered by rsvp.spec.ts.

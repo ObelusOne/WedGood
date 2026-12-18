@@ -191,7 +191,10 @@ test("the shared page shows the role, links and recent comments", async ({ page 
   const row = page.getByRole("listitem").filter({ hasText: "Mum loves this one" });
   await expect(row.getByText("cm-fam person")).toBeVisible();
   await row.getByRole("link", { name: "Linen and tableware" }).click();
-  await expect(page).toHaveURL(new RegExp(`/design/${board}$`));
+  // The link opens the board's comments and carries the way back to this comment (RD-07C).
+  await expect(page).toHaveURL(
+    new RegExp(`/design/${board}\\?back=shared%23comment-[0-9a-f-]{36}#comments-heading$`),
+  );
   // Private areas stay private for a viewer, enforced by data rules not just hidden links.
   const budget = await viewer.client.from("budget_items").select("id");
   expect(budget.data ?? []).toEqual([]);

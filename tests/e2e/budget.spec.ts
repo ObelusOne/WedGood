@@ -78,8 +78,10 @@ test("empty budget: suggested categories, add costs, T01 figures, unknown stays 
 
   await expect(page.getByRole("heading", { level: 1, name: "Budget" })).toBeVisible();
   await expect(page.getByText("Start with some categories")).toBeVisible();
-  await expect(figure(page, "Your target")).toHaveText("$50,000.00");
   await expect(figure(page, "Forecast")).toHaveText("$0.00");
+  await expect(page.locator('[data-figure="forecast"]')).toContainText(
+    "$50,000.00 below your $50,000.00 target.",
+  );
   await page.getByRole("button", { name: "Add suggested categories" }).click();
   await expect(page.getByRole("heading", { level: 3, name: "Catering and bar" })).toBeVisible();
 
@@ -122,7 +124,10 @@ test("empty budget: suggested categories, add costs, T01 figures, unknown stays 
   await page.getByLabel(/^Reserve for the unexpected/).fill("10");
   await page.getByRole("button", { name: "Save reserve" }).click();
   await expect(figure(page, "Forecast")).toHaveText("$38,500.00");
-  await expect(figure(page, "Left against your target")).toHaveText("$11,500.00"); // 50,000 - 38,500
+  // 50,000 - 38,500, said beside the forecast.
+  await expect(page.locator('[data-figure="forecast"]')).toContainText(
+    "$11,500.00 below your $50,000.00 target.",
+  );
 
   // A cost with no amount is flagged and never counted as zero.
   await addCost(async (add) => {
@@ -161,8 +166,7 @@ test("a blank target shows 'Not set', not zero, and a category over its target i
   });
   await signInViaUi(page, owner);
   await page.goto(page_(wedding));
-  await expect(figure(page, "Your target")).toHaveText("Not set");
-  await expect(page.getByText("Needs a target")).toBeVisible();
+  await expect(page.locator('[data-figure="forecast"]')).toContainText("No budget target set.");
   await expect(page.getByText(/\$500\.00 above this category's target/)).toBeVisible();
 });
 
@@ -185,7 +189,8 @@ test("edit a cost, field errors keep input, a stale edit is refused without over
   const page = await ctx.newPage();
   await signInViaUi(page, owner);
   await page.goto(page_(wedding));
-  await page.getByRole("button", { name: "Edit DJ" }).click();
+  await page.getByRole("button", { name: "More actions for DJ" }).click();
+  await page.getByRole("menuitem", { name: "Edit cost" }).click();
 
   const form = page.getByRole("dialog", { name: "Edit cost" });
   await form.getByLabel(/^Amount/).fill("abc");
@@ -211,7 +216,8 @@ test("edit a cost, field errors keep input, a stale edit is refused without over
   ).toBe(120_000);
 
   await page.reload();
-  await page.getByRole("button", { name: "Edit DJ" }).click();
+  await page.getByRole("button", { name: "More actions for DJ" }).click();
+  await page.getByRole("menuitem", { name: "Edit cost" }).click();
   const fresh = page.getByRole("dialog", { name: "Edit cost" });
   await fresh.getByLabel(/^Amount/).fill("900");
   await fresh.getByRole("button", { name: "Save changes" }).click();
@@ -252,7 +258,9 @@ test("a viewer sees the budget without edit controls; a non-member gets a 404", 
   await expect(
     page.getByRole("button", { name: /Add a cost|Add a category|Change the reserve/ }),
   ).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Edit / })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /^Edit |^More actions for|^Budget actions/ }),
+  ).toHaveCount(0);
 
   const outsider = await appUser("bud-outsider");
   const ctx = await browser.newContext();

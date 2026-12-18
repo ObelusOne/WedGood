@@ -6,8 +6,10 @@ import {
   anonClient,
   createWedding,
   localStack,
+  withSuperuser,
   type TestUser,
 } from "../integration/helpers";
+import { generateInviteToken } from "../../src/server/members/invite-token";
 
 // These specs drive the real app against the real local Supabase stack. Without
 // the stack they are skipped (and reported as skipped), never faked.
@@ -148,6 +150,39 @@ test("owner invites a partner by link; wrong account is refused; right account j
   // The row (and its inline message) unmounts on success; the list shrinking is the evidence.
   await expect(page.getByRole("heading", { name: "Members (1)" })).toBeVisible();
   await expect(page.getByText(partner.email)).toHaveCount(0);
+});
+
+test("an expired invitation keeps the invitee's place: sign-in returns to it, joining is refused", async ({
+  page,
+}) => {
+  const owner = await appUser("exp-owner");
+  const invitee = await appUser("exp-invitee");
+  const wedding = await createWedding(owner, { name: "Expired Invite" });
+  const token = generateInviteToken();
+  await withSuperuser(async (db) => {
+    await db.query(
+      `insert into public.collaborator_invites (wedding_id, email, role, token_hash, invited_by, expires_at)
+       values ($1, $2, 'partner', $3, $4, now() - interval '1 minute')`,
+      [wedding, invitee.email.toLowerCase(), token.hash, owner.id],
+    );
+  });
+  const url = `/invite/${token.raw}`;
+
+  // Signed out: sign in from the invitation and come back to it, not to onboarding.
+  await page.goto(url);
+  await page.getByRole("link", { name: "Sign in" }).click();
+  await page.getByLabel(/^Email/).fill(invitee.email);
+  await page.getByLabel(/^Password/).fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(new RegExp(`${url}$`));
+  await page.getByRole("button", { name: "Join this wedding" }).click();
+  await expect(page.locator('main [role="alert"]')).toContainText("It may have expired");
+  expect((await page.goto(`/app/${wedding}`))?.status()).toBe(404);
+
+  // With no wedding of their own, the list starts onboarding, which points back to the link.
+  await page.goto("/app");
+  await expect(page).toHaveURL(/\/app\/onboarding$/);
+  await expect(page.getByText("Invited to help with someone else's wedding?")).toBeVisible();
 });
 
 test("the last owner cannot leave", async ({ page }) => {

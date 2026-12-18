@@ -23,8 +23,8 @@ type Profile = {
   contact_name: string | null;
   contact_email: string | null;
   max_guests: number | null;
+  airport_minutes: number | null;
   availability: string | null;
-  availability_note: string | null;
   country_code: string | null;
   subdivision_code: string | null;
   admin2_name: string | null;
@@ -39,7 +39,7 @@ async function profile(id: string): Promise<Profile> {
     const r = await db.query<Profile>(
       `select c.version, c.general_email, c.contact_name, c.contact_email, c.location,
               c.country_code, c.subdivision_code, c.admin2_name, c.address_source,
-              v.max_guests, v.availability, v.availability_note, v.score_vibe, v.score_service
+              c.availability, v.max_guests, v.airport_minutes, v.score_vibe, v.score_service
          from public.candidates c left join public.venues v on v.candidate_id = c.id
         where c.id = $1`,
       [id],
@@ -100,7 +100,6 @@ describe("create_candidate_with_profile", () => {
       p_contact_email: "jo@garden.example",
       p_max_guests: 220,
       p_availability: "limited",
-      p_availability_note: "Fridays only in June",
       p_country_code: "US",
       p_subdivision_code: "US-CA",
       p_admin2_name: "Napa County",
@@ -175,6 +174,81 @@ describe("create_candidate_with_profile", () => {
       p_contact_name: "Sam",
     });
     expect(ok.error).toBeNull();
+  });
+
+  it("lets a vendor have an availability status", async () => {
+    const w = await createWedding(owner);
+    const { data: id, error } = await owner.client.rpc("create_candidate_with_profile", {
+      p_wedding: w,
+      p_kind: "vendor",
+      p_category: "florist",
+      p_name: "Petal",
+      p_availability: "limited",
+    });
+    expect(error).toBeNull();
+    expect(await profile(id as string)).toMatchObject({ availability: "limited" });
+  });
+});
+
+describe("venue airport travel time", () => {
+  it("saves with the profile, changes with the version, and clears when omitted", async () => {
+    const w = await createWedding(owner);
+    const id = await venue(owner, w, { p_airport_minutes: 35 });
+    expect(await profile(id)).toMatchObject({ version: 2, airport_minutes: 35 });
+
+    const base = {
+      p_wedding: w,
+      p_candidate: id,
+      p_category: "venue",
+      p_name: "Garden House",
+    };
+    const same = await owner.client.rpc("save_candidate_details", {
+      ...base,
+      p_expected_version: 2,
+      p_airport_minutes: 35,
+    });
+    expect(same.error).toBeNull();
+    expect(same.data).toBe(2);
+
+    const changed = await owner.client.rpc("save_candidate_details", {
+      ...base,
+      p_expected_version: 2,
+      p_airport_minutes: 0,
+    });
+    expect(changed.error).toBeNull();
+    // Zero is an answer, not unknown.
+    expect(await profile(id)).toMatchObject({ airport_minutes: 0 });
+    const log = (await audit(w)).filter((a) => a.action === "candidate.profile_updated");
+    expect(JSON.stringify(log.at(-1)?.safe_changes)).toContain("airport_minutes");
+
+    const cleared = await owner.client.rpc("save_candidate_details", {
+      ...base,
+      p_expected_version: changed.data as number,
+    });
+    expect(cleared.error).toBeNull();
+    expect(await profile(id)).toMatchObject({ airport_minutes: null });
+  });
+
+  it("refuses values out of range and refuses it on a vendor", async () => {
+    const w = await createWedding(owner);
+    for (const bad of [-1, 1441]) {
+      const r = await owner.client.rpc("create_candidate_with_profile", {
+        p_wedding: w,
+        p_kind: "venue",
+        p_category: "venue",
+        p_name: "Garden House",
+        p_airport_minutes: bad,
+      });
+      expect(r.error?.code).toBe("23514");
+    }
+    const vendor = await owner.client.rpc("create_candidate_with_profile", {
+      p_wedding: w,
+      p_kind: "vendor",
+      p_category: "florist",
+      p_name: "Petal",
+      p_airport_minutes: 30,
+    });
+    expect(vendor.error?.code).toBe("22023");
   });
 });
 
@@ -303,7 +377,7 @@ describe("save_candidate_details", () => {
     expect(error?.code).toBe("22023");
   });
 
-  it("keeps a place ID only with a locality and a note only with a status", async () => {
+  it("keeps a place ID only with a locality and an availability status to the known ones", async () => {
     const w = await createWedding(owner);
     const id = await venue(owner, w);
     const placeId = await owner.client.rpc("update_candidate_profile", {
@@ -314,13 +388,13 @@ describe("save_candidate_details", () => {
       p_locality_place_id: "uscensus:0686930",
     });
     expect(placeId.error?.code).toBe("23514");
-    const note = await owner.client.rpc("update_candidate_profile", {
+    const status = await owner.client.rpc("update_candidate_profile", {
       p_wedding: w,
       p_candidate: id,
       p_expected_version: 1,
-      p_availability_note: "Maybe",
+      p_availability: "maybe",
     });
-    expect(note.error?.code).toBe("22023");
+    expect(status.error?.code).toBe("22023");
   });
 
   it("is limited to members who manage vendors", async () => {
@@ -484,6 +558,60 @@ describe("update_venue_score_weights", () => {
     // The retired "style" and "requirements" preferences are refused.
     const retired = await both(version + 2, { style: "Garden" }, [30, 20, 15, 10, 10, 10, 5]);
     expect(retired.error?.code).toBe("22023");
+  });
+
+  it("saves the airport travel estimate with them, keeping the recorded airport and miles", async () => {
+    const w = await createWedding(owner);
+    const { version } = await weights(w);
+    const legacy = await owner.client.rpc("update_wedding_airport", {
+      p_wedding: w,
+      p_expected_version: version,
+      p_airport: "OAK",
+      p_miles: 22.5,
+    });
+    expect(legacy.error).toBeNull();
+    const airport = () =>
+      withSuperuser(async (db) => {
+        const r = await db.query(
+          `select version, nearest_airport, airport_travel_minutes, airport_distance_miles
+             from public.weddings where id=$1`,
+          [w],
+        );
+        return r.rows[0];
+      });
+    const start = await airport();
+    const defaults = [20, 20, 15, 10, 15, 10, 10];
+    const save = (v: number, prefs: unknown, values: number[], minutes?: number) =>
+      owner.client.rpc("update_planning_preferences_and_weights", {
+        p_wedding: w,
+        p_expected_version: v,
+        p_preferences: prefs,
+        ...named(values),
+        ...(minutes !== undefined && { p_airport_minutes: minutes }),
+      });
+
+    // Invalid weights or preferences roll the estimate back with everything else.
+    expect((await save(start.version, {}, [50, 20, 15, 10, 15, 10, 10], 35)).error?.code).toBe(
+      "22023",
+    );
+    expect(await airport()).toMatchObject({ version: start.version, airport_travel_minutes: null });
+
+    const ok = await save(start.version, { regions: "Sonoma" }, defaults, 35);
+    expect(ok.error).toBeNull();
+    expect(await airport()).toMatchObject({
+      nearest_airport: "OAK",
+      airport_travel_minutes: 35,
+      airport_distance_miles: "22.5",
+    });
+
+    // Leaving the estimate out clears it and still keeps the airport and miles.
+    const cleared = await save((await airport()).version, { regions: "Sonoma" }, defaults);
+    expect(cleared.error).toBeNull();
+    expect(await airport()).toMatchObject({
+      nearest_airport: "OAK",
+      airport_travel_minutes: null,
+      airport_distance_miles: "22.5",
+    });
   });
 });
 

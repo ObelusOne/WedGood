@@ -241,13 +241,22 @@ test("lock the count, watch replies drift from it, then revise it with a reason"
   await expect(page.getByTestId("guarantee-summary")).toContainText("5 guests");
   await expect(page.getByTestId("drift-note")).toContainText("Locked 5 · now 2 attending");
 
-  // Start the chart from the event's Seating tab. The same note shows on the chart and the budget.
+  // Start the chart from the event's Seating tool (the Section chooser on a phone). The same note
+  // shows on the chart's meal report (beside the live counts, RD-05F) and the budget.
+  await page.getByTestId("section-chooser").locator("summary").click();
   await page
     .getByRole("navigation", { name: "Reception sections" })
     .getByRole("link", { name: "Seating" })
     .click();
   await page.getByRole("button", { name: "Start the seating plan" }).click();
   await expect(page).toHaveURL(new RegExp(`/plan/events/${f.event}/seating$`));
+  await page
+    .getByRole("navigation", { name: "Chart sections" })
+    .getByRole("link", { name: "Meals", exact: true })
+    .click();
+  await expect(page.getByTestId("live-meal-note")).toContainText(
+    "The caterer count stays locked at 5 until you revise it.",
+  );
   await expect(page.getByTestId("seating-drift-note")).toContainText("Locked 5 · now 2 attending");
   await page.goto(`/app/${f.w}/plan/budget`);
   await expect(page.getByTestId("budget-drift")).toContainText("Reception");
@@ -463,7 +472,7 @@ test("the caterer brief carries the locked count and its dates", async ({ page }
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInViaUi(page, f.owner);
   await page.goto(`/app/${f.w}/plan/packages/new`);
-  await page.getByRole("link", { name: /Start with caterer brief/i }).click();
+  await page.getByRole("link", { name: /^Caterer brief/ }).click();
   await page.getByRole("button", { name: "Preview package" }).click();
   await expect(page.getByRole("heading", { name: "Preview" })).toBeVisible();
   await expect(page.getByText("Count for the caterer").first()).toBeVisible();

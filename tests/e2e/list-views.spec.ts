@@ -8,6 +8,7 @@ import {
   localStack,
   type TestUser,
 } from "../integration/helpers";
+import { openView } from "./pick";
 
 // Every listing page offers Table, List and Grid, and Settings > Display picks the default.
 let stackUp = true;
@@ -145,10 +146,17 @@ test("every listing page offers Table, List and Grid in that order", async ({ pa
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/app/${f.w}/${p.path}`);
     const toggle = page.getByRole("navigation", { name: p.toggle });
-    await expect(toggle.getByRole("link")).toHaveText(["Table", "List", "Grid"]);
+    // Guests uses the View control (RD-01D): the same three links inside a disclosure.
+    await openView(page);
+    // The first three links are the layouts; a List may follow them with row spacing.
+    await expect(toggle.getByRole("link").first()).toHaveText("Table");
+    await expect(toggle.getByRole("link").nth(1)).toHaveText("List");
+    await expect(toggle.getByRole("link").nth(2)).toHaveText("Grid");
     for (const view of ["Table", "List", "Grid"] as const) {
+      await openView(page);
       await toggle.getByRole("link", { name: view, exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`layout=${view.toLowerCase()}`));
+      await openView(page);
       await expect(toggle.getByRole("link", { name: view, exact: true })).toHaveAttribute(
         "aria-current",
         "page",
@@ -204,6 +212,7 @@ test("the guest table is one sortable run with a Household column; a filter keep
   await expect(page.getByRole("button", { name: "More actions for Ada Example" })).toBeVisible();
 
   // The list is a summary instead: no column headers, household as a heading.
+  await openView(page);
   await page
     .getByRole("navigation", { name: "Guest list view" })
     .getByRole("link", { name: "List" })
@@ -262,7 +271,7 @@ test("Settings > Display sets the default view, and a page link still overrides 
   ).toHaveAttribute("aria-current", "page");
 
   await page.goto(`/app/${f.w}/settings`);
-  await page.getByRole("link", { name: /^Display Choose how lists look/ }).click();
+  await page.getByRole("link", { name: /^Display Light or dark/ }).click();
   await expect(page.getByRole("heading", { name: "Display", level: 1 })).toBeVisible();
   await expect(page.getByLabel(/Each page’s usual view/)).toBeChecked();
   await page.getByLabel(/^Table/).check();
@@ -283,6 +292,7 @@ test("Settings > Display sets the default view, and a page link still overrides 
     ["seating", "Seating view"],
   ] as const) {
     await page.goto(`/app/${f.w}/${path}`);
+    await openView(page);
     await expect(
       page.getByRole("navigation", { name: toggle }).getByRole("link", { name: "Table" }),
     ).toHaveAttribute("aria-current", "page");

@@ -8,6 +8,7 @@ import {
   localStack,
   type TestUser,
 } from "../integration/helpers";
+import { openFilters } from "./pick";
 
 // UX-01: per-event answer, meal and seat on the guest list. Drives the real app against the local
 // Supabase stack (see membership.spec.ts).
@@ -144,6 +145,7 @@ test("pick an event to see each guest's answer, meal and seat, and filter to wha
   // No event chosen: the list is as before.
   await expect(page.getByText("Answer", { exact: true })).toHaveCount(0);
 
+  await openFilters(page);
   await page.getByLabel("Show replies for").selectOption({ label: "Reception" });
   await page.waitForURL((u) => u.searchParams.get("event") === reception);
   await expect(
@@ -153,9 +155,9 @@ test("pick an event to see each guest's answer, meal and seat, and filter to wha
   await expect(row("Ada Example")).toContainText("Attending");
   await expect(row("Ada Example")).toContainText("Fish");
   await expect(row("Ada Example")).toContainText("Table 6");
-  // Contact details and the caterer's notes sit beside the answer (private notes: owner only).
-  await expect(row("Ada Example")).toContainText("ada@example.test");
-  await expect(row("Ada Example")).toContainText("555-0100");
+  // The caterer's notes sit beside the answer (private notes: owner only). Contact details are
+  // in the table and on the guest's page, not the list's rows (RD-05A).
+  await expect(row("Ada Example")).not.toContainText("ada@example.test");
   await expect(row("Ada Example")).toContainText("Diet: Shellfish allergy");
   await expect(row("Bo Example")).not.toContainText("Diet:");
   await expect(row("Bo Example")).toContainText("Not chosen");
@@ -175,9 +177,11 @@ test("pick an event to see each guest's answer, meal and seat, and filter to wha
   await expect(page.getByText("Showing 1 guest that match.")).toBeVisible();
   await expect(page.getByLabel("Reply")).toHaveValue("no_meal");
 
-  await page.getByRole("button", { name: "Clear" }).click();
+  // Clear filters drops the reply filter but keeps the event: scope is not a filter (RD-01D).
+  await page.getByRole("link", { name: "Clear filters" }).first().click();
   await expect(page.getByText("Showing 4 guests.")).toBeVisible();
-  await expect(page.getByLabel("Show replies for")).toHaveValue("");
+  await expect(page.getByLabel("Show replies for")).toHaveValue(reception);
+  await expect(page.getByLabel("Reply")).toHaveValue("");
 });
 
 test("a viewer never sees reply columns, even with the event in the address", async ({ page }) => {
@@ -272,13 +276,14 @@ test("with no event chosen, each guest shows their answer to every event and the
   const row = (name: string) =>
     page.getByTestId("guest-row").filter({ has: page.getByRole("link", { name }) });
   await expect(row("Ada Example")).toContainText("Reception: Attending");
-  await expect(row("Ada Example")).toContainText("ada@example.test");
+  await expect(row("Ada Example")).not.toContainText("ada@example.test");
   await expect(row("Cy Example")).toContainText("Ceremony: Not attending");
   await expect(row("Cy Example")).toContainText("Reception: Waiting");
   await expect(row("Dee Example")).toContainText("Not invited to any event");
   // The table header names the columns that apply with no event chosen.
   await expect(page.getByText("Replies by event", { exact: true }).first()).toBeVisible();
 
+  await openFilters(page);
   const reply = page.getByLabel("Reply");
   await expect(reply.locator("option")).toHaveText([
     "Any reply",
@@ -308,7 +313,7 @@ test("with no event chosen, each guest shows their answer to every event and the
   await expect(reply).toHaveValue("waiting");
   await expect(page.getByTestId("guest-row")).toHaveCount(1);
   await reply.selectOption({ label: "Attending, not seated" });
-  await page.getByLabel("Show replies for").selectOption({ label: "No event" });
+  await page.getByLabel("Show replies for").selectOption({ label: "All events" });
   await expect(reply).toHaveValue("");
   await expect(page.getByTestId("guest-row")).toHaveCount(5);
 
@@ -323,7 +328,8 @@ test("the all-events view passes axe and reflows at 320, 390 and 1280", async ({
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/app/${w}/guests?reply=yes`);
-    await expect(page.getByText(/^All events: /)).toBeVisible();
+    // Phones get the shorter "Across events" summary (RD-05A).
+    await expect(page.getByText(width < 640 ? /^Across events: / : /^All events: /)).toBeVisible();
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();

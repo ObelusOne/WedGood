@@ -337,7 +337,7 @@ test("meals are set up on each event, and the Meals page gathers every event's m
   await expect(page).toHaveURL(/\/plan\/meals$/);
 });
 
-test("an event page has no event switcher, and an event can be edited on its page", async ({
+test("the event chooser keeps the open tool, and an event can be edited on its page", async ({
   page,
 }) => {
   const f = await setup("event-switch");
@@ -345,12 +345,16 @@ test("an event page has no event switcher, and an event can be edited on its pag
   await signInViaUi(page, f.owner);
   await page.goto(`/app/${f.w}/plan/events/${f.reception}/agenda`);
 
-  // Each event is reached from the Events page; the event page has no switcher between events.
-  await expect(page.getByRole("navigation", { name: "Events", exact: true })).toHaveCount(0);
-  await page.goto(`/app/${f.w}/plan/events/${f.ceremony}/agenda`);
+  // RD-05E: another event opens on the same tool.
+  await page.getByTestId("event-chooser").locator("summary").click();
+  await page
+    .getByRole("navigation", { name: "Events", exact: true })
+    .getByRole("link", { name: /Ceremony/ })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/plan/events/${f.ceremony}/agenda$`));
   await expect(page.getByRole("heading", { name: "Ceremony", level: 1 })).toBeVisible();
   await expect(page.getByText("Nothing on this agenda yet.")).toBeVisible();
-  await expect(page.getByTestId("fact-time")).toContainText("Set by the agenda");
+  await expect(page.getByTestId("fact-time")).toContainText("Time set by the agenda");
 
   // Change how the Reception counts guests: the planning number follows, in the header and the tab.
   await page.goto(`/app/${f.w}/plan/events/${f.reception}/guests`);
@@ -509,6 +513,8 @@ test("edit one event guest list using the master list", async ({ page }) => {
   const base = `/app/${w}`;
   await page.setViewportSize({ width: 390, height: 900 });
   await signInViaUi(page, owner, `${base}/plan/events/${ceremony}`);
+  // On a phone the event's tools are in the Section chooser (RD-05E).
+  await page.getByTestId("section-chooser").locator("summary").click();
   await page
     .getByRole("navigation", { name: "Ceremony sections" })
     .getByRole("link", { name: "Guests" })
@@ -548,8 +554,12 @@ test("edit one event guest list using the master list", async ({ page }) => {
   }
 
   await page.goto(`${base}/plan/events/${reception}/guests`);
-  await page.getByRole("button", { name: "Remove Ada Example from event" }).click();
-  await page.getByRole("button", { name: "Remove from event", exact: true }).click();
+  await page.getByRole("button", { name: "More actions for Ada Example" }).click();
+  await page.getByRole("menuitem", { name: "Remove from Reception" }).click();
+  await page
+    .getByRole("dialog", { name: "Remove Ada Example from Reception?" })
+    .getByRole("button", { name: "Remove from Reception", exact: true })
+    .click();
   await expect(page.getByRole("link", { name: "Ada Example", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Cy Example", exact: true })).toBeVisible();
   await page.goto(`${base}/plan/events/${ceremony}/guests`);

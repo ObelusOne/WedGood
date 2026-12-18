@@ -195,10 +195,12 @@ test("an editor with only Guests cannot see private details or the seating tools
   await page.getByRole("button", { name: "Edit guest" }).click();
   const tray = page.getByRole("dialog", { name: "Edit guest" });
   await expect(tray.getByLabel("Dietary needs or allergies")).toHaveCount(0);
+  await expect(tray.getByText("Private details", { exact: true })).toHaveCount(0);
+  await tray.getByText("Contact and tags", { exact: true }).click();
   await tray.getByLabel("Phone").fill("+1 555 010 2000");
-  await tray.getByRole("button", { name: "Save guest" }).click();
+  await tray.getByRole("button", { name: "Save changes" }).click();
   await expect(tray).toBeHidden();
-  await expect(page.getByText("Saved.").first()).toBeVisible();
+  await expect(page.getByText("Saved changes to Pat Example.")).toBeVisible();
 
   await page.goto(`/app/${f.w}/seating`);
   await expect(page.getByText(/planners they have given seating access/)).toBeVisible();

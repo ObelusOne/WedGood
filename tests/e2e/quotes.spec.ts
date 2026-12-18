@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { openSection } from "./pick";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import {
@@ -81,24 +82,24 @@ async function scalar(sql: string, params: unknown[]): Promise<unknown> {
   return withSuperuser(async (db) => (await db.query(sql, params)).rows[0]?.v);
 }
 
-test("move a venue through the pipeline; the stage persists and filters the list", async ({
+test("move a venue through the pipeline; the status persists and filters the list", async ({
   page,
 }) => {
   const owner = await appUser("quote-stage");
-  const wedding = await createWedding(owner, { name: "Stage" });
+  const wedding = await createWedding(owner, { name: "Status" });
   const id = await venue(owner, wedding);
   await venue(owner, wedding, "Coastal Terrace");
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/discover/${id}`);
 
-  // A dropdown in the Planning card, no tray; picking a stage saves it.
-  const stage = page.getByRole("combobox", { name: "Stage" });
-  await expect(page.getByRole("button", { name: "Change stage" })).toHaveCount(0);
+  // A dropdown in the Planning card, no tray; picking a status saves it.
+  const stage = page.getByRole("combobox", { name: "Status" });
+  await expect(page.getByRole("button", { name: "Change status" })).toHaveCount(0);
   await expect(stage).toHaveValue("saved");
   // Booked is not offered; it needs a commitment, which comes later.
   await expect(stage.locator("option[value=booked]")).toHaveCount(0);
   await stage.selectOption("contacted");
-  await expect(page.getByText("Stage updated.")).toBeVisible();
+  await expect(page.getByText("Status updated.")).toBeVisible();
   await page.reload();
   await expect(stage).toHaveValue("contacted");
   expect(await scalar("select stage v from public.candidates where id=$1", [id])).toBe("contacted");
@@ -283,7 +284,7 @@ test("a viewer can read quotes but not change them; others get a 404", async ({ 
   await expect(page.getByRole("link", { name: "Saturday package" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add a quote" })).toHaveCount(0);
   await page.goto(`/app/${wedding}/discover/${id}`);
-  await expect(page.getByRole("combobox", { name: "Stage" })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Status" })).toHaveCount(0);
   await page.goto(`/app/${wedding}/discover/${id}/quotes/${quote}`);
   await page.waitForURL(`**/discover/${id}?tab=quotes&quote=${quote}`);
   await expect(page.getByRole("heading", { level: 3, name: "Saturday package" })).toBeVisible();
@@ -423,18 +424,19 @@ test("venue and quote tabs each show only their own content", async ({ page }) =
   const sections = page.getByRole("navigation", { name: "Record sections" });
   const tab = (name: string) => sections.getByRole("link", { name, exact: true });
   const panels = {
-    Details: page.getByRole("heading", { level: 2, name: "Details" }),
+    Overview: page.getByRole("heading", { level: 2, name: "At a glance" }),
     Quotes: page.getByRole("heading", { level: 2, name: "Quotes" }),
-    Spaces: page.getByRole("heading", { level: 2, name: "Spaces" }),
-    Comments: page.getByRole("heading", { level: 2, name: "Comments" }),
+    "Guests and spaces": page.getByRole("heading", { level: 2, name: "Spaces" }),
+    Notes: page.getByRole("heading", { level: 2, name: "Pinned note" }),
   };
-  await expect(tab("Details")).toHaveAttribute("aria-current", "page");
-  await expect(panels.Details).toBeVisible();
-  for (const other of ["Quotes", "Spaces", "Comments"] as const) {
+  await expect(tab("Overview")).toHaveAttribute("aria-current", "page");
+  await expect(panels.Overview).toBeVisible();
+  for (const other of ["Quotes", "Guests and spaces", "Notes"] as const) {
     await expect(panels[other]).toHaveCount(0);
   }
-  for (const name of ["Quotes", "Spaces", "Comments"] as const) {
-    await tab(name).click();
+  for (const name of ["Quotes", "Guests and spaces", "Notes"] as const) {
+    // Guests and spaces sits under Fit (RD-04A).
+    await openSection(page, name);
     await expect(tab(name)).toHaveAttribute("aria-current", "page");
     await expect(panels[name]).toBeVisible();
     for (const other of Object.keys(panels).filter((k) => k !== name)) {
@@ -443,7 +445,10 @@ test("venue and quote tabs each show only their own content", async ({ page }) =
   }
   // An unknown tab falls back to the first one rather than showing nothing.
   await page.goto(`/app/${wedding}/discover/${id}?tab=nonsense`);
-  await expect(panels.Details).toBeVisible();
+  await expect(panels.Overview).toBeVisible();
+  // The old Comments tab now opens Notes, where the thread lives.
+  await page.goto(`/app/${wedding}/discover/${id}?tab=comments`);
+  await expect(tab("Notes")).toHaveAttribute("aria-current", "page");
 
   // On a wide screen the Quotes tab shows the list with the first quote open beside it.
   await page.goto(`/app/${wedding}/discover/${id}?tab=quotes`);

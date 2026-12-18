@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { pick, picker, openSections } from "./pick";
+import { editSection, pick, picker, openSections, recordCommand } from "./pick";
 import {
   adminClient,
   anonClient,
@@ -93,13 +93,11 @@ test("regions are added, renamed and removed in Settings, and chosen by hand on 
 
   // Choose it on the venue.
   await page.goto(`/app/${wedding}/discover/${hall}`);
-  await page.getByRole("button", { name: /^Edit (venue|vendor)$/ }).click();
-  await openSections(page.getByRole("dialog"));
-  const edit = page.getByRole("dialog", { name: /Edit Hill House/ });
+  const edit = await editSection(page, "Details", "Edit where it is");
   await pick(edit, "Region", "Wine country");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).toBeHidden();
-  const details = page.getByRole("region", { name: "Details" });
+  const details = page.getByRole("region", { name: "Where it is" });
   await expect(details.getByTestId("place-region")).toHaveText("Wine country");
 
   // Rename shows everywhere; the count says where it is used.
@@ -135,9 +133,7 @@ test("a region can be created from the picker by keyboard", async ({ page }) => 
   const id = await venue(owner, wedding);
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/discover/${id}`);
-  await page.getByRole("button", { name: /^Edit (venue|vendor)$/ }).click();
-  await openSections(page.getByRole("dialog"));
-  const edit = page.getByRole("dialog", { name: /Edit Hill House/ });
+  const edit = await editSection(page, "Details", "Edit where it is");
 
   await picker(edit, "Region").focus();
   await page.keyboard.press("ArrowDown");
@@ -156,8 +152,7 @@ test("a region can be created from the picker by keyboard", async ({ page }) => 
   expect(await regionOf(id)).toMatch(/^[0-9a-f-]{36}$/);
 
   // Escape closes the picker without closing the tray or changing the choice.
-  await page.getByRole("button", { name: /^Edit (venue|vendor)$/ }).click();
-  await openSections(page.getByRole("dialog"));
+  await editSection(page, null, "Edit where it is");
   await picker(edit, "Region").click();
   await page.keyboard.press("Escape");
   await expect(edit).toBeVisible();
@@ -190,6 +185,7 @@ test("one Website field fills from the site on Add and Edit; old location text c
   await add.getByLabel(/^Name/).fill("By hand hall");
   await add.getByRole("button", { name: "Save", exact: true }).click();
   await expect(add).toBeHidden();
+  await page.waitForURL(/\/discover\/[0-9a-f-]{36}$/);
   const saved = await withSuperuser(
     async (db) =>
       (await db.query("select source_url from public.candidates where wedding_id=$1", [wedding]))
@@ -204,21 +200,25 @@ test("one Website field fills from the site on Add and Edit; old location text c
     p_address_review_reason: "not_found",
   });
   await page.goto(`/app/${wedding}/discover/${id}`);
-  await page.getByRole("button", { name: /^Edit (venue|vendor)$/ }).click();
-  await openSections(page.getByRole("dialog"));
-  const edit = page.getByRole("dialog", { name: /Edit Hill House/ });
-  await expect(edit.getByRole("group", { name: "Fill in from their website" })).toContainText(
-    "we fill only empty fields",
+  // Edit venue (header): the website with Fill from website, the photo and category.
+  await recordCommand(page, /^Edit (venue|vendor)$/);
+  const basics = page.getByRole("dialog", { name: /Edit Hill House/ });
+  await expect(basics.getByRole("group", { name: "Fill in from their website" })).toContainText(
+    "only empty fields",
   );
-  await expect(edit.getByRole("button", { name: "Fill from website" })).toBeVisible();
-  await expect(edit.getByLabel("Upload a photo")).toBeVisible();
-  await expect(edit.getByLabel("Category", { exact: true })).toBeVisible();
+  await expect(basics.getByRole("button", { name: "Fill from website" })).toBeVisible();
+  await expect(basics.getByLabel("Upload a photo")).toBeVisible();
+  await expect(basics.getByLabel("Category", { exact: true })).toBeVisible();
+  await expect(basics.getByLabel(/^City or town/)).toBeHidden();
+  await basics.getByRole("button", { name: "Close" }).click();
+  // Old free text is removed from Where it is.
+  const edit = await editSection(page, "Details", "Edit where it is");
   await edit.getByLabel("Remove this old location text").check();
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).toBeHidden();
   await expect(page.getByText("Check location")).toHaveCount(0);
   await expect(
-    page.getByRole("region", { name: "Details" }).getByTestId("place-address"),
+    page.getByRole("region", { name: "Where it is" }).getByTestId("place-address"),
   ).toHaveText("Not entered yet");
 });
 

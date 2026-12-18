@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { openSections } from "./pick";
+import { backToList, editSection, openSections, recordCommand } from "./pick";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import {
@@ -94,9 +94,8 @@ test("empty state, then add a venue and a vendor by hand", async ({ page }) => {
   const wedding = await createWedding(owner, { name: "Add" });
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/discover`);
-  await expect(
-    page.getByRole("heading", { name: "Save a venue or vendor you love" }),
-  ).toBeVisible();
+  await expect(page.getByTestId("candidate-empty")).toContainText("No venues or vendors saved yet");
+  await expect(page.getByTestId("candidate-empty")).toHaveAttribute("data-empty", "none");
   await expect(page.getByRole("search")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Add a venue" }).click();
@@ -108,6 +107,9 @@ test("empty state, then add a venue and a vendor by hand", async ({ page }) => {
   await page.getByLabel("Page to read", { exact: true }).fill("https://example.com/garden");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Add a venue" })).toBeHidden();
+  // The new record opens on its own page, ready for the rest.
+  await expect(page.getByRole("heading", { level: 1, name: "Garden House" })).toBeVisible();
+  await backToList(page, `/app/${wedding}/discover`);
   const card = page.getByRole("listitem").filter({ hasText: "Garden House" });
   await expect(card).toContainText("$6,500.00 for the whole event");
   await expect(card).toContainText("Seats 120");
@@ -119,6 +121,7 @@ test("empty state, then add a venue and a vendor by hand", async ({ page }) => {
   await page.getByLabel(/^What do they do/).selectOption("photographer");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Add a vendor" })).toBeHidden();
+  await backToList(page, `/app/${wedding}/discover`);
   const vendor = page.getByRole("listitem").filter({ hasText: "Lantern Photography" });
   await expect(vendor).toContainText("Price not entered yet");
   await expect(vendor).not.toContainText("$0");
@@ -135,6 +138,9 @@ test("add a vendor with a photo: the chosen photo is previewed and saved with th
   await page.goto(`/app/${wedding}/discover`);
   await page.getByRole("button", { name: "Add a vendor" }).click();
   const tray = page.getByRole("dialog", { name: "Add a vendor" });
+  // Quick add: only the website and name until asked for the rest.
+  await expect(tray.getByLabel("Upload a photo")).toBeHidden();
+  await tray.getByRole("button", { name: "Add more details now" }).click();
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
     "base64",
@@ -210,8 +216,8 @@ test("search, filter, favorites; unknowns are counted, not silently dropped", as
   const cards = page.getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3 }) });
   await expect(cards).toHaveCount(5);
 
+  // Filters apply on their own; there is no Apply button.
   await page.getByLabel(/^Search/).fill("napa");
-  await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(cards).toHaveCount(1);
   await expect(cards.first()).toContainText("Vineyard Estate");
 
@@ -231,7 +237,12 @@ test("search, filter, favorites; unknowns are counted, not silently dropped", as
   await page.goto(`/app/${wedding}/discover?category=photographer`);
   await expect(cards).toHaveCount(1);
   await page.goto(`/app/${wedding}/discover?q=zzzz`);
-  await expect(page.getByText("Nothing matches those filters.")).toBeVisible();
+  // Records exist, so this is "no matches" (with what is applied), not "nothing saved".
+  const none = page.getByTestId("candidate-empty");
+  await expect(none).toHaveAttribute("data-empty", "no-matches");
+  await expect(none).toContainText("No venues or vendors match.");
+  await expect(none).toContainText("Applied: “zzzz”");
+  await expect(none.getByRole("link", { name: "Clear filters" })).toBeVisible();
 
   await page.goto(`/app/${wedding}/discover`);
   await page.getByRole("button", { name: "Add Garden House to favorites" }).click();
@@ -255,27 +266,37 @@ test("edit details, clear a price back to unknown, then remove", async ({ page }
   await page.goto(`/app/${wedding}/discover`);
   await page.getByRole("link", { name: "Garden House" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Garden House" })).toBeVisible();
-  await page.getByRole("button", { name: /^Edit (venue|vendor)$/ }).click();
-  await expect(page.getByLabel(/^Amount/)).toHaveValue("6500");
-  await openSections(page.getByRole("dialog", { name: /Edit Garden House/ }));
+  // Each section is edited on its own; the other sections keep what was saved.
+  const priceTray = await editSection(page, "Details", "Edit the price");
+  await expect(priceTray.getByLabel(/^Amount/)).toHaveValue("6500");
+  await expect(priceTray.getByLabel(/^City or town/)).toBeHidden();
   await expect(async () => {
-    await page.getByLabel(/^City or town/).fill("Sonoma");
-    await page.getByLabel(/^Amount/).fill("");
+    await priceTray.getByLabel(/^Amount/).fill("");
     await page.waitForTimeout(400);
-    await expect(page.getByLabel(/^City or town/)).toHaveValue("Sonoma");
-    await expect(page.getByLabel(/^Amount/)).toHaveValue("");
+    await expect(priceTray.getByLabel(/^Amount/)).toHaveValue("");
   }).toPass();
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("dialog", { name: /Edit Garden House/ })).toBeHidden();
+  await priceTray.getByRole("button", { name: "Save changes" }).click();
+  await expect(priceTray).toBeHidden();
+  const placeTray = await editSection(page, null, "Edit where it is");
+  await expect(async () => {
+    await placeTray.getByLabel(/^City or town/).fill("Sonoma");
+    await page.waitForTimeout(400);
+    await expect(placeTray.getByLabel(/^City or town/)).toHaveValue("Sonoma");
+  }).toPass();
+  await placeTray.getByRole("button", { name: "Save changes" }).click();
+  await expect(placeTray).toBeHidden();
   await page.goto(`/app/${wedding}/discover`);
   const card = page.getByRole("listitem").filter({ hasText: "Garden House" });
   await expect(card).toContainText("Sonoma");
   await expect(card).toContainText("Price not entered yet");
 
   await page.getByRole("link", { name: "Garden House" }).click();
-  await page.getByRole("button", { name: /^Edit (venue|vendor)$/ }).click();
-  await page.getByRole("button", { name: "Remove venue" }).click();
-  await page.getByRole("button", { name: "Yes, remove venue" }).click();
+  // Remove is set apart, last, in the record's menu, and asks first.
+  await recordCommand(page, "Remove venue");
+  await page
+    .getByRole("dialog", { name: "Remove Garden House?" })
+    .getByRole("button", { name: "Remove venue" })
+    .click();
   await page.waitForURL(`**/app/${wedding}/discover`);
   await expect(page.getByRole("link", { name: "Garden House" })).toHaveCount(0);
   expect(await count(wedding)).toBe(4);

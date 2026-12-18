@@ -603,3 +603,50 @@ describe("authorization and tenant isolation", () => {
     expect((await byKey(w, "send-invites")).title).toBe("Send invitations");
   });
 });
+
+describe("dismiss_task_hint (FLOW-5)", () => {
+  async function oneTask() {
+    const w = await newWedding();
+    const { data, error } = await owner.client.rpc("create_task", {
+      p_wedding: w,
+      p_title: "Decide",
+    });
+    if (error) throw new Error(error.message);
+    return { w, task: data as string };
+  }
+  const row = (task: string) =>
+    withSuperuser(
+      async (db) =>
+        (
+          await db.query<{ version: number; dismissed: boolean; status: string }>(
+            "select t.version, exists (select 1 from public.task_hint_dismissals d where d.task_id = t.id) dismissed, t.status from public.tasks t where t.id=$1",
+            [task],
+          )
+        ).rows[0]!,
+    );
+
+  it("records 'not yet' once, keeps the task's version and status, and audits once", async () => {
+    const { w, task } = await oneTask();
+    const before = await row(task);
+    for (let n = 0; n < 2; n++) {
+      const { error } = await owner.client.rpc("dismiss_task_hint", { p_wedding: w, p_task: task });
+      expect(error).toBeNull();
+    }
+    expect(await row(task)).toEqual({ version: before.version, dismissed: true, status: "open" });
+    expect((await auditActions(w)).filter((a) => a === "task.done_hint_dismissed")).toHaveLength(1);
+  });
+
+  it("is for people who edit the plan, in their own wedding", async () => {
+    const { w, task } = await oneTask();
+    const viewer = await addMember(w, "viewer", "hint-viewer");
+    const other = await oneTask();
+    expect(
+      (await viewer.client.rpc("dismiss_task_hint", { p_wedding: w, p_task: task })).error?.code,
+    ).toBe("42501");
+    expect(
+      (await owner.client.rpc("dismiss_task_hint", { p_wedding: w, p_task: other.task })).error
+        ?.code,
+    ).toBe("42501");
+    expect((await row(task)).dismissed).toBe(false);
+  });
+});

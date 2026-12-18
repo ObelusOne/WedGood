@@ -791,3 +791,360 @@ describe("authorization and isolation", () => {
     ).rejects.toMatchObject({ code: "23514" });
   });
 });
+
+describe("FLOW-1: booking without a budget detour", () => {
+  const newCost = (extra: Record<string, unknown> = {}) => ({
+    p_allocations: [],
+    p_new_cost: { categoryName: "VENUE", name: "Garden House", ...extra },
+  });
+
+  it("creates its own labelled cost in the matching category and covers all of it", async () => {
+    const s = await setup();
+    const id = await booked(owner, s, newCost());
+    const items = await q<{
+      id: string;
+      name: string;
+      amount_minor: string;
+      origin: string;
+      category: string;
+    }>(
+      `select i.id, i.name, i.amount_minor::text, i.origin, c.name category
+         from public.budget_items i join public.budget_categories c on c.id = i.category_id
+        where i.wedding_id=$1 and i.origin='booking'`,
+      [s.w],
+    );
+    expect(items).toHaveLength(1);
+    // The existing "Venue" category is reused, whatever the case.
+    expect(items[0]).toMatchObject({
+      name: "Garden House",
+      amount_minor: "1000000",
+      category: "Venue",
+    });
+    expect(await count("budget_categories", s.w)).toBe(1);
+    const alloc = await q<{ budget_item_id: string; amount_minor: string }>(
+      "select budget_item_id, amount_minor::text from public.commitment_allocations where commitment_id=$1",
+      [id],
+    );
+    expect(alloc).toEqual([{ budget_item_id: items[0]!.id, amount_minor: "1000000" }]);
+    expect((await candidateRow(s.candidate)).stage).toBe("booked");
+    const audit = await q<{ action: string }>(
+      "select action from public.audit_events where wedding_id=$1 and action in ('budget.item_created','ledger.commitment_booked')",
+      [s.w],
+    );
+    expect(audit.map((a) => a.action).sort()).toEqual(
+      expect.arrayContaining(["budget.item_created", "ledger.commitment_booked"]),
+    );
+  });
+
+  it("creates the category when the wedding has none by that name, and stores the need", async () => {
+    const s = await setup();
+    await booked(owner, s, {
+      p_allocations: [],
+      p_new_cost: {
+        categoryName: "Photography and video",
+        name: "Lens & Light",
+        need: "photography",
+      },
+    });
+    const rows = await q<{ need: string; category: string }>(
+      `select i.need, c.name category from public.budget_items i
+         join public.budget_categories c on c.id = i.category_id where i.wedding_id=$1 and i.origin='booking'`,
+      [s.w],
+    );
+    expect(rows).toEqual([{ need: "photography", category: "Photography and video" }]);
+    expect(await count("budget_categories", s.w)).toBe(2);
+  });
+
+  it("refuses a new cost mixed with planned costs, a bad need or a bad name, and writes nothing", async () => {
+    const s = await setup();
+    for (const extra of [
+      { p_new_cost: { categoryName: "Venue", name: "X" } },
+      { ...newCost({ need: "unicorns" }) },
+      { ...newCost({ name: "  " }) },
+      { p_allocations: [], p_new_cost: { categoryName: "", name: "X" } },
+      { p_allocations: [], p_new_cost: "nope" },
+    ]) {
+      const { error } = await book(owner, s, extra);
+      expect(error?.code, JSON.stringify(extra)).toBe("22023");
+    }
+    expect(await count("commitments", s.w)).toBe(0);
+    expect(await count("budget_items", s.w)).toBe(2);
+    expect(await count("budget_categories", s.w)).toBe(1);
+    expect((await candidateRow(s.candidate)).stage).toBe("saved");
+  });
+
+  it("records a deposit already paid on the booking, and refuses one dated in the future", async () => {
+    const s = await setup();
+    const future = await book(owner, s, {
+      ...newCost(),
+      p_deposit: { amountMinor: 250_000, paidOn: "2100-01-01" },
+    });
+    expect(future.error?.code).toBe("22023");
+    expect(await count("commitments", s.w)).toBe(0);
+    expect(await count("budget_items", s.w)).toBe(2);
+
+    const id = await booked(owner, s, {
+      ...newCost(),
+      p_deposit: { amountMinor: 250_000, paidOn: "2026-01-02", method: "Check" },
+    });
+    const pays = await q<{
+      kind: string;
+      amount_minor: string;
+      method_label: string;
+      commitment_id: string;
+    }>(
+      "select kind, amount_minor::text, method_label, commitment_id from public.payments where wedding_id=$1",
+      [s.w],
+    );
+    expect(pays).toEqual([
+      { kind: "charge", amount_minor: "250000", method_label: "Check", commitment_id: id },
+    ]);
+  });
+
+  it("moves earlier payments on a planned cost onto the booking when asked, voided ones included", async () => {
+    const s = await setup();
+    const live = await pay(owner, s.w, { item: s.item });
+    const gone = await pay(owner, s.w, { item: s.item }, { p_amount_minor: 1_000 });
+    expect(live.error).toBeNull();
+    expect(
+      (
+        await owner.client.rpc("void_payment", {
+          p_wedding: s.w,
+          p_payment: gone.data,
+          p_reason: "Typo",
+        })
+      ).error,
+    ).toBeNull();
+    // Without the flag the old rule stands.
+    expect((await book(owner, s)).error?.message).toMatch(/payments/);
+    const id = await booked(owner, s, { p_move_payments: true });
+    const rows = await q<{
+      id: string;
+      commitment_id: string | null;
+      budget_item_id: string | null;
+    }>("select id, commitment_id, budget_item_id from public.payments where wedding_id=$1", [s.w]);
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.commitment_id === id && r.budget_item_id === null)).toBe(true);
+    const moved = await q<{ n: string }>(
+      "select count(*)::text n from public.audit_events where wedding_id=$1 and action='ledger.payment_moved_to_booking'",
+      [s.w],
+    );
+    expect(moved[0]!.n).toBe("2");
+  });
+
+  it("leaves payments where they were when the booking fails", async () => {
+    const s = await setup();
+    expect((await pay(owner, s.w, { item: s.item })).error).toBeNull();
+    const { error } = await book(owner, s, {
+      p_move_payments: true,
+      p_allocations: [{ itemId: s.item, amountMinor: 900_000 }],
+    });
+    expect(error?.code).toBe("22023");
+    const rows = await q<{ budget_item_id: string | null }>(
+      "select budget_item_id from public.payments where wedding_id=$1",
+      [s.w],
+    );
+    expect(rows).toEqual([{ budget_item_id: s.item }]);
+  });
+
+  it("is idempotent with a new cost and a deposit, even under 5 concurrent submits", async () => {
+    const s = await setup();
+    const key = randomUUID();
+    const extra = {
+      ...newCost(),
+      p_deposit: { amountMinor: 100_000, paidOn: "2026-01-02" },
+      p_idempotency_key: key,
+    };
+    const results = await Promise.all(Array.from({ length: 5 }, () => book(owner, s, extra)));
+    expect(results.every((r) => !r.error)).toBe(true);
+    expect(new Set(results.map((r) => r.data)).size).toBe(1);
+    expect(await count("commitments", s.w)).toBe(1);
+    expect(await count("budget_items", s.w)).toBe(3);
+    expect(await count("payments", s.w)).toBe(1);
+    const changed = await book(owner, s, {
+      ...extra,
+      p_deposit: { amountMinor: 5, paidOn: "2026-01-02" },
+    });
+    expect(changed.error?.code).toBe("23505");
+  });
+
+  it("refuses viewers and outsiders", async () => {
+    const s = await setup();
+    const viewer = await addMember(s.w, "viewer", "flow1-viewer");
+    expect((await book(viewer, s, newCost())).error?.code).toBe("42501");
+    expect((await book(stranger, s, newCost())).error?.code).toBe("42501");
+    expect(await count("budget_items", s.w)).toBe(2);
+  });
+
+  it("will not remove a booked venue or vendor, but removes others", async () => {
+    const s = await setup();
+    await booked(owner, s, newCost());
+    const v = (await candidateRow(s.candidate)).version;
+    const { error } = await owner.client.rpc("archive_candidate", {
+      p_wedding: s.w,
+      p_candidate: s.candidate,
+      p_expected_version: v,
+    });
+    expect(error?.code).toBe("22023");
+    expect(error?.message).toMatch(/booked/);
+    const other = await newCandidate(owner, s.w, "Other venue");
+    const ok = await owner.client.rpc("archive_candidate", {
+      p_wedding: s.w,
+      p_candidate: other,
+      p_expected_version: 1,
+    });
+    expect(ok.error).toBeNull();
+  });
+});
+
+describe("FLOW-6: undo or cancel a booking", () => {
+  const commitmentRow = async (id: string) =>
+    (
+      await q<{
+        status: string;
+        version: number;
+        cancel_owed_minor: string | null;
+        close_reason: string | null;
+      }>(
+        "select status, version, cancel_owed_minor::text, close_reason from public.commitments where id=$1",
+        [id],
+      )
+    )[0]!;
+  const activeAllocations = async (id: string) =>
+    Number(
+      (
+        await q<{ n: string }>(
+          "select count(*)::text n from public.commitment_allocations where commitment_id=$1 and active",
+          [id],
+        )
+      )[0]!.n,
+    );
+  const voidIt = (user: TestUser, s: Setup, id: string, version: number, reason = "Wrong vendor") =>
+    user.client.rpc("void_commitment", {
+      p_wedding: s.w,
+      p_commitment: id,
+      p_expected_version: version,
+      p_reason: reason,
+    });
+  const cancelIt = (user: TestUser, s: Setup, id: string, version: number, extra: BookExtra = {}) =>
+    user.client.rpc("cancel_commitment", {
+      p_wedding: s.w,
+      p_commitment: id,
+      p_expected_version: version,
+      p_owed_unknown: false,
+      p_owed_minor: 250_000,
+      p_reason: "Venue closed",
+      ...extra,
+    });
+
+  it("marks a booking entered by mistake: frees costs, archives the cost it created, reopens the vendor", async () => {
+    const s = await setup();
+    const id = await booked(owner, s, {
+      p_allocations: [],
+      p_new_cost: { categoryName: "Venue", name: "Garden House" },
+    });
+    const { version } = await commitmentRow(id);
+    expect((await voidIt(owner, s, id, version)).error).toBeNull();
+    expect(await commitmentRow(id)).toMatchObject({
+      status: "voided",
+      close_reason: "Wrong vendor",
+    });
+    expect(await activeAllocations(id)).toBe(0);
+    const created = await q<{ archived: boolean }>(
+      "select archived_at is not null archived from public.budget_items where wedding_id=$1 and origin='booking'",
+      [s.w],
+    );
+    expect(created).toEqual([{ archived: true }]);
+    expect((await candidateRow(s.candidate)).stage).toBe("considering");
+    // It can be booked again.
+    const v = (await candidateRow(s.candidate)).version;
+    expect((await book(owner, s, { p_expected_candidate_version: v })).error).toBeNull();
+  });
+
+  it("refuses undo while a payment or invoice still counts, a stale version, and a second undo", async () => {
+    const s = await setup();
+    const id = await booked(owner, s);
+    const paid = await pay(owner, s.w, { commitment: id });
+    const { version } = await commitmentRow(id);
+    expect((await voidIt(owner, s, id, version)).error?.message).toMatch(/payments/);
+    await owner.client.rpc("void_payment", {
+      p_wedding: s.w,
+      p_payment: paid.data,
+      p_reason: "Typo",
+    });
+    expect((await voidIt(owner, s, id, version + 5)).error?.code).toBe("55000");
+    expect((await voidIt(owner, s, id, version, " ")).error?.code).toBe("22023");
+    expect((await voidIt(owner, s, id, version)).error).toBeNull();
+    expect((await voidIt(owner, s, id, version + 1)).error?.code).toBe("55000");
+  });
+
+  it("cancels with what's still owed: payments stay, costs free up, vendor cancelled, refunds allowed", async () => {
+    const s = await setup();
+    const id = await booked(owner, s);
+    await pay(owner, s.w, { commitment: id }, { p_amount_minor: 400_000 });
+    const { version } = await commitmentRow(id);
+    expect((await cancelIt(owner, s, id, version)).error).toBeNull();
+    expect(await commitmentRow(id)).toMatchObject({
+      status: "cancelled",
+      cancel_owed_minor: "250000",
+    });
+    expect(await activeAllocations(id)).toBe(0);
+    expect((await candidateRow(s.candidate)).stage).toBe("cancelled");
+    expect(await count("payments", s.w)).toBe(1);
+    // The vendor refunds the difference; recorded on the cancelled booking.
+    expect(
+      (await pay(owner, s.w, { commitment: id }, { p_kind: "refund", p_amount_minor: 150_000 }))
+        .error,
+    ).toBeNull();
+    // The freed cost can be covered by a new booking.
+    const other = await newCandidate(owner, s.w, "Second venue");
+    expect((await book(owner, { ...s, candidate: other })).error).toBeNull();
+  });
+
+  it("keeps 'not known yet' as unknown, never zero, until it's set", async () => {
+    const s = await setup();
+    const id = await booked(owner, s);
+    const { version } = await commitmentRow(id);
+    const bad = await cancelIt(owner, s, id, version, { p_owed_unknown: true });
+    expect(bad.error?.code).toBe("22023");
+    const unknown = await cancelIt(owner, s, id, version, {
+      p_owed_unknown: true,
+      p_owed_minor: undefined,
+    });
+    expect(unknown.error).toBeNull();
+    expect((await commitmentRow(id)).cancel_owed_minor).toBeNull();
+    const after = (await commitmentRow(id)).version;
+    const set = await owner.client.rpc("set_cancellation_owed", {
+      p_wedding: s.w,
+      p_commitment: id,
+      p_expected_version: after,
+      p_owed_minor: 0,
+    });
+    expect(set.error).toBeNull();
+    expect((await commitmentRow(id)).cancel_owed_minor).toBe("0");
+  });
+
+  it("archives only costs this booking created, and only when asked", async () => {
+    const s = await setup();
+    const id = await booked(owner, s);
+    const { version } = await commitmentRow(id);
+    // The planned "Venue fee" wasn't created by the booking, so it can't go with it.
+    const refused = await cancelIt(owner, s, id, version, { p_archive_costs: [s.item] });
+    expect(refused.error?.code).toBe("22023");
+    expect((await commitmentRow(id)).status).toBe("active");
+    expect(await activeAllocations(id)).toBe(1);
+  });
+
+  it("refuses viewers, outsiders and stale or closed bookings", async () => {
+    const s = await setup();
+    const id = await booked(owner, s);
+    const { version } = await commitmentRow(id);
+    const viewer = await addMember(s.w, "viewer", "flow6-viewer");
+    expect((await cancelIt(viewer, s, id, version)).error?.code).toBe("42501");
+    expect((await voidIt(stranger, s, id, version)).error?.code).toBe("42501");
+    expect((await cancelIt(owner, s, id, version + 3)).error?.code).toBe("55000");
+    expect((await cancelIt(owner, s, id, version)).error).toBeNull();
+    expect((await cancelIt(owner, s, id, version + 1)).error?.code).toBe("55000");
+    expect((await voidIt(owner, s, id, version + 1)).error?.code).toBe("55000");
+  });
+});

@@ -91,10 +91,9 @@ async function scalar(sql: string, params: unknown[]): Promise<unknown> {
   return withSuperuser(async (db) => (await db.query(sql, params)).rows[0]?.v);
 }
 
+/** One option's stacked card (the phone layout; the desktop matrix holds the same rows). */
 function card(page: Page, name: string) {
-  return page
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("heading", { name: new RegExp(name), level: 3 }) });
+  return page.getByTestId("quote-option").filter({ hasText: new RegExp(`^${name}`) });
 }
 
 test("compare two quotes: unknown costs stay visible, a small venue is flagged, nothing is zero-filled", async ({
@@ -169,11 +168,13 @@ test("ratings and weights produce a score with coverage, and ranking needs an ex
   await expect(card(page, "Orchard")).toContainText("Not rated yet");
 
   // Only Style is rated for Garden House; Service stays empty and is not read as zero.
-  await page.getByLabel("Style (0 to 100)").first().fill("80");
-  await page.getByLabel("Style (0 to 100)").nth(1).fill("90");
-  await page.getByLabel("Service (0 to 100)").nth(1).fill("50");
-  await page.getByRole("button", { name: "Save ratings" }).click();
-  await expect(page.getByText("Ratings saved.")).toBeVisible();
+  await page.getByRole("button", { name: "Rate options" }).click();
+  const ratings = page.getByRole("dialog", { name: "Your ratings" });
+  await ratings.getByLabel("Style (0 to 100)").first().fill("80");
+  await ratings.getByLabel("Style (0 to 100)").nth(1).fill("90");
+  await ratings.getByLabel("Service (0 to 100)").nth(1).fill("50");
+  await ratings.getByRole("button", { name: "Save ratings" }).click();
+  await expect(page.getByText("Ratings saved.").first()).toBeVisible();
   await expect(card(page, "Garden House")).toContainText(
     "80 out of 100, based on 60% of your weights",
   );
@@ -183,10 +184,11 @@ test("ratings and weights produce a score with coverage, and ranking needs an ex
   await expect(card(page, "Garden House")).not.toContainText("Ranked #");
 
   // Bad rating text is refused without saving anything.
-  await page.getByLabel("Style (0 to 100)").first().fill("101");
-  await page.getByRole("button", { name: "Save ratings" }).click();
+  await page.getByRole("button", { name: "Rate options" }).click();
+  await ratings.getByLabel("Style (0 to 100)").first().fill("101");
+  await ratings.getByRole("button", { name: "Save ratings" }).click();
   await expect(
-    page
+    ratings
       .getByRole("alert")
       .filter({ hasText: /0 to 100/ })
       .first(),
@@ -194,13 +196,15 @@ test("ratings and weights produce a score with coverage, and ranking needs an ex
   expect(await scalar("select version v from public.comparisons where id=$1", [id])).toBe(2);
 
   await page.reload();
-  await page.getByLabel(/^Rank options even when some required costs/).check();
-  await page.getByRole("button", { name: "Save settings" }).click();
-  await expect(page.getByText("Saved.")).toBeVisible();
+  await page.getByRole("button", { name: "Weights and settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Weights and settings" });
+  await settings.getByLabel(/^Rank options even when some required costs/).check();
+  await settings.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Saved.", { exact: true }).first()).toBeVisible();
   await expect(card(page, "Garden House")).toContainText("Ranked #");
 });
 
-test("choosing needs acknowledgement of warnings, records a decision, books nothing, and goes stale when a quote changes", async ({
+test("a preferred quote needs acknowledgement of warnings, is recorded, books nothing, and goes stale when a quote changes", async ({
   page,
 }) => {
   const owner = await appUser("cmp-decide");
@@ -222,26 +226,28 @@ test("choosing needs acknowledgement of warnings, records a decision, books noth
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/discover/compare/${id}`);
 
-  const choose = page
-    .getByRole("listitem")
-    .or(page.locator("section#decide-heading, div"))
-    .filter({ has: page.getByRole("button", { name: /^Choose Garden House/ }) })
-    .last();
+  await page.getByRole("button", { name: "Pick a preferred quote" }).click();
+  const choose = page.getByRole("dialog", { name: "Pick a preferred quote" });
+  await choose.getByRole("radio", { name: /^Garden House/ }).check();
   await expect(
     choose.getByLabel(/I've read these warnings: some required costs are still unknown/),
   ).toBeVisible();
-  await choose.getByRole("button", { name: /^Choose Garden House/ }).click();
+  await choose.getByRole("button", { name: "Save preferred quote" }).click();
   await expect(page.getByText(/confirm you've read the warnings/)).toBeVisible();
+  // The quote picked stays picked after the refusal.
+  await expect(choose.getByRole("radio", { name: /^Garden House/ })).toBeChecked();
   expect(
     await scalar("select count(*)::int v from public.decisions where comparison_id=$1", [id]),
   ).toBe(0);
 
   await choose.getByLabel(/I've read these warnings/).check();
   await choose.getByRole("textbox", { name: "Note (optional)" }).fill("Loved the garden");
-  await choose.getByRole("button", { name: /^Choose Garden House/ }).click();
-  await expect(page.getByText("Decision recorded. Nothing has been booked.")).toBeVisible();
+  await choose.getByRole("button", { name: "Save preferred quote" }).click();
+  await expect(
+    page.getByText("Preferred quote saved. Nothing has been chosen or booked.").first(),
+  ).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Your decision" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Preferred quote" })).toBeVisible();
   await expect(page.getByText("Loved the garden")).toBeVisible();
   await expect(page.getByText(/may be out of date/)).toHaveCount(0);
   expect(await scalar("select stage v from public.candidates where id=$1", [a.candidate])).toBe(
@@ -304,7 +310,9 @@ test("a viewer can read a comparison but not change it; a stranger gets 404", as
   await page.goto(`/app/${wedding}/discover/compare/${id}`);
   await expect(page.getByRole("heading", { level: 1, name: "Shortlist" })).toBeVisible();
   await expect(
-    page.getByRole("button", { name: /Choose|Save ratings|Save settings|Remove this/ }),
+    page.getByRole("button", {
+      name: /preferred quote|Rate options|Weights and settings|Save ratings|Save settings|Remove this/,
+    }),
   ).toHaveCount(0);
   await expect(page.getByText(/You can view this/)).toBeVisible();
   expect((await page.goto(`/app/${wedding}/discover/compare/new`))?.status()).toBe(404);
