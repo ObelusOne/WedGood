@@ -27,6 +27,21 @@ Warm, calm, clear, inclusive. Speak to the task rather than guilt or urgency. Us
 | Provider absent | Email delivery isn't configured. Copy the invitation link instead. |
 | Partial export | Includes known costs. Some required charges are still unconfirmed. |
 
+## Workspace action labels
+
+Use the same wording on desktop and mobile. Follow [action placement](04-UX-FLOWS.md#action-placement) and the [menu interaction rules](03-DESIGN.md#three-dot-menus-and-trays). Use sentence case and a specific verb. A command should describe what the next click actually does.
+
+| Context | Wording and distinction |
+|---|---|
+| Page and row commands | Name the trigger “Guest list actions” or “More actions for Garden House”. Title the phone sheet with the record name. Use “Actions” with “3 selected” for bulk commands. |
+| View and filters | Use “View” with the current layout and “Filters” with the applied count. Offer “Clear filters” separately from “Clear selection”. Show “2 selected, 1 hidden by filters” when applicable. |
+| Short edits | Use “Save changes”, “Keep editing” and “Discard changes”. Name any separate save, such as “Save household”. On failure, explain what needs attention and keep the draft. |
+| Selection and booking | “Preferred quote” identifies a preference. “Mark as chosen” records a decision. “Record booking” records an existing agreement. Show any hold and expiry separately. |
+| Cancellation | “Cancellation amount not confirmed” followed by “We’re keeping $10,000 in your forecast until you know the final amount.” Substitute the actual formatted amount. Use “Review cancellation” for the detail link. Reserve “Still to pay” and “Expected back” for known amounts. |
+| Destructive actions | Distinguish “Cancel booking” from “Entered by mistake”, and “Remove from reception” from “Remove from wedding”. Name the affected record, scope and consequences before confirmation. Offer a clear way back. |
+| Guests | Distinguish “Add guest”, “Add to event”, “Copy invitation link” and “Send email”. Only say “Sent” when the delivery workflow confirms that state. |
+| Publication and sharing | Use “Save draft”, “Preview”, “Publish” and “Unpublish” for distinct steps. Show “Public” or “Invited guests only” near the content it qualifies. Label a dated package “Out of date” with the reason and a way to create a fresh copy. |
+
 ## Consistent demo data (fictional only)
 
 Workspace: Alex & Morgan, wedding date 2027-05-22, America/Los_Angeles, USD target $40,000, target guest count 120. Fixed demo reference date 2026-11-19 gives 184 days to wedding (date-only difference). Demo mode must be labeled and segregated from real account data. Never seed fictional reviews or availability into live catalog.

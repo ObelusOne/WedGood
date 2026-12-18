@@ -20,6 +20,7 @@ Build an elegant, mobile-first wedding planning web app that helps couples **dis
 |---|---|
 | Product features and scope | `01-PRODUCT.md`, `02-ROADMAP.md` |
 | Visual changes, navigation and interactions | `03-DESIGN.md`, `04-UX-FLOWS.md`, `18-UX-COPY-AND-DEMO.md` |
+| Workspace redesign (RD tickets) | `20-UX-IMPLEMENTATION-PLAN.md` for build order and one-ticket briefs, ADR-051 in `15-DECISIONS.md`, redesign checks in `12-TESTING.md` |
 | Architecture, persistence or endpoints | `05-ARCHITECTURE.md`, `06-DATA-MODEL.md`, `08-API.md` |
 | Budgets, bookings, RSVPs, seating, timelines, comparisons | `07-DOMAIN-RULES.md`, `06-DATA-MODEL.md`, `12-TESTING.md` |
 | Authentication, privacy, sharing, uploads | `10-SECURITY.md`, `06-DATA-MODEL.md`, `08-API.md` |

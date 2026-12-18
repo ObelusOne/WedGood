@@ -134,6 +134,65 @@ spacing:
   space-2xl: 4rem
 ---
 
+## Workspace design standard
+
+Use this standard for new UI and for the redesign in [the implementation plan](20-UX-IMPLEMENTATION-PLAN.md). [Flows](04-UX-FLOWS.md) specify screen content and actions. [Testing](12-TESTING.md) defines evidence. These are design targets. Check the [ledger](16-IMPLEMENTATION-STATUS.md) and the running app for current behavior. See ADR-051 for changes to earlier presentation decisions.
+
+**Give each visit one clear next step.** A couple should be able to tell which wedding, event or record they are working on, what needs a decision and what will happen if they act. Use richer typography and imagery on Home, boards, venue overviews, guest pages and confirmations. Give the space back to names, dates, costs and exceptions on working screens.
+
+### Anatomy of a screen
+
+| Pattern | Reading and focus order | Remove from the default view |
+|---|---|---|
+| Home | Wedding and date, compact planning progress, Next up, two follow-ups, linked summaries and events | Repeated recommendations, six full-size progress cards and empty dashboard panels |
+| Collection | Title and count, primary action, search and scope, filters and View, active criteria, records | Instructions for obvious controls, repeated headings and an idle bulk toolbar |
+| Record | Back to the parent, name, status and relevant warning, next action, section navigation, details | Repeated full photos, a form for every editable fact and duplicate navigation |
+| Short edit | Task title and record context, labeled controls, field feedback, Cancel and Save | Unrelated tools, the global add control over a dialog and stacked dialogs |
+| Consequential flow | Scope and purpose, short revisitable sections, impact preview, explicit confirmation and result | Competing actions, hidden side effects and automatic submission on selection |
+
+Use a single page heading on the canvas. Keep introductory copy only when it clarifies scope, privacy, an unfamiliar term or a consequence. A card groups one decision, form or independent object. Prefer aligned rows and fine separators inside a section. Avoid cards within cards and separate boxes for a heading and its own content. Decorative hairlines never replace visible control boundaries.
+
+### Action hierarchy
+
+Default to one visible primary action and up to two secondary actions per active task area. Read-only views can have none. A dialog or selection mode takes priority while active. Navigation, search, scope, filters, checkboxes, save feedback and required safety information remain easy to reach.
+
+| Intent | Treatment | Examples |
+|---|---|---|
+| Frequent next action | Blush with charcoal text. Reserve the emphasis pair for one consequential action or selected navigation | Add guest, Record booking, Save draft |
+| Frequent alternative | Text link or quiet outline, with a clear verb | Preview, Compare selected venues, Review changes |
+| Infrequent command | Contextual three-dot button (⋮) for one page or record, labeled Actions for a selection | Rename, edit contact, export CSV, amend |
+| Destructive or hard to reverse | Separated last group with danger text and a specific verb. Open the existing confirmation or consequence review | Remove guest, Cancel booking, Unpublish |
+
+Keep a single useful secondary action directly accessible when space permits. Use **View** for presentation, **Filters** for narrowing results and **More actions** for commands. Never hide a primary workflow, an outstanding conflict or the only way to navigate behind an unlabeled icon. Only offer implemented actions the actor may perform. Omit empty menus. For a temporarily blocked action an authorized person needs, explain the prerequisite and link to the remedy.
+
+### Three-dot menus and trays
+
+- Align the trigger to the end of its own heading or row. Give it a 44×44 CSS pixel minimum target and a contextual name such as “More actions for Garden House”. Keep it available on touch and keyboard without hover. A row action must never also open the record or toggle selection.
+- On desktop, use an anchored menu. Flip or reposition near an edge, including inside scrollable tables. Enter or Space opens it, arrows move between commands, Escape cancels and restores focus, and Tab leaves cleanly. Use correct expanded state and menu semantics. Keep ordinary navigation links in a disclosure if full menu behavior is unnecessary.
+- On phones, open a bottom sheet titled with the record or page. Use ordinary labeled actions inside an accessible modal dialog, a close control, contained focus and inert background. On tablets choose the presentation that fits the available space and input. Keep command names and order consistent.
+- Close the menu before opening an edit or confirmation tray. Dismissing the menu must never activate the control underneath. Restore focus to the trigger on close or to the nearest surviving row or heading if a record disappears. Explain destructive impact before a separate confirmation. Enforce authorization on the server for every operation.
+- Keep short edits in the existing phone sheet or desktop side panel. Use a dedicated page for long, dependent work such as a booking or import. Keep Cancel and Save reachable with the keyboard open. Expose invalid fields even inside collapsed sections, preserve drafts after errors, warn before discarding unsaved changes and announce each result once.
+
+### Collections, selection and detail
+
+- Use one shared toolbar. Keep search and essential event scope visible. Use short placeholders with accessible labels. Let controls wrap at narrow widths. Show the applied filter count, removable criteria and Clear filters. Preserve the existing non-scripted navigation and filter fallback.
+- Consolidate Table, List and Grid into **View**, in that order, showing the current choice. Offer sorting where supported and Comfortable or Compact row spacing for lists. Keep sortable table headings, keyboard access, aligned numeric columns and the same available actions across views. Compact spacing reduces padding, never target size.
+- Preserve the per-visit layout URL and the explicit browser default in Display. A one-time view change must not silently change another page's default. Keep sort, scope, filters, selected records, scroll and return location through navigation. Use a real link on the identifying name. A larger hit area must leave checkboxes, favorites, menus, text selection and modified clicks independent.
+- Keep selection discoverable. At zero picks, remove the sticky action bar. With picks, show count, any hidden-by-filter count, Clear, the eligible primary action and permitted bulk actions. Reserve space for the bar and bottom navigation together. Show a consequence preview before a bulk write.
+- Use a named disclosure with a short current value for secondary information. Keep critical warnings and missing required information visible when collapsed. A section switch changes the content and URL. A disclosure reveals local detail. A three-dot menu performs commands.
+
+### Responsive composition
+
+| Width | Layout target |
+|---|---|
+| 320–767 CSS px | One column, 16–20px side gutters, 28–32px working title. Use the shortest meaningful back link, one section control and a safe-area-aware bottom bar. |
+| 768–1023 CSS px | Keep the mobile navigation until the sidebar fits. Add columns only where both remain useful. Allow a side panel if it leaves context visible. |
+| 1024 CSS px and up | Sidebar, compact heading and aligned actions. Use 36–44px working titles and reserve the display size for editorial moments. Add a second column for related context or a live summary. |
+
+These values guide selection of semantic tokens. Preserve the original Stitch palette and extend semantic aliases in `src/styles/tokens.css` only where needed. Use readable 15–16px working text, 16px editable text on phones, and smaller type only for supporting labels or dense table data. Use clear labels and tabular digits for money. Aim for 48px controls, with at least 44px interactive targets. Maintain visible keyboard focus, logical reading order, text equivalents for status and reduced motion.
+
+Allow reflow at 320px and 200% zoom. Only two-dimensional content such as tables, comparison matrices and floor plans may need contained scrolling. Provide a usable list or equivalent alternative. Check the visible and tappable area with long names, browser zoom, software keyboard, safe areas, sticky bars and open menus. A page can have zero horizontal overflow and still have covered controls.
+
 ## Brand & Style
 
 This design system embodies the intimacy, composure, and timeless beauty of bespoke editorial stationery. Designed for high-end wedding curation, the aesthetic balances warm classical refinement with contemporary operational clarity. 
@@ -201,9 +260,9 @@ The layout operates on a generous 12-column grid designed for airy visual cadenc
 - **Outer Margins**: Expansive outer margins (`margin`: `3rem` on desktop, tapering to `1.25rem` on mobile) create a matted frame reminiscent of fine archival prints.
 - **Rhythm**: Internal spacing defaults to multiples of `0.5rem` (`8px`), with expanded structural gaps (`space-xl` and `space-2xl`) between high-level milestones and editorial vignettes to prevent visual crowding during complex management workflows.
 - **Breakpoints**: 
-  - **Mobile (< 768px)**: Single-column flows with unified horizontal padding (`1.25rem`) and edge-pinned bottom sheets.
-  - **Tablet (768px - 1024px)**: 6-column arrangements with collapsible planning sidebars.
-  - **Desktop (> 1024px)**: 12-column layouts allowing side-by-side seating floorplans, vendor portfolios, and master checklists.
+  - **Mobile (< 768px)**: Single-column flows with unified horizontal padding (normally `1.25rem`, down to `1rem` on narrow screens) and edge-pinned bottom sheets.
+  - **Tablet (768px–1023px)**: 6-column arrangements with mobile navigation and optional secondary panels.
+  - **Desktop (≥1024px)**: 12-column layouts allowing side-by-side seating floorplans, vendor portfolios, and master checklists.
 
 ## Elevation & Depth
 

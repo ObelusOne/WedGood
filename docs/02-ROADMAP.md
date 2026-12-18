@@ -2,6 +2,8 @@
 
 The entire vision is not the first release. Each milestone is a coherent, testable increment; no dates or staffing estimates are assumed.
 
+The [workspace redesign](20-UX-IMPLEMENTATION-PLAN.md) applies to existing features and contributes to R1g usability and reliability checks. Its ticket order does not change release gates or enable later-phase functionality.
+
 ## R0 — Foundation
 
 MUST: inspect existing repo, confirm compatible dependencies; strict TypeScript; app shell; tokenized design system; auth and tenant isolation; migrations; demo fixtures; responsive navigation; CI and test harness. One authenticated persisted wedding creation flow and negative cross-tenant tests. No external provider keys required to run local core flows.

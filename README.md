@@ -1,6 +1,6 @@
-# Wedding Planning Platform — project starter
+# Wedding Planning Platform
 
-**Status:** Specification plus an R0-01 foundation scaffold (Next.js, TypeScript, pnpm). No product features yet; see [implementation status](docs/16-IMPLEMENTATION-STATUS.md).  
+**Current work** — See the [implementation ledger](docs/16-IMPLEMENTATION-STATUS.md) for delivered features, verification and outstanding reviews. For the workspace redesign, use the [next-session brief](docs/20-UX-IMPLEMENTATION-PLAN.md#start-the-next-conversation).
 **Local development:** Node 26 + pnpm 12.21.0: `cp .env.example .env.local && pnpm install && pnpm dev`. Exact verified commands are in [DevOps](docs/13-DEVOPS.md).  
 **Working product name:** Wedding Workspace (placeholder).  
 **Product promise:** Plan beautifully. Celebrate fully.
@@ -11,7 +11,7 @@ One responsive, collaborative workspace to discover, compare, plan, track, share
 
 1. Start from the repository root. Codex reads [AGENTS.md](AGENTS.md); [CLAUDE.md](CLAUDE.md) imports those shared rules for Claude Code. Read [Product requirements](docs/01-PRODUCT.md), [Scope and roadmap](docs/02-ROADMAP.md), and [Design system](docs/03-DESIGN.md).
 2. Review [Architecture](docs/05-ARCHITECTURE.md), [Data model](docs/06-DATA-MODEL.md), [Domain rules](docs/07-DOMAIN-RULES.md), and [Security](docs/10-SECURITY.md) before implementing persistence.
-3. Copy the contents of [Bootstrap prompt](prompts/01-BOOTSTRAP.md) into Claude Code or Codex from the repository root. It directs the agent to read these documents, inspect the repository, and implement only the initial foundation.
+3. For UI work, read the [workspace design standard](docs/03-DESIGN.md#workspace-design-standard), [target flows](docs/04-UX-FLOWS.md#target-flows) and [RD build order](docs/20-UX-IMPLEMENTATION-PLAN.md#build-order). Use the ledger to identify the next unfinished ticket.
 4. Use [Build a vertical slice](prompts/02-VERTICAL-SLICE.md) with a selected ticket in [Backlog](docs/14-BACKLOG.md). Use the review and handoff prompts between sessions or agents.
 5. Keep [Decisions](docs/15-DECISIONS.md) and [Implementation status](docs/16-IMPLEMENTATION-STATUS.md) updated as work proceeds.
 
@@ -38,6 +38,7 @@ One responsive, collaborative workspace to discover, compare, plan, track, share
 | [17-COMPETITIVE-REFERENCE](docs/17-COMPETITIVE-REFERENCE.md) | Competitor-inspired capabilities and differentiation hypotheses |
 | [18-UX-COPY-AND-DEMO](docs/18-UX-COPY-AND-DEMO.md) | Voice, onboarding copy and coherent synthetic demo scenario |
 | [19-DISCOVERY-AND-COMMERCE](docs/19-DISCOVERY-AND-COMMERCE.md) | Marketplace strategy, provenance, monetization and operational limits |
+| [20-UX-IMPLEMENTATION-PLAN](docs/20-UX-IMPLEMENTATION-PLAN.md) | Redesign sequence, ticket briefs, reference screens, acceptance checks and kickoff prompt |
 
 ## Master prompts
 
@@ -58,5 +59,5 @@ One responsive, collaborative workspace to discover, compare, plan, track, share
 - Product scope and release gates: 01/02. Visual and behavior rules: 03/04. Data invariants: 06/07. Security rules: 10. In a conflict, never weaken security, privacy or correctness to satisfy a UI or roadmap request; record the conflict and resolve it before shipping.
 - `AGENTS.md` contains shared coding instructions; `CLAUDE.md` imports it and adds Claude-specific guidance. Read relevant specs on demand, not all documents for every task. Prompts are portable task briefs, not automatically loaded instructions.
 - Treat the repository and the status ledger as shared truth; do not run two agents against the same working tree simultaneously. Use branches/worktrees and review their diffs.
-- No package versions, provider accounts, real vendor catalog, legal terms or production deployment are represented as already configured. The selected stack is a proposed baseline; check official docs and lock compatible versions when bootstrapping.
+- Check the current lockfile and [DevOps](docs/13-DEVOPS.md) for local prerequisites. Check the ledger for configured services and open deployment work.
 - Examples and demo data are fictional. External integrations must remain off or clearly labeled as demo/unconfigured until credentials, permissions and live tests exist.

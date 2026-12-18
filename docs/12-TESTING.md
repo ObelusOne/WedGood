@@ -35,6 +35,34 @@ Unit (Vitest): pure money arithmetic, normalization, scoring, RSVP and seating e
 | T23 | Revoke scoped share/invite | future redemption/access denied |
 | T24 | Offline packet R3 stale/reconnect | stale label, read-only/controlled replay, logout clears cache |
 
+## Redesign acceptance checks
+
+Use these checks for affected surfaces in each [RD ticket](20-UX-IMPLEMENTATION-PLAN.md). These are proposed acceptance targets for the redesign. Record results against real screens with identified synthetic fixtures. Keep before and after images at matching viewport, data, role and theme. Never include real guest details, secrets or usable invitation links.
+
+| Check | Evidence to capture |
+|---|---|
+| Reflow | Inspect 320×640, 390×844, 768×1024, 1280×800 and 1440×900 CSS px as applicable, plus 200% zoom. Check both themes, long names, narrow labels and reduced motion. No clipped controls or unintended page scroll sideways. |
+| Actual reach | At 320px tap the center of Sign in, Filters on Guests and Venues, and the last row action. Check a hit resolves to the control or a descendant, then verify the intended result. Repeat with selection, bottom navigation, safe areas or software keyboard present where relevant. Maintain at least 44×44px interactive targets. |
+| Keyboard and assistive technology | Run the existing accessibility and keyboard checks. Inspect headings, accessible names, current and expanded states, visible focus, contrast, announcements and reading order manually. Verify touch and keyboard alternatives to drag or hover. Record any screen reader or device checks still outstanding. |
+| Actions | Test the final row and a long record name. Open by keyboard and touch. Check arrows and Escape on desktop, focus containment and close on the phone sheet, dismissal without click-through, transfer to edit or confirmation and focus restoration after delete. No unauthorized actions or empty menu. |
+| State and recovery | Exercise loading, empty, no matches, blocked, stale, invalid, failed and successful states where supported. Keep input on failure. Reveal invalid collapsed sections. Check repeated submit, discard warning, back link, reload and direct entry. |
+| Permissions and privacy | Test an authorized editor, a restricted member, disabled features and a denied workspace. Inspect returned fields as well as visible controls. Use real DB isolation tests for authorization claims. Verify both public and invitation-scoped projections where affected. |
+| Money | Run the [RD-01A cases](20-UX-IMPLEMENTATION-PLAN.md#rd-01a-separate-an-unknown-cancellation-from-a-bill) against the same data in preview, summaries, detail and authorized new output. Preserve historical copies. Confirm unknown amounts create no false debt, refund or scheduled payment. |
+
+### First-screen targets
+
+Use the same populated synthetic wedding, normal text size, default layout and no open dialogs for these measurements. At increased text size prioritize full access and reflow. Record the viewport and visible content. A covered or untappable control does not count.
+
+- **Home** shows progress and the Next up action without scrolling at 320×640 and 1280×800. The same action does not repeat in follow-ups.
+- **Guest list** shows at least one readable guest row at 320×640 and three at 390×844. Keep Add guest and search available, with filters reachable independently from Quick add.
+- **Venue detail** shows identity, stage, the next permitted action and the current section. Switching away from Overview drops the oversized photograph. Check every destination at 320px.
+- **Booking detail** shows status and the next action or explanation on the first screen. A retained forecast allowance is visibly qualified alongside its amount.
+- **Event tools** show the event, active tool and start of the working panel at 390×844. Seating exposes an assignment control or meaningful empty-state action without scrolling past the full event summary.
+
+### Running and recording checks
+
+Use [DevOps](13-DEVOPS.md) for prerequisites and the current package scripts. Run focused regression tests during each slice, then the applicable gates below. For example, with the local test stack ready, `pnpm test:e2e tests/e2e/ledger.spec.ts --project=chromium` targets the booking flow. A single browser pass covers only that configuration. Include `responsive`, `accessibility`, `keyboard`, `theme` and `trays` as relevant. Record commands, browser and viewport coverage, any baseline failures and checks that could not run in the [ledger](16-IMPLEMENTATION-STATUS.md).
+
 ## E2E golden path
 
 Create wedding and partner, add two venue candidates and proposals, compare true known totals, record booking/deposit, import guest households, issue invite link in configured dev sink or copy flow, submit RSVP on mobile without account, see count/meal, assign seat via keyboard-friendly UI, change response/meal, create timeline, preview/download recipient-specific PDF, verify stale snapshot behavior. Repeat as authorized collaborator, denied foreign workspace, expired public link. No mocked DB for critical persistence/access tests.
