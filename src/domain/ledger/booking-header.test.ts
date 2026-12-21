@@ -92,13 +92,13 @@ describe("bookingHeader", () => {
 
   it("offers a replaced version only the way to the current one, and a mistake nothing", () => {
     const replaced = bookingHeader({ ...base, status: "superseded", hasReplacement: true });
-    expect(replaced.status.label).toBe("Replaced by an amendment");
+    expect(replaced.status.label).toBe("Replaced");
     expect(replaced.next).toBe("current");
     expect(replaced.menu).toEqual([]);
     expect(bookingHeader({ ...base, status: "superseded" }).next).toBeNull();
 
     const mistake = bookingHeader({ ...base, status: "voided", overdueMinor: 100 });
-    expect(mistake.status.label).toBe("Entered by mistake");
+    expect(mistake.status.label).toBe("Voided");
     expect(mistake.alerts).toEqual([]);
     expect(mistake.next).toBeNull();
     expect(mistake.menu).toEqual([]);

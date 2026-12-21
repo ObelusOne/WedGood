@@ -16,6 +16,8 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useId, useState } from "react";
 import { planReturn } from "@/domain/tasks/return-path";
 import { BreadcrumbTrail } from "./breadcrumb-trail";
+import { LinkPending } from "./link-pending";
+import { useNavRecord } from "./nav-record";
 import { cn } from "@/lib/cn";
 import {
   navHref,
@@ -45,9 +47,10 @@ type NavProps = {
 
 function useLocation({ basePath, items, sections }: NavProps) {
   const pathname = usePathname();
+  const record = useNavRecord();
   const path = pathname === basePath ? "" : pathname.slice(basePath.length + 1);
-  const location = workspaceNavLocation(path, items, sections);
-  return { path, group: location?.group, item: location?.item };
+  const location = workspaceNavLocation(path, items, sections, record);
+  return { path, group: location?.group, item: location?.item, record };
 }
 
 function SubpageLinks({
@@ -69,13 +72,14 @@ function SubpageLinks({
           item.path === path ? "page" : activeItem?.path === item.path ? "location" : undefined
         }
         className={cn(
-          "flex min-h-11 items-center rounded-control px-3 py-1 text-body-sm font-semibold",
+          "flex min-h-11 items-center justify-between gap-2 rounded-control px-3 py-1 text-body-sm font-semibold",
           activeItem?.path === item.path
             ? "bg-nav-selected-bg text-nav-selected"
             : "text-ink-muted hover:bg-surface-muted hover:text-ink",
         )}
       >
         {item.label}
+        <LinkPending />
       </Link>
     </li>
   ));
@@ -118,6 +122,7 @@ export function SidebarNav({ basePath, items, sections }: NavProps) {
                 >
                   <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.5} />
                   {group.label}
+                  <LinkPending className="ml-auto" />
                 </Link>
                 {pages.length > 0 && (
                   <button
@@ -152,11 +157,13 @@ export function SidebarNav({ basePath, items, sections }: NavProps) {
   );
 }
 
+const BAR_SECTIONS: readonly NavGroupKey[] = ["home", "vendors", "plan", "guests", "money"];
+
 /** Mobile and tablet bottom navigation (<1024px). */
 export function BottomNav({ basePath, items, sections }: NavProps) {
   const { group: activeGroup, path } = useLocation({ basePath, items, sections });
-  // Home and Settings sit in the masthead; the bar holds the five sections between them.
-  const destinations = sections.filter(({ key }) => key !== "home" && key !== "settings");
+  // Home and the four sections you work in. Share and Settings are in the account menu (RF-06A).
+  const destinations = sections.filter(({ key }) => BAR_SECTIONS.includes(key));
   return (
     <nav
       aria-label="Workspace"
@@ -191,6 +198,7 @@ export function BottomNav({ basePath, items, sections }: NavProps) {
                   <Icon aria-hidden="true" className="size-5" strokeWidth={1.5} />
                 </span>
                 {group.label}
+                <LinkPending className="absolute top-2 left-1/2 ml-4" />
               </Link>
             </li>
           );
@@ -202,7 +210,8 @@ export function BottomNav({ basePath, items, sections }: NavProps) {
 
 /**
  * Sections whose tool pages carry their own row of the section's pages (VendorsTabs on My team,
- * Venues, Vendors and Compare). There the shell adds no second control for the same level.
+ * Venues, Vendors and Compare), drawn under 1024px only. There the shell adds no second control for
+ * the same level.
  */
 const sectionsWithTabs: ReadonlySet<NavGroupKey> = new Set(["vendors"]);
 
@@ -210,13 +219,14 @@ const sectionsWithTabs: ReadonlySet<NavGroupKey> = new Set(["vendors"]);
  * The page-level navigation above each workspace page, one control per level (RD-02A,
  * docs/04-UX-FLOWS.md). The sidebar owns sections on desktop and the bottom bar on phones.
  * - A section's landing, overview or one of its pages: on phones a labeled chooser of the section's
- *   pages; on desktop the breadcrumb. Neither when the page has the section's own tab row.
+ *   pages, unless the page has the section's own tab row; on desktop nothing, because the sidebar
+ *   lists them (RF-06B).
  * - Anything deeper: on phones a short link to the parent; on desktop the full breadcrumb. Both come
  *   from the route, not history, so a direct link still has a safe way up.
  */
 export function WorkspaceNavigation({ basePath, items, sections }: NavProps) {
-  const { path, group, item } = useLocation({ basePath, items, sections });
-  const crumbs = workspaceCrumbs(path, items, sections);
+  const { path, group, item, record } = useLocation({ basePath, items, sections });
+  const crumbs = workspaceCrumbs(path, items, sections, record);
   if (crumbs.length === 0) return null;
   // Record pages under /discover and a guest's page draw their own breadcrumb naming the record
   // (a guest's returns to the list as it was left).
@@ -235,32 +245,30 @@ export function WorkspaceNavigation({ basePath, items, sections }: NavProps) {
       </div>
     );
   }
-  if (sectionsWithTabs.has(group.key)) return null;
+  // The sidebar lists the section's pages on desktop, so a section page has no second control
+  // there and no breadcrumb: a trail starts below the section level (RF-06B). Under 1024px the
+  // section's own tab row, or this chooser, is the way between its pages.
+  if (sectionsWithTabs.has(group.key) || subpages.length === 0) return null;
   const current = item?.path === path ? item : undefined;
   return (
-    <div className="mb-5">
-      <div className="hidden lg:block">
-        <BreadcrumbTrail basePath={basePath} crumbs={crumbs} />
-      </div>
-      {subpages.length > 0 && (
-        <details key={path} className="lg:hidden">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-control border border-border-control bg-surface px-3 text-body-sm font-semibold [&::-webkit-details-marker]:hidden">
-            <span className="min-w-0 truncate">
-              <span>{group.label} pages</span>
-              {current && <span className="font-normal text-ink-muted">: {current.label}</span>}
-            </span>
-            <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
-          </summary>
-          <nav
-            aria-label={`${group.label} pages`}
-            className="mt-1 rounded-control border border-border-hairline bg-surface p-1"
-          >
-            <ul className="grid gap-1 sm:grid-cols-2">
-              <SubpageLinks items={subpages} basePath={basePath} activeItem={item} path={path} />
-            </ul>
-          </nav>
-        </details>
-      )}
+    <div className="mb-5 lg:hidden">
+      <details key={path}>
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-control border border-border-control bg-surface px-3 text-body-sm font-semibold [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 truncate">
+            <span>{group.label} pages</span>
+            {current && <span className="font-normal text-ink-muted">: {current.label}</span>}
+          </span>
+          <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
+        </summary>
+        <nav
+          aria-label={`${group.label} pages`}
+          className="mt-1 rounded-control border border-border-hairline bg-surface p-1"
+        >
+          <ul className="grid gap-1 sm:grid-cols-2">
+            <SubpageLinks items={subpages} basePath={basePath} activeItem={item} path={path} />
+          </ul>
+        </nav>
+      </details>
     </div>
   );
 }

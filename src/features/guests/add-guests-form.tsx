@@ -3,8 +3,9 @@
 import { ChevronDown, Plus } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { RichNoteField } from "@/components/ui/rich-note-field";
-import { SelectField } from "@/components/ui/select-field";
+import { MoreDetails } from "@/components/ui/more-details";
+import { NoteField } from "@/components/ui/note-field";
+import { SegmentedField } from "@/components/ui/segmented-field";
 import { TextField } from "@/components/ui/text-field";
 import { HouseholdPicker, guardHouseholdEditor } from "./household-picker";
 import { saveGuest } from "@/server/guests/actions";
@@ -80,44 +81,50 @@ export function AddGuestsForm({
 
   return (
     <form onSubmitCapture={guardHouseholdEditor} onSubmit={submit} className="space-y-5" noValidate>
-      <HouseholdPicker
-        workspaceId={workspaceId}
-        householdNames={householdNames}
-        hint="Choose an existing household or type a new name. This applies to every guest below."
-      />
       <div className="space-y-4">
         {cards.map((card, index) => {
           const name = (field: string) => `${card.id}.${field}`;
+          // One guest needs no frame and nothing to fold; several each get a card that can be folded.
+          const several = cards.length > 1;
+          const folded = several && collapsed.has(card.id);
           return (
             <fieldset
               key={card.id}
-              className="min-w-0 rounded-card border border-border-hairline bg-surface-sunken px-4 py-2"
+              className={
+                several
+                  ? "min-w-0 rounded-card border border-border-hairline bg-surface-sunken px-4 py-2"
+                  : "min-w-0"
+              }
             >
-              <legend className="px-2 text-label-lg font-semibold">Guest {index + 1}</legend>
-              <button
-                type="button"
-                aria-expanded={!collapsed.has(card.id)}
-                aria-controls={`${card.id}-fields`}
-                className="flex min-h-11 w-full items-center justify-between gap-3 text-left font-semibold text-action-emphasis"
-                onClick={() =>
-                  setCollapsed((current) => {
-                    const next = new Set(current);
-                    if (next.has(card.id)) next.delete(card.id);
-                    else next.add(card.id);
-                    return next;
-                  })
-                }
-              >
-                <span>{names[card.id] || `Guest ${index + 1}`}</span>
-                <ChevronDown
-                  aria-hidden="true"
-                  className={`size-5 shrink-0 ${collapsed.has(card.id) ? "" : "rotate-180"}`}
-                />
-              </button>
+              <legend className={several ? "px-2 text-label-lg font-semibold" : "sr-only"}>
+                Guest {index + 1}
+              </legend>
+              {several && (
+                <button
+                  type="button"
+                  aria-expanded={!collapsed.has(card.id)}
+                  aria-controls={`${card.id}-fields`}
+                  className="flex min-h-11 w-full items-center justify-between gap-3 text-left font-semibold text-action-emphasis"
+                  onClick={() =>
+                    setCollapsed((current) => {
+                      const next = new Set(current);
+                      if (next.has(card.id)) next.delete(card.id);
+                      else next.add(card.id);
+                      return next;
+                    })
+                  }
+                >
+                  <span>{names[card.id] || `Guest ${index + 1}`}</span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={`size-5 shrink-0 ${collapsed.has(card.id) ? "" : "rotate-180"}`}
+                  />
+                </button>
+              )}
               <div
                 id={`${card.id}-fields`}
-                hidden={collapsed.has(card.id)}
-                className="space-y-4 pt-3"
+                hidden={folded}
+                className={several ? "space-y-4 pt-3" : "space-y-4"}
               >
                 <TextField
                   label="Name"
@@ -130,32 +137,36 @@ export function AddGuestsForm({
                   autoComplete="off"
                   error={card.errors.fullName}
                 />
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <TextField
-                    label="Email"
-                    name={name("email")}
-                    type="email"
-                    maxLength={254}
-                    autoComplete="off"
-                    error={card.errors.email}
-                  />
-                  <TextField
-                    label="Phone"
-                    name={name("phone")}
-                    type="tel"
-                    maxLength={30}
-                    autoComplete="off"
-                    error={card.errors.phone}
-                  />
-                  <SelectField
+                <MoreDetails>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <TextField
+                      label="Email"
+                      name={name("email")}
+                      type="email"
+                      maxLength={254}
+                      autoComplete="off"
+                      error={card.errors.email}
+                    />
+                    <TextField
+                      label="Phone"
+                      name={name("phone")}
+                      type="tel"
+                      maxLength={30}
+                      autoComplete="off"
+                      error={card.errors.phone}
+                    />
+                  </div>
+                  <SegmentedField
                     label="Adult or child"
                     name={name("ageGroup")}
+                    defaultValue=""
+                    options={[
+                      { value: "", label: "Not set" },
+                      { value: "adult", label: "Adult" },
+                      { value: "child", label: "Child" },
+                    ]}
                     error={card.errors.ageGroup}
-                  >
-                    <option value="">Not set</option>
-                    <option value="adult">Adult</option>
-                    <option value="child">Child</option>
-                  </SelectField>
+                  />
                   <TextField
                     label="Tags"
                     hint="Separate with commas."
@@ -163,45 +174,33 @@ export function AddGuestsForm({
                     autoComplete="off"
                     error={card.errors.tags}
                   />
-                </div>
-                {showPrivate && (
-                  <details
-                    className="rounded-card border border-border-hairline p-4"
-                    open={
-                      Boolean(
-                        card.errors.dietary || card.errors.accessibility || card.errors.notes,
-                      ) || undefined
-                    }
-                  >
-                    <summary className="min-h-11 cursor-pointer font-semibold text-action-emphasis">
-                      Details
-                    </summary>
+                  {showPrivate && (
                     <div className="space-y-4">
                       <p className="text-body-sm text-ink-muted">
-                        Only people with access to private details can see these. They are left out
-                        of exports and never shown to guests.
+                        Only people with access to private details can see the next three. They are
+                        left out of exports and never shown to guests.
                       </p>
-                      <RichNoteField
+                      <NoteField
                         label="Dietary needs or allergies"
                         name={name("dietary")}
                         maxLength={500}
                         error={card.errors.dietary}
                       />
-                      <RichNoteField
+                      <NoteField
                         label="Accessibility needs"
                         name={name("accessibility")}
                         maxLength={500}
                         error={card.errors.accessibility}
                       />
-                      <RichNoteField
+                      <NoteField
                         label="Private notes"
                         name={name("notes")}
                         maxLength={500}
                         error={card.errors.notes}
                       />
                     </div>
-                  </details>
-                )}
+                  )}
+                </MoreDetails>
                 {card.errors.household && (
                   <p role="alert" className="text-body-sm text-danger">
                     Household: {card.errors.household}
@@ -238,14 +237,21 @@ export function AddGuestsForm({
       >
         <Plus aria-hidden="true" className="size-5" /> Add another guest
       </Button>
+      <MoreDetails label="Add to a household">
+        <HouseholdPicker
+          workspaceId={workspaceId}
+          householdNames={householdNames}
+          hint="Choose an existing household or type a new name. This applies to every guest above."
+        />
+      </MoreDetails>
+      <p aria-live="polite" className="text-body-md text-action-secondary empty:hidden">
+        {message}
+      </p>
       <div>
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : cards.length === 1 ? "Add guest" : `Add ${cards.length} guests`}
         </Button>
       </div>
-      <p aria-live="polite" className="text-body-md text-action-secondary">
-        {message}
-      </p>
     </form>
   );
 }

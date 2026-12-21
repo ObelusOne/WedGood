@@ -203,7 +203,7 @@ export function GuestCheckInList({
         {FILTERS.map((f) => (
           <Button
             key={f.id}
-            variant={filter === f.id ? "emphasis" : "outline"}
+            variant="outline"
             size="sm"
             className="min-h-11 px-2 sm:px-4"
             aria-pressed={filter === f.id}

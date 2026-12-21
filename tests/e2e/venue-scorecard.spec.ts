@@ -145,16 +145,18 @@ test("venue details: location, region, availability, contacts and max guests", a
   await expect(guests).toBeHidden();
   await expect(page.getByRole("region", { name: "Guests", exact: true })).toContainText("150");
 
-  // The availability status lives with the stage on Overview.
+  // The availability status lives with the stage, under Status at the head of every section.
   await page
-    .getByRole("navigation", { name: "Record sections" })
-    .getByRole("link", { name: "Overview", exact: true })
+    .getByTestId("record-status")
+    .getByRole("button", { name: /^Status: / })
     .click();
   await page
-    .getByRole("region", { name: "Planning" })
+    .getByRole("dialog", { name: /^Planning for / })
     .getByLabel("Availability")
     .selectOption("limited");
-  await expect(page.getByText("Availability updated.")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Notifications" }).getByText("Availability updated."),
+  ).toBeVisible();
 
   expect(await venueRow(garden)).toMatchObject({
     general_email: "events@gardenhouse.example",
@@ -168,7 +170,11 @@ test("venue details: location, region, availability, contacts and max guests", a
     region_id: null,
   });
 
-  // Header: who and where in brief; the score strip is on Overview now.
+  // Header: who and where in brief; the score strip and availability badge are on Overview.
+  await page
+    .getByRole("navigation", { name: "Record sections" })
+    .getByRole("link", { name: "Overview", exact: true })
+    .click();
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
   await expect(header.getByTestId("header-town")).toHaveText(/Yountville, CA, United States$/);
   await expect(header).toContainText("Limited availability");
@@ -328,7 +334,7 @@ test("scorecard: ratings give a weighted score and rank; weights come from Weddi
 }) => {
   const owner = await appUser("score-rank");
   const wedding = await createWedding(owner, { name: "Scorecard" });
-  const { garden } = await seedVenues(owner, wedding);
+  const { garden, rival } = await seedVenues(owner, wedding);
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/discover/${garden}`);
 
@@ -357,6 +363,17 @@ test("scorecard: ratings give a weighted score and rank; weights come from Weddi
   await expect(scorecard).toContainText("4.3");
   await expect(scorecard).toContainText("Provisional: 2 of 7 categories rated");
   expect(await venueRow(garden)).toMatchObject({ score_vibe: 4, score_service: 5 });
+
+  // Alone among fully rated venues, Rival Hall has no one to rank against, so no rank is shown.
+  await page.goto(`/app/${wedding}/discover/${rival}?tab=scorecard`);
+  await expect(scorecard).toContainText(
+    "The only fully rated venue so far. Rate another to rank them.",
+  );
+  await expect(scorecard).not.toContainText("Ranked");
+  await page.goto(`/app/${wedding}/discover/${rival}`);
+  await expect(page.getByTestId("how-it-compares")).toContainText("Your score: 3.4 out of 5");
+  await expect(page.getByRole("region", { name: "At a glance" })).not.toContainText("Ranked");
+  await page.goto(`/app/${wedding}/discover/${garden}?tab=scorecard`);
 
   // All seven rated: 90*4 + 10*5 = 410 -> 4.1, ahead of Rival (3.4).
   await scorecard.getByRole("button", { name: "Edit ratings" }).click();

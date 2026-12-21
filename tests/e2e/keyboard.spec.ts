@@ -60,14 +60,14 @@ test.describe("mobile bottom navigation", () => {
   }) => {
     await page.goto("/preview");
     const nav = page.getByRole("navigation", { name: "Workspace" });
-    // The same five sections as a live wedding (ADR-042), in order; Home and Settings sit above.
-    await expect(nav.getByRole("link")).toHaveText(["Vendors", "Plan", "Guests", "Money", "Share"]);
+    // Home and four sections, as a live wedding (ADR-042, RF-06A); Share and Settings are in the
+    // account menu.
+    await expect(nav.getByRole("link")).toHaveText(["Home", "Vendors", "Plan", "Guests", "Money"]);
     for (const [label, path] of [
       ["Vendors", "/preview/vendors"],
       ["Plan", "/preview/plan"],
       ["Guests", "/preview/guests"],
       ["Money", "/preview/money"],
-      ["Share", "/preview/share"],
     ] as const) {
       await nav.getByRole("link", { name: label }).click();
       await expect(page).toHaveURL(new RegExp(`${path}$`));
@@ -75,11 +75,19 @@ test.describe("mobile bottom navigation", () => {
       await expect(nav.locator("[aria-current=page]")).toHaveCount(1);
       await expect(nav.locator("[aria-current=page]")).toHaveText(label);
     }
-    const masthead = page.getByRole("banner");
-    await masthead.getByRole("link", { name: "Settings" }).click();
-    await expect(page).toHaveURL(/\/preview\/settings$/);
-    await expect(nav.locator("[aria-current]")).toHaveCount(0);
-    await masthead.getByRole("link", { name: "Home" }).click();
+    // Share and Settings open from the account menu, and neither is marked in the bar.
+    const account = page.getByRole("dialog", { name: "Account" });
+    for (const [label, path] of [
+      ["Share", "/preview/share"],
+      ["Settings", "/preview/settings"],
+    ] as const) {
+      await page.getByRole("banner").getByRole("button", { name: "Account menu" }).click();
+      await account.getByRole("link", { name: label }).click();
+      await expect(page).toHaveURL(new RegExp(`${path}$`));
+      await expect(page.getByRole("heading", { level: 1, name: label })).toBeVisible();
+      await expect(nav.locator("[aria-current]")).toHaveCount(0);
+    }
+    await nav.getByRole("link", { name: "Home" }).click();
     await expect(page).toHaveURL(/\/preview$/);
   });
 
@@ -91,7 +99,7 @@ test.describe("mobile bottom navigation", () => {
   });
 });
 
-test("landing primary action uses charcoal text on blush", async ({ page }) => {
+test("landing primary action uses white text on deep rose (ADR-054)", async ({ page }) => {
   await page.goto("/");
   const cta = page
     .getByRole("main")
@@ -101,7 +109,7 @@ test("landing primary action uses charcoal text on blush", async ({ page }) => {
     const style = getComputedStyle(el);
     return { color: style.color, background: style.backgroundColor };
   });
-  expect(colors).toEqual({ color: "rgb(27, 28, 26)", background: "rgb(216, 140, 154)" });
+  expect(colors).toEqual({ color: "rgb(255, 255, 255)", background: "rgb(139, 75, 88)" });
 });
 
 test("preview is labelled as sample data on every section", async ({ page }) => {

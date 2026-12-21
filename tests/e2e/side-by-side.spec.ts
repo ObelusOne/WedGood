@@ -7,6 +7,7 @@ import {
   anonClient,
   createWedding,
   localStack,
+  withSuperuser,
   type TestUser,
 } from "../integration/helpers";
 
@@ -190,7 +191,7 @@ test("tick venues, the grey Compare button wakes up, and the picks sit side by s
   const seatsRow = table
     .getByRole("row")
     .filter({ has: page.getByRole("rowheader", { name: "Seated dinner" }) });
-  await expect(seatsRow.getByRole("cell").nth(1)).toContainText("Most seats");
+  await expect(seatsRow.getByRole("cell").nth(1)).toContainText("Holds the most");
   await axe(page);
   await noPageOverflow(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/compare-1280.png`, fullPage: true });
@@ -429,4 +430,60 @@ test("on a phone the bar sits above the menu, never hides the last row, and Clea
   await expect(page.getByTestId("selection-status")).toHaveText("Selection cleared.");
   await expect(page.getByTestId("select-all")).toBeFocused();
   await expect(page.getByTestId("selection-hint")).toBeVisible();
+});
+
+test("the most guests allowed is a limit: seats above it never read as fitting", async ({
+  page,
+}) => {
+  const owner = await appUser("sbs-limit");
+  const wedding = await createWedding(owner, { name: "Limits", guests: 150 });
+  const make = async (name: string, seats: number) => {
+    const { data, error } = await owner.client.rpc("create_candidate", {
+      p_wedding: wedding,
+      p_kind: "venue",
+      p_category: "venue",
+      p_name: name,
+      p_seated_capacity: seats,
+    });
+    if (error) throw error;
+    return data as string;
+  };
+  const brick = await make("Brick Hall", 1400);
+  const garden = await make("Garden House", 160);
+  // Listings can disagree: it seats 1,400 but allows only 36 guests.
+  await withSuperuser((db) =>
+    db.query("update public.venues set max_guests = 36 where candidate_id = $1", [brick]),
+  );
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signInViaUi(page, owner);
+
+  // The list's fit line says it falls short, and never shows a percentage.
+  await page.goto(`/app/${wedding}/discover/venues`);
+  const row = (name: string) => page.getByRole("listitem").filter({ hasText: name });
+  await expect(row("Brick Hall").getByText("Below guest target")).toBeVisible();
+  await expect(row("Garden House").getByText("Meets 1 of 1 check")).toBeVisible();
+  await expect(page.getByText(/% match/)).toHaveCount(0);
+
+  // The record's head names the limit and the disagreement in one warning; the fit agrees.
+  await page.goto(`/app/${wedding}/discover/${brick}`);
+  await expect(page.getByTestId("alert-capacity")).toHaveText(
+    "Holds up to 36 (seats 1400), fewer than your 150 guests",
+  );
+  await expect(page.getByTestId("alert-limits")).toHaveCount(0);
+  await expect(page.getByTestId("how-it-compares")).toContainText("Fit: Below guest target");
+
+  // Side by side: the mark goes to the venue that can take the most guests, not the most seats.
+  await page.goto(`/app/${wedding}/discover/venues/compare?ids=${brick}&ids=${garden}`);
+  const table = page.getByTestId("side-by-side-table");
+  const cells = (label: string) =>
+    table
+      .getByRole("row")
+      .filter({ has: page.getByRole("rowheader", { name: label }) })
+      .getByRole("cell");
+  await expect(cells("Seated dinner").nth(0)).toContainText("Allows only 36 guests");
+  await expect(cells("Seated dinner").nth(0)).not.toContainText("Holds the most");
+  await expect(cells("Seated dinner").nth(1)).toContainText("Holds the most");
+  await expect(cells("Most guests allowed").nth(0)).toContainText("114 short of your target");
+  await axe(page);
+  await noPageOverflow(page);
 });

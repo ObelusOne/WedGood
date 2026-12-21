@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import { diffLinks } from "@/domain/events/vendors";
 import {
   setEventVendors,
@@ -93,9 +93,11 @@ function LinkChecklist({
           </p>
         )}
       </div>
-      <Button type="submit" disabled={pending || !dirty}>
-        {pending ? "Saving…" : "Save"}
-      </Button>
+      <TrayFooter>
+        <Button type="submit" disabled={pending || !dirty}>
+          {pending ? "Saving…" : "Save"}
+        </Button>
+      </TrayFooter>
     </form>
   );
 }

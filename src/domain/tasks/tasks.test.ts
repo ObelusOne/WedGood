@@ -7,7 +7,15 @@ import {
   reviewIsCurrent,
   type ScheduledTask,
 } from "./schedule";
-import { bucketFor, groupTasks, nextSteps, progress, type SummaryTask } from "./summary";
+import {
+  bucketFor,
+  groupByMonth,
+  groupTasks,
+  nextSteps,
+  pastDateCount,
+  progress,
+  type SummaryTask,
+} from "./summary";
 import { CHECKLIST_TEMPLATE, MAX_OFFSET_DAYS, PHASES } from "./templates";
 
 describe("addDays", () => {
@@ -198,5 +206,130 @@ describe("reviewIsCurrent (RD-03C stale previews)", () => {
     expect(
       reviewIsCurrent({ ...reviewed, moves: [reviewed.moves[0]!] }, "2027-07-12", current),
     ).toBe(false);
+  });
+});
+
+describe("Catch up and past suggested dates (RF-01D, D3)", () => {
+  const today = parseDateOnly("2027-01-10");
+  const t = (over: Partial<SummaryTask>): SummaryTask => ({
+    id: "t",
+    title: "T",
+    status: "open",
+    dueDate: "2026-06-01",
+    order: 1,
+    ...over,
+  });
+
+  it("puts a suggested date that had passed when the task was added under Catch up", () => {
+    const task = t({ dateKind: "relative", addedOn: "2027-01-10" });
+    expect(bucketFor(task, today)).toBe("catchUp");
+  });
+
+  it("calls a suggested date that slipped after the task was added 'past suggested'", () => {
+    expect(bucketFor(t({ dateKind: "relative", addedOn: "2026-05-01" }), today)).toBe(
+      "pastSuggested",
+    );
+  });
+
+  it("treats a task added the day it is due as past suggested once the day has gone, not catch up", () => {
+    const task = t({ dateKind: "relative", dueDate: "2027-01-09", addedOn: "2027-01-09" });
+    expect(bucketFor(task, today)).toBe("pastSuggested");
+  });
+
+  it("keeps a task due today upcoming even if it was added today", () => {
+    const task = t({ dateKind: "relative", dueDate: "2027-01-10", addedOn: "2027-01-10" });
+    expect(bucketFor(task, today)).toBe("upcoming");
+  });
+
+  it("keeps a fixed date past its day overdue, whenever it was added", () => {
+    expect(bucketFor(t({ dateKind: "fixed", addedOn: "2027-01-10" }), today)).toBe("overdue");
+    expect(bucketFor(t({ addedOn: "2027-01-10" }), today)).toBe("overdue");
+  });
+
+  it("is never Catch up without a known added day, so nothing is hidden by guessing", () => {
+    expect(bucketFor(t({ dateKind: "relative" }), today)).toBe("pastSuggested");
+    expect(bucketFor(t({ dateKind: "relative", addedOn: null }), today)).toBe("pastSuggested");
+  });
+
+  it("leaves completed and undated tasks where they were", () => {
+    expect(
+      bucketFor(t({ status: "done", dateKind: "relative", addedOn: "2027-01-10" }), today),
+    ).toBe("done");
+    expect(
+      bucketFor(t({ dueDate: null, dateKind: "relative", addedOn: "2027-01-10" }), today),
+    ).toBe("unscheduled");
+  });
+
+  it("groups a new couple's whole template as Catch up with nothing overdue", () => {
+    const tasks = [
+      t({ id: "a", dueDate: "2026-02-01", dateKind: "relative", addedOn: "2027-01-10" }),
+      t({ id: "b", dueDate: "2026-03-01", dateKind: "relative", addedOn: "2027-01-10" }),
+      t({ id: "c", dueDate: "2027-05-01", dateKind: "relative", addedOn: "2027-01-10" }),
+    ];
+    const g = groupTasks(tasks, today);
+    expect(g.catchUp.map((x) => x.id)).toEqual(["a", "b"]);
+    expect(g.overdue).toEqual([]);
+    expect(g.pastSuggested).toEqual([]);
+    expect(g.upcoming.map((x) => x.id)).toEqual(["c"]);
+  });
+
+  it("counts only fixed and slipped tasks as past their date, minus ones that look done", () => {
+    const tasks = [
+      t({ id: "fixed" }),
+      t({ id: "slipped", dateKind: "relative", addedOn: "2026-05-01" }),
+      t({ id: "catch", dateKind: "relative", addedOn: "2027-01-10" }),
+      t({ id: "looks-done", dateKind: "relative", addedOn: "2026-05-01" }),
+      t({ id: "done", status: "done" }),
+    ];
+    expect(pastDateCount(tasks, today, new Set(["looks-done"]))).toEqual({
+      fixed: 1,
+      suggested: 1,
+    });
+    expect(pastDateCount([], today)).toEqual({ fixed: 0, suggested: 0 });
+  });
+
+  it("offers a slipped task before an upcoming one and Catch up last", () => {
+    const tasks = [
+      t({ id: "catch", dueDate: "2026-02-01", dateKind: "relative", addedOn: "2027-01-10" }),
+      t({ id: "soon", dueDate: "2027-01-20", order: 3 }),
+      t({ id: "slipped", dueDate: "2026-12-01", dateKind: "relative", addedOn: "2026-05-01" }),
+      t({ id: "none", dueDate: null, order: 4 }),
+    ];
+    expect(nextSteps(tasks, today, 10).map((x) => x.id)).toEqual([
+      "slipped",
+      "soon",
+      "none",
+      "catch",
+    ]);
+  });
+});
+
+describe("groupByMonth (RF-07B)", () => {
+  const t = (id: string, dueDate: string | null): SummaryTask => ({
+    id,
+    title: id,
+    status: "open",
+    dueDate,
+    order: 0,
+  });
+
+  it("groups by calendar month, earliest first, and skips undated tasks", () => {
+    const groups = groupByMonth([
+      t("c", "2027-03-02"),
+      t("a", "2027-01-31"),
+      t("b", "2027-01-05"),
+      t("u", null),
+      t("d", "2028-01-01"),
+    ]);
+    expect(groups.map((g) => [g.key, g.label, g.tasks.map((x) => x.id)])).toEqual([
+      ["2027-01", "January 2027", ["a", "b"]],
+      ["2027-03", "March 2027", ["c"]],
+      ["2028-01", "January 2028", ["d"]],
+    ]);
+  });
+
+  it("is empty with no dated tasks", () => {
+    expect(groupByMonth([])).toEqual([]);
+    expect(groupByMonth([t("u", null)])).toEqual([]);
   });
 });

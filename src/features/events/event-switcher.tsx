@@ -31,7 +31,7 @@ export function EventSwitcher({
                 className={cn(
                   "inline-flex min-h-11 items-center rounded-control border px-4 text-label-lg font-semibold",
                   current
-                    ? "border-action-emphasis bg-action-emphasis text-on-action-emphasis"
+                    ? "border-selected bg-selected text-on-selected"
                     : "border-border-control text-ink hover:bg-surface-sunken",
                 )}
               >

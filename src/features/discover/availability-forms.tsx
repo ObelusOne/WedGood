@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { SavedMark } from "@/components/ui/saved-mark";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useToast } from "@/components/ui/toast";
@@ -19,7 +20,7 @@ const idle: AvailabilityActionState = { status: "idle" };
 
 /**
  * The availability status as a dropdown that saves when a new one is picked, like the status beside
- * it. Saving waits a moment after the last change, so arrowing through the options with a keyboard
+ * it, with "Saved" beside its label (RF-02E). Saving waits a moment after the last change, so arrowing through the options with a keyboard
  * saves once. "Not checked yet" clears it.
  */
 export function AvailabilitySelect({
@@ -27,7 +28,7 @@ export function AvailabilitySelect({
   candidateId,
   version,
   availability,
-  hint = "Saves when you pick one. It's what you were told, not a hold on any date.",
+  hint = "It's what you were told, not a hold on any date.",
 }: {
   workspaceId: string;
   candidateId: string;
@@ -50,6 +51,8 @@ export function AvailabilitySelect({
         defaultValue={availability ?? ""}
         key={`${availability ?? ""}-${version}`}
         hint={hint}
+        labelAction={<SavedMark pending={pending} saved={state.status === "ok"} />}
+        error={state.status === "error" ? state.message : undefined}
         onChange={() => {
           window.clearTimeout(timer.current);
           timer.current = window.setTimeout(() => formRef.current?.requestSubmit(), 600);
@@ -62,17 +65,6 @@ export function AvailabilitySelect({
           </option>
         ))}
       </SelectField>
-      <div aria-live="polite" className="min-h-6 text-body-md">
-        {pending ? (
-          <p className="text-ink-muted">Saving…</p>
-        ) : state.status === "error" ? (
-          <p role="alert" className="text-danger">
-            {state.message}
-          </p>
-        ) : state.status === "ok" ? (
-          <p className="text-action-secondary">{state.message}</p>
-        ) : null}
-      </div>
     </form>
   );
 }

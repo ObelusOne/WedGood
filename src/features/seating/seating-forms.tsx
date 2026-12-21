@@ -1,10 +1,11 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { RichNoteField } from "@/components/ui/rich-note-field";
+import { NoteField } from "@/components/ui/note-field";
 import { useId, useState } from "react";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
+import { SegmentedField } from "@/components/ui/segmented-field";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import {
@@ -34,6 +35,11 @@ import {
   updateTable,
 } from "@/server/seating/actions";
 
+const SHAPES = [
+  { value: "round", label: "Round" },
+  { value: "rectangle", label: "Rectangular" },
+] as const;
+
 const idle: EventActionState = { status: "idle" };
 const errorOf = (s: EventActionState, f: string) =>
   s.status === "error" ? s.fieldErrors[f] : undefined;
@@ -47,10 +53,12 @@ export function StartPlanForm({ workspaceId, eventId }: { workspaceId: string; e
   return (
     <form action={action} className="space-y-2">
       <Hidden values={{ workspaceId, eventId }} />
-      <Button type="submit" disabled={pending}>
-        Start the seating plan
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" disabled={pending}>
+          Start the seating plan
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -101,14 +109,18 @@ export function AddTableForm({ workspaceId, layoutId }: { workspaceId: string; l
           required
         />
       </div>
-      <SelectField name="shape" label="Shape" defaultValue={valueOf(state, "shape", "round")}>
-        <option value="round">Round</option>
-        <option value="rectangle">Rectangular</option>
-      </SelectField>
-      <Button type="submit" disabled={pending}>
-        Add table
-      </Button>
-      <Feedback state={state} />
+      <SegmentedField
+        name="shape"
+        label="Shape"
+        defaultValue={valueOf(state, "shape", "round")}
+        options={SHAPES}
+      />
+      <TrayFooter>
+        <Button type="submit" disabled={pending}>
+          Add table
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -151,11 +163,13 @@ export function EditTableForm({
             required
           />
         </div>
-        <SelectField name="shape" label="Shape" defaultValue={valueOf(state, "shape", table.shape)}>
-          <option value="round">Round</option>
-          <option value="rectangle">Rectangular</option>
-        </SelectField>
-        <RichNoteField
+        <SegmentedField
+          name="shape"
+          label="Shape"
+          defaultValue={valueOf(state, "shape", table.shape)}
+          options={SHAPES}
+        />
+        <NoteField
           name="notes"
           label="Notes (optional)"
           hint="For example, near the dance floor. Shown here only."
@@ -163,10 +177,12 @@ export function EditTableForm({
           error={errorOf(state, "notes")}
           maxLength={300}
         />
-        <Button type="submit" variant="secondary" disabled={pending}>
-          Save {table.label}
-        </Button>
-        <Feedback state={state} />
+        <TrayFooter>
+          <Button type="submit" variant="primary" disabled={pending}>
+            Save {table.label}
+          </Button>
+          <Feedback state={state} />
+        </TrayFooter>
       </form>
       <form action={removeAction} className="space-y-2">
         <Hidden values={{ workspaceId, tableId: table.id, version: table.version }} />
@@ -230,7 +246,7 @@ export function SeatForm({
           ))}
         </select>
       </div>
-      <Button type="submit" variant={currentTableId ? "outline" : "secondary"} disabled={pending}>
+      <Button type="submit" variant={currentTableId ? "outline" : "primary"} disabled={pending}>
         {currentTableId ? "Move" : "Seat"}
         <span className="sr-only"> {guest.name}</span>
       </Button>
@@ -278,10 +294,12 @@ export function FinalizeForm({
   return (
     <form action={action} className="space-y-2">
       <Hidden values={{ workspaceId, layoutId, revision }} />
-      <Button type="submit" variant="emphasis" disabled={pending}>
-        {label}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {label}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -318,10 +336,12 @@ export function CaptainForm({
           </option>
         ))}
       </SelectField>
-      <Button type="submit" variant="secondary" disabled={pending || seated.length === 0}>
-        Save captain<span className="sr-only"> for {tableLabel}</span>
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending || seated.length === 0}>
+          Save captain<span className="sr-only"> for {tableLabel}</span>
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -369,7 +389,7 @@ export function SeatGroupForm({
           ))}
         </select>
       </div>
-      <Button type="submit" variant="secondary" disabled={pending}>
+      <Button type="submit" variant="primary" disabled={pending}>
         Seat together<span className="sr-only">: {groupLabel}</span>
       </Button>
       <div className="basis-full">
@@ -402,10 +422,12 @@ export function ApplySuggestionForm({
       <Hidden
         values={{ workspaceId, layoutId, revision, placements: JSON.stringify(placements) }}
       />
-      <Button type="submit" variant="emphasis" disabled={pending}>
-        Seat {count} {count === 1 ? "guest" : "guests"} this way
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          Seat {count} {count === 1 ? "guest" : "guests"} this way
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -443,10 +465,12 @@ export function SeatAtTableForm({
           </option>
         ))}
       </SelectField>
-      <Button type="submit" variant="secondary" disabled={pending || candidates.length === 0}>
-        Seat at {tableLabel}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending || candidates.length === 0}>
+          Seat at {tableLabel}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -491,10 +515,12 @@ export function PlaceTableForm({
           required
         />
       </div>
-      <Button type="submit" variant="secondary" disabled={pending}>
-        Move <span className="sr-only">{tableLabel} </span>to here
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          Move <span className="sr-only">{tableLabel} </span>to here
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -539,10 +565,12 @@ export function AddElementForm({
         error={errorOf(state, "label")}
         maxLength={60}
       />
-      <Button type="submit" disabled={pending}>
-        Add to the room
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" disabled={pending}>
+          Add to the room
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -606,10 +634,12 @@ export function EditElementForm({
         <p className="text-body-sm text-ink-muted">
           Sizes are in floor-plan units (the room is 120 by 80). It is a sketch, not to scale.
         </p>
-        <Button type="submit" variant="secondary" disabled={pending}>
-          Save {element.label}
-        </Button>
-        <Feedback state={state} />
+        <TrayFooter>
+          <Button type="submit" variant="primary" disabled={pending}>
+            Save {element.label}
+          </Button>
+          <Feedback state={state} />
+        </TrayFooter>
       </form>
       <form action={removeAction} className="space-y-2">
         <Hidden values={hidden} />

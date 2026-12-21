@@ -6,10 +6,13 @@ import { SelectField } from "@/components/ui/select-field";
 import { StepHeading } from "@/components/ui/stepper";
 import { TextField } from "@/components/ui/text-field";
 import { formatEventDate } from "@/domain/events/event";
+import { confirmationTone } from "@/domain/events/guest-event";
+import { greetingNames } from "@/domain/guests/rsvp-greeting";
 import {
   buildPartySubmission,
   detailsPeople,
   eventsForStep,
+  eventsUnansweredFirst,
   openEvents,
   partyApplicableSteps,
   partyCarryDraft,
@@ -35,9 +38,11 @@ import {
   plusOnePlaces,
   PLUS_ONE_NAME_MAX,
   questionPeople,
+  RSVP_STEP_PROMPTS,
   RSVP_STEP_TITLES,
   SEND_FAILED,
   staleMessage,
+  stepButtonLabel,
   type DetailsDraft,
   type RsvpAnswer,
   type RsvpDraft,
@@ -49,9 +54,9 @@ import {
   ATTENDANCE_ERROR_ID,
   choiceCard,
   choiceInput,
-  DetailsFields,
   DetailsPrivacyNote,
   ErrorMessage,
+  NeedsStep,
   QuestionFields,
   StayFields,
   StepButtons,
@@ -59,6 +64,8 @@ import {
   Summary,
 } from "./rsvp-parts";
 import { AddToCalendar } from "./add-to-calendar";
+import { RsvpConfirmation } from "./rsvp-confirmation";
+import { RsvpHeader } from "./rsvp-header";
 import { ZonedDate } from "./zoned-date";
 
 const idle: PartyRsvpActionState = { status: "idle" };
@@ -89,6 +96,8 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
   const [draft, setDraft] = useState<PartyDraft>(() => partyDraftFromFacts(toFacts(initial)));
   const [screen, setScreen] = useState<Screen>(() => partyInitialStep(toFacts(initial)));
   const [focusKey, setFocusKey] = useState(0);
+  // Once the guest has moved past where they landed, the header shrinks to a slim bar (RF-03A).
+  const [started, setStarted] = useState(false);
   const [problem, setProblem] = useState<PartyStepProblem | null>(null);
   const [notice, setNotice] = useState("");
   // Why the last Send was refused. Cleared when the guest moves to another step.
@@ -140,7 +149,9 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
       problem.field === "plusOneName"
         ? document.querySelector<HTMLElement>("#main input[aria-invalid='true']")
         : problem.field === "details"
-          ? document.querySelector<HTMLElement>("#main [contenteditable][aria-invalid='true']")
+          ? document.querySelector<HTMLElement>(
+              "#main textarea[aria-invalid='true'], #main [contenteditable][aria-invalid='true']",
+            )
           : problem.field === "questions"
             ? document.querySelector<HTMLElement>(
                 `[data-question-target="${CSS.escape(`${problem.invitationId}-${problem.target ?? ""}`)}"]`,
@@ -156,10 +167,10 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
   const open = openEvents(facts);
   const closedEvents = facts.events.filter((e) => e.closed);
   const steps = partyApplicableSteps(facts, draft);
-  const stepInfo = (s: RsvpStep) => ({ number: steps.indexOf(s) + 1, count: steps.length });
   const answeredBefore = open.some((e) => e.members.some((m) => m.status !== "pending"));
 
   const go = (to: Screen, announce = "") => {
+    setStarted(true);
     setProblem(null);
     setAlert(null);
     setNotice(announce);
@@ -207,6 +218,16 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
   const answerOf = (e: PartyEventFacts, memberId: string) =>
     draft[e.invitationId]?.answers[memberId];
 
+  const siteHref = view.siteSlug ? `/w/${encodeURIComponent(view.siteSlug)}` : null;
+  const headerEvents = view.events.map((e) => ({
+    key: e.invitationId,
+    name: e.event.name,
+    localDate: e.event.localDate,
+    startTime: e.event.startTime,
+    place: e.event.place,
+  }));
+  const people = view.events.flatMap((e) => e.members);
+
   let body: ReactNode;
   if (screen === "closed") {
     body = (
@@ -221,9 +242,18 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
       </section>
     );
   } else if (screen === "confirmation") {
+    const attendingIn = (e: RsvpPartyEvent) => e.members.some((m) => m.status === "accepted");
+    const missedAt = view.events.filter(
+      (e) => !attendingIn(e) && e.members.some((m) => m.status === "declined"),
+    );
     body = (
-      <section className="space-y-5">
-        <StepHeading title="Thank you. Your reply is saved." focusKey={focusKey} />
+      <RsvpConfirmation
+        tone={confirmationTone(view.events.flatMap((e) => e.members.map((m) => m.status)))}
+        focusKey={focusKey}
+        attended={view.events.filter(attendingIn).map(confirmedEvent)}
+        missed={missedAt.map((e) => e.event.name)}
+        siteHref={siteHref}
+      >
         <ReviewSections facts={facts} draft={draft} byId={byId} mode="saved" />
         {removed.length > 0 && (
           <p className="text-body-md">
@@ -237,30 +267,36 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
             events={view.events.map((e) => ({
               name: e.event.name,
               localDate: e.event.localDate,
-              attending: e.members.some((m) => m.status === "accepted"),
+              attending: attendingIn(e),
+              startTime: e.event.startTime,
+              timeZone: e.event.timezone,
+              place: e.event.place,
             }))}
           />
         )}
         <Button variant="outline" onClick={() => go("review")}>
           Change my reply
         </Button>
-      </section>
+      </RsvpConfirmation>
     );
   } else if (screen === "attendance") {
     body = (
       <StepForm onSubmit={next}>
         <StepHeading
           title={RSVP_STEP_TITLES.attendance}
-          step={stepInfo("attendance")}
+          prompt={RSVP_STEP_PROMPTS.attendance}
+
           focusKey={focusKey}
         />
-        <p className="text-body-md text-ink-muted">Choose an answer for each person and event.</p>
+        <p className="text-body-md text-ink-muted">
+          Choose an answer for each person and event. Anything still unanswered is listed first.
+        </p>
         {problem?.field === "attendance" && (
           <p id={ATTENDANCE_ERROR_ID} role="alert" className="text-body-md text-danger">
             {problem.message}
           </p>
         )}
-        {open.map((e) => (
+        {eventsUnansweredFirst(facts, draft).map((e) => (
           <EventFieldset key={e.invitationId} event={byId.get(e.invitationId)}>
             {e.members.map((m) => (
               <fieldset
@@ -307,13 +343,13 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
             answers can&apos;t be changed here. They are shown in Review.
           </p>
         )}
-        <StepButtons />
+        <StepButtons label={stepButtonLabel(steps, "attendance")} />
       </StepForm>
     );
   } else if (screen === "meals") {
     body = (
       <StepForm onSubmit={next}>
-        <StepHeading title={RSVP_STEP_TITLES.meals} step={stepInfo("meals")} focusKey={focusKey} />
+        <StepHeading title={RSVP_STEP_TITLES.meals} focusKey={focusKey} />
         {eventsForStep(facts, draft, "meals").map((e) => {
           const notComing = e.members.filter((m) => answerOf(e, m.id)?.status !== "accepted");
           return (
@@ -360,7 +396,7 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
             </EventFieldset>
           );
         })}
-        <StepButtons onBack={back} />
+        <StepButtons label={stepButtonLabel(steps, "meals")} onBack={back} />
       </StepForm>
     );
   } else if (screen === "details") {
@@ -369,7 +405,7 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
       <StepForm onSubmit={next}>
         <StepHeading
           title={RSVP_STEP_TITLES.details}
-          step={stepInfo("details")}
+
           focusKey={focusKey}
         />
         <DetailsPrivacyNote />
@@ -378,23 +414,20 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
             Each person is asked once. It applies to every event they are attending.
           </p>
         )}
-        {people.map((p) => (
-          <fieldset key={p.key} className="space-y-3">
-            <legend className="mb-2 text-label-lg font-semibold">
-              {p.name}
-              {p.isPlusOne ? " (plus-one)" : ""}
-            </legend>
-            {open.length > 1 && p.attending.length > 0 && (
-              <p className="text-body-sm text-ink-muted">Attending {listOf(p.attending)}</p>
-            )}
-            <DetailsFields
-              value={p.value}
-              saved={p.saved}
-              onChange={(change) => setDetails(p.key, change)}
-            />
-          </fieldset>
-        ))}
-        <StepButtons onBack={back} />
+        <NeedsStep
+          invalid={problem?.field === "details"}
+          people={people.map((p) => ({
+            key: p.key,
+            name: p.name,
+            isPlusOne: p.isPlusOne,
+            saved: p.saved,
+            value: p.value,
+            ...(open.length > 1 &&
+              p.attending.length > 0 && { context: `Attending ${listOf(p.attending)}` }),
+          }))}
+          onChange={(personKey, change) => setDetails(personKey, change)}
+        />
+        <StepButtons label={stepButtonLabel(steps, "details")} onBack={back} />
       </StepForm>
     );
   } else if (screen === "plusOne") {
@@ -403,7 +436,8 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
       <StepForm onSubmit={next}>
         <StepHeading
           title={RSVP_STEP_TITLES.plusOne}
-          step={stepInfo("plusOne")}
+          prompt={RSVP_STEP_PROMPTS.plusOne}
+
           focusKey={focusKey}
         />
         {plusEvents.length > 1 && (
@@ -483,13 +517,20 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
                   {e.askDetails && (
                     <>
                       <DetailsPrivacyNote />
-                      <DetailsFields
-                        value={{
-                          dietary: d.plusOne.dietary,
-                          accessibility: d.plusOne.accessibility,
-                        }}
-                        saved={false}
-                        onChange={(change) =>
+                      <NeedsStep
+                        invalid={problem?.field === "details"}
+                        people={[
+                          {
+                            key: `new-plus-one-${e.invitationId}`,
+                            name: d.plusOne.name.trim() || "Your guest",
+                            saved: false,
+                            value: {
+                              dietary: d.plusOne.dietary,
+                              accessibility: d.plusOne.accessibility,
+                            },
+                          },
+                        ]}
+                        onChange={(_key, change) =>
                           patch(e.invitationId, (x) => ({
                             ...x,
                             plusOne: { ...x.plusOne, ...change },
@@ -503,7 +544,7 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
             </EventFieldset>
           );
         })}
-        <StepButtons onBack={back} />
+        <StepButtons label={stepButtonLabel(steps, "plusOne")} onBack={back} />
       </StepForm>
     );
   } else if (screen === "questions") {
@@ -511,7 +552,7 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
       <StepForm onSubmit={next}>
         <StepHeading
           title={RSVP_STEP_TITLES.questions}
-          step={stepInfo("questions")}
+
           focusKey={focusKey}
         />
         <p className="text-body-md text-ink-muted">
@@ -545,19 +586,19 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
             </EventFieldset>
           );
         })}
-        <StepButtons onBack={back} />
+        <StepButtons label={stepButtonLabel(steps, "questions")} onBack={back} />
       </StepForm>
     );
   } else if (screen === "stay") {
     body = (
       <StepForm onSubmit={next}>
-        <StepHeading title={RSVP_STEP_TITLES.stay} step={stepInfo("stay")} focusKey={focusKey} />
+        <StepHeading title={RSVP_STEP_TITLES.stay} focusKey={focusKey} />
         <StayFields
           hotels={partyHotels(facts)}
           value={partyStay(facts, draft)}
           onChange={(value) => setDraft((d) => setPartyStay(facts, d, value))}
         />
-        <StepButtons onBack={back} />
+        <StepButtons label={stepButtonLabel(steps, "stay")} onBack={back} />
       </StepForm>
     );
   } else {
@@ -575,11 +616,16 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
       >
         <StepHeading
           title={RSVP_STEP_TITLES.review}
-          step={stepInfo("review")}
+
           focusKey={focusKey}
         />
         <ErrorMessage message={alert} />
-        <ReviewSections facts={facts} draft={draft} byId={byId} />
+        <ReviewSections
+          facts={facts}
+          draft={draft}
+          byId={byId}
+          onAnswer={pending ? undefined : () => go("attendance")}
+        />
         {notes.length > 0 && <p className="text-body-sm text-ink-muted">{notes.join(" ")}</p>}
         <div className="flex flex-wrap gap-x-4 gap-y-2">
           <Button variant="quiet" size="sm" disabled={pending} onClick={() => go("attendance")}>
@@ -613,21 +659,26 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
         </div>
         <input type="hidden" name="token" value={token} />
         <input type="hidden" name="replies" value={JSON.stringify(replies)} />
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={pending}>
-            {pending ? "Sending…" : answeredBefore ? "Update my reply" : "Send my reply"}
-          </Button>
-          <Button variant="outline" disabled={pending} onClick={back}>
-            Back
-          </Button>
-        </div>
         <ReplyBy events={open.map((e) => byId.get(e.invitationId)).filter(isEvent)} />
+        <StepButtons
+          label={pending ? "Sending…" : stepButtonLabel(steps, "review", answeredBefore)}
+          onBack={back}
+          pending={pending}
+        />
       </form>
     );
   }
 
   return (
     <div className="space-y-6">
+      <RsvpHeader
+        title={view.guestTitle ?? view.weddingName}
+        welcome={
+          screen === "confirmation" ? null : `Welcome, ${greetingNames(people) ?? view.label}`
+        }
+        events={screen === "confirmation" ? [] : headerEvents}
+        compact={started && screen !== "closed" && screen !== "confirmation"}
+      />
       <p aria-live="polite" className="sr-only">
         {notice}
       </p>
@@ -642,6 +693,14 @@ const isEvent = (e: RsvpPartyEvent | undefined): e is RsvpPartyEvent => e !== un
 
 const listOf = (names: readonly string[]) =>
   names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+const confirmedEvent = (e: RsvpPartyEvent) => ({
+  key: e.invitationId,
+  name: e.event.name,
+  localDate: e.event.localDate,
+  startTime: e.event.startTime,
+  place: e.event.place,
+});
 
 function EventTitle({ event }: { event: RsvpPartyEvent | undefined }) {
   if (!event) return null;
@@ -676,19 +735,30 @@ function ReviewSections({
   draft,
   byId,
   mode = "draft",
+  onAnswer,
 }: {
   facts: PartyRsvpFacts;
   draft: PartyDraft;
   byId: Map<string, RsvpPartyEvent>;
   mode?: "draft" | "saved";
+  /** Review only: opens the question for an event that still has someone unanswered (RF-03A). */
+  onAnswer?: (() => void) | undefined;
 }) {
   return (
     <div className="space-y-4">
       {partyReviewSections(facts, draft, mode).map((s) => (
         <section key={s.invitationId} className="space-y-2" aria-label={s.name}>
-          <h3 className="font-serif text-headline-sm">
-            <EventTitle event={byId.get(s.invitationId)} />
-          </h3>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+            <h3 className="font-serif text-headline-sm">
+              <EventTitle event={byId.get(s.invitationId)} />
+            </h3>
+            {s.unanswered && onAnswer && (
+              <Button variant="outline" size="sm" onClick={onAnswer}>
+                Answer now
+                <span className="sr-only"> for {s.name}</span>
+              </Button>
+            )}
+          </div>
           {s.closed && (
             <p className="text-body-sm text-ink-muted">
               Reply date passed. Please contact the couple to change these answers.

@@ -77,7 +77,7 @@ export default function LandingPage() {
             <ButtonLink href="/sign-in" variant="quiet" size="sm" className="whitespace-nowrap">
               Sign in
             </ButtonLink>
-            <ButtonLink href="/sign-up" size="sm" className="whitespace-nowrap">
+            <ButtonLink href="/sign-up" variant="outline" size="sm" className="whitespace-nowrap">
               Create account
             </ButtonLink>
           </nav>
@@ -157,7 +157,7 @@ export default function LandingPage() {
               </li>
             ))}
           </ul>
-          <ButtonLink href="/sign-up" variant="secondary">
+          <ButtonLink href="/sign-up" variant="primary">
             Start planning
           </ButtonLink>
         </section>

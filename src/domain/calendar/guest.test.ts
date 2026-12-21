@@ -53,3 +53,64 @@ describe("guestCalendarFile", () => {
     expect(out).not.toMatch(/ATTENDEE|ORGANIZER|rsvp/i);
   });
 });
+
+describe("timed entries (RF-03C)", () => {
+  const base = { name: "Reception", localDate: "2027-06-12", attending: true };
+
+  it("reads the start time in the event's own zone and writes it as a UTC instant", () => {
+    const [e] = guestCalendarEntries([
+      { ...base, startTime: "18:00", timeZone: "America/New_York" },
+    ]);
+    expect(e).toMatchObject({ kind: "timed", startsAt: "2027-06-12T22:00:00.000Z", endsAt: null });
+  });
+
+  it("puts the place in the entry and nothing about the guest", () => {
+    const file = guestCalendarFile(
+      "A & B",
+      [
+        {
+          ...base,
+          startTime: "18:00",
+          timeZone: "Europe/Rome",
+          place: { name: "Villa Rosa", address: "Via Roma 1" },
+        },
+      ],
+      now,
+    );
+    expect(file).toContain("DTSTART:20270612T160000Z");
+    expect(file).toContain("LOCATION:Villa Rosa\\, Via Roma 1");
+    expect(file).not.toContain("VALUE=DATE");
+  });
+
+  it("keeps an all-day entry when there is no time, no zone or the time does not exist", () => {
+    const entries = guestCalendarEntries([
+      { ...base, name: "A", startTime: null, timeZone: "Europe/Rome" },
+      { ...base, name: "B", startTime: "18:00" },
+      // 02:30 on 2027-03-14 never happens in New York: clocks jump from 02:00 to 03:00.
+      {
+        ...base,
+        name: "C",
+        localDate: "2027-03-14",
+        startTime: "02:30",
+        timeZone: "America/New_York",
+      },
+    ]);
+    expect(entries.map((e) => e.kind)).toEqual(["allDay", "allDay", "allDay"]);
+  });
+
+  it("uses the first of a clock time that happens twice", () => {
+    // 01:30 on 2027-11-07 happens twice in New York; the first is still daylight time (UTC-4).
+    const [e] = guestCalendarEntries([
+      { ...base, localDate: "2027-11-07", startTime: "01:30", timeZone: "America/New_York" },
+    ]);
+    expect(e).toMatchObject({ kind: "timed", startsAt: "2027-11-07T05:30:00.000Z" });
+  });
+
+  it("keeps the same UID whether the entry is timed or all-day, so a re-download updates it", () => {
+    const [timed] = guestCalendarEntries([
+      { ...base, startTime: "18:00", timeZone: "Europe/Rome" },
+    ]);
+    const [allDay] = guestCalendarEntries([base]);
+    expect(timed?.uid).toBe(allDay?.uid);
+  });
+});

@@ -7,8 +7,11 @@ import { z } from "zod";
 import {
   parseLineInput,
   parseProposalInput,
+  parseQuoteTotal,
+  QUOTE_TOTAL_DESCRIPTION,
   type LineField,
   type ProposalField,
+  type QuoteTotalField,
   type RawLineInput,
   type RawProposalInput,
 } from "@/domain/proposals/input";
@@ -32,7 +35,9 @@ export type ProposalActionState =
   | {
       status: "error";
       message: string;
-      fieldErrors: Partial<Record<ProposalField | LineField | "quoteFiles", string>>;
+      fieldErrors: Partial<
+        Record<ProposalField | LineField | QuoteTotalField | "quoteFiles", string>
+      >;
       values: Record<string, string>;
     };
 
@@ -42,7 +47,9 @@ const idemKey = z.string().min(8).max(128);
 
 function fail(
   message: string,
-  fieldErrors: Partial<Record<ProposalField | LineField | "quoteFiles", string>> = {},
+  fieldErrors: Partial<
+    Record<ProposalField | LineField | QuoteTotalField | "quoteFiles", string>
+  > = {},
   values: Record<string, string> = {},
 ): ProposalActionState {
   return { status: "error", message, fieldErrors, values };
@@ -182,7 +189,7 @@ export async function createProposal(
   _: ProposalActionState,
   form: FormData,
 ): Promise<ProposalActionState> {
-  const values = readValues(form, PROPOSAL_FIELDS);
+  const values = readValues(form, [...PROPOSAL_FIELDS, "total", "totalBasis"]);
   const ids = z.object({ workspaceId: uuid, candidateId: uuid, key: idemKey }).safeParse({
     workspaceId: form.get("workspaceId"),
     candidateId: form.get("candidateId"),
@@ -193,7 +200,15 @@ export async function createProposal(
   if (denied) return denied;
 
   const parsed = parseProposalInput(values as RawProposalInput);
-  if (!parsed.ok) return fail("Please check the highlighted details.", parsed.errors, values);
+  // The optional quick total, in the wedding's currency (the quote is created in it).
+  const settings = await loadWeddingSettings(ids.data.workspaceId);
+  const total = parseQuoteTotal(settings.baseCurrency, values);
+  if (!parsed.ok || !total.ok)
+    return fail(
+      "Please check the highlighted details.",
+      { ...(parsed.ok ? {} : parsed.errors), ...(total.ok ? {} : total.errors) },
+      values,
+    );
 
   const { workspaceId, candidateId, key } = ids.data;
   const entries = form.getAll("quoteFiles");
@@ -265,8 +280,16 @@ export async function createProposal(
     }
   }
 
-  const { data, error } =
-    documents.length > 0
+  // With a total, the quote, its files and the total commit together in one call.
+  const { data, error } = total.value
+    ? await supabase.rpc("create_proposal_with_total", {
+        ...args,
+        p_total_minor: total.value.amountMinor,
+        p_total_mode: total.value.costMode,
+        p_total_description: QUOTE_TOTAL_DESCRIPTION[total.value.costMode],
+        ...(documents.length > 0 && { p_documents: documents }),
+      })
+    : documents.length > 0
       ? await supabase.rpc("create_proposal_with_documents", { ...args, p_documents: documents })
       : await supabase.rpc("create_proposal", args);
   if (error || !data) {
@@ -279,9 +302,9 @@ export async function createProposal(
     );
   }
   refresh(ids.data.workspaceId);
-  // The new quote opens on the Quotes tab with the Add a cost tray ready.
+  // The new quote opens on the Quotes tab, with the Add a cost tray ready unless a total was given.
   redirect(
-    `/app/${ids.data.workspaceId}/discover/${ids.data.candidateId}?tab=quotes&quote=${data}&addCost=1`,
+    `/app/${ids.data.workspaceId}/discover/${ids.data.candidateId}?tab=quotes&quote=${data}${total.value ? "" : "&addCost=1"}`,
   );
 }
 

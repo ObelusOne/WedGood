@@ -1,8 +1,10 @@
 import "server-only";
 import {
+  actableKinds,
   applyDismissals,
   computeAttention,
   type AttentionItem,
+  type AttentionKind,
   type EventFacts,
   type InvoiceFacts,
   type ScheduledPaymentFacts,
@@ -36,8 +38,8 @@ export type AttentionResult = {
   visible: AttentionItem[];
   /** Computed items an owner or partner has dismissed and that still look the same. */
   dismissed: AttentionItem[];
-  /** Whether this person may dismiss and mark handled. */
-  canAct: boolean;
+  /** The kinds this person may dismiss, show again or mark handled (ATTENTION_CAPABILITY). */
+  actKinds: AttentionKind[];
 };
 
 /** The latest reply date set on each event's live invitations. */
@@ -307,7 +309,11 @@ export async function loadAttention(
     scheduledPayments,
   });
   const { visible, dismissed } = applyDismissals(items, dismissals);
-  return { visible, dismissed, canAct: canGuests };
+  return {
+    visible,
+    dismissed,
+    actKinds: actableKinds((capability) => hasCapability(access, capability)),
+  };
 }
 
 export type AttentionHistory = {

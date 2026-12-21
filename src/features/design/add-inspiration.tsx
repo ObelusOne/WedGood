@@ -55,7 +55,7 @@ function Chooser({
           <Button
             key={id}
             size="sm"
-            variant={choice === id ? "secondary" : "outline"}
+            variant="outline"
             aria-pressed={choice === id}
             onClick={() => setChoice(id)}
           >

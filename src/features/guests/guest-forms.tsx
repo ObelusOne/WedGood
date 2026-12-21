@@ -3,7 +3,8 @@
 import { ChevronDown } from "lucide-react";
 import { HouseholdPicker, guardHouseholdEditor } from "./household-picker";
 import { RemovalPreview } from "./removal-preview";
-import { RichNoteField } from "@/components/ui/rich-note-field";
+import { NoteField } from "@/components/ui/note-field";
+import { SegmentedField } from "@/components/ui/segmented-field";
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ImpactPreview, type ImpactItem } from "@/components/ui/impact-preview";
@@ -16,7 +17,6 @@ import {
 } from "@/components/ui/tray";
 import { cn } from "@/lib/cn";
 import { useToast } from "@/components/ui/toast";
-import { SelectField } from "@/components/ui/select-field";
 import { TextAreaField } from "@/components/ui/text-area-field";
 import { TextField } from "@/components/ui/text-field";
 import {
@@ -345,17 +345,18 @@ export function GuestForm({
           />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <SelectField
+          <SegmentedField
             key={`age:${v("ageGroup")}`}
             label="Adult or child"
             name="ageGroup"
             defaultValue={v("ageGroup")}
             error={errors.ageGroup}
-          >
-            <option value="">Not set</option>
-            <option value="adult">Adult</option>
-            <option value="child">Child</option>
-          </SelectField>
+            options={[
+              { value: "", label: "Not set" },
+              { value: "adult", label: "Adult" },
+              { value: "child", label: "Child" },
+            ]}
+          />
           <TextField
             label="Tags"
             hint="Separate with commas, for example Family, College friends."
@@ -378,21 +379,21 @@ export function GuestForm({
             Only people with access to private details (the owner and partner by default) can see
             these. They are left out of exports and are never shown to guests.
           </p>
-          <RichNoteField
+          <NoteField
             label="Dietary needs or allergies"
             name="dietary"
             maxLength={500}
             defaultValue={v("dietary")}
             error={errors.dietary}
           />
-          <RichNoteField
+          <NoteField
             label="Accessibility needs"
             name="accessibility"
             maxLength={500}
             defaultValue={v("accessibility")}
             error={errors.accessibility}
           />
-          <RichNoteField
+          <NoteField
             label="Private notes"
             name="notes"
             maxLength={500}
@@ -544,7 +545,7 @@ export function RemoveGuestForm({
         fallback="Any seat they hold is released. Their record and reply history are kept, and you can bring them back from Archived guests."
       />
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" variant="emphasis" disabled={pending}>
+        <Button type="submit" variant="primary" disabled={pending}>
           Remove {name} from wedding
         </Button>
         <CancelButton />
@@ -595,17 +596,19 @@ export function HouseholdForm({
         defaultValue={v("address")}
         error={errors.address}
       />
-      <RichNoteField
+      <NoteField
         label="Household notes"
         name="notes"
         maxLength={500}
         defaultValue={v("notes")}
         error={errors.notes}
       />
-      <Button type="submit" disabled={pending}>
-        {pending ? "Saving…" : "Save household"}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : "Save household"}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }

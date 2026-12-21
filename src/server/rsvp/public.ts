@@ -29,9 +29,17 @@ const formSchema = z
     return { versionId: f.versionId, version: f.version, questions: parsed.questions };
   })
   .nullable();
+// RF-03C: where and when an event is held, as the couple has set it. The place is a booked venue's
+// name and street address only; both are null until the couple sets them.
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const eventPlace = z.object({ name: z.string(), address: z.string().nullable() });
 export const rsvpViewSchema = z.object({
   workspaceId: z.string(),
   weddingName: z.string(),
+  // The title for the page (the couple's own field, else their names, else the wedding's name) and
+  // the published guest website's slug (RF-03A, RF-03C, ADR-057).
+  guestTitle: z.string().nullable().default(null),
+  siteSlug: z.string().nullable().default(null),
   label: z.string(),
   version: z.number().int(),
   deadline: z.string().nullable(),
@@ -42,6 +50,8 @@ export const rsvpViewSchema = z.object({
     kind: z.string(),
     localDate: z.string().nullable(),
     timezone: z.string(),
+    startTime: clockTime.nullable().default(null),
+    place: eventPlace.nullable().default(null),
   }),
   mealOptions: z.array(z.object({ id: z.string(), name: z.string() })),
   form: formSchema,
@@ -137,11 +147,19 @@ export function tokenDigest(raw: string): string | null {
 
 /** One event inside a party link (UX-06): the single-event view plus the invitation it answers. */
 const partyEventSchema = rsvpViewSchema
-  .omit({ workspaceId: true, weddingName: true, label: true })
+  .omit({
+    workspaceId: true,
+    weddingName: true,
+    label: true,
+    guestTitle: true,
+    siteSlug: true,
+  })
   .extend({ invitationId: z.string() });
 export const rsvpPartyViewSchema = z.object({
   workspaceId: z.string(),
   weddingName: z.string(),
+  guestTitle: z.string().nullable().default(null),
+  siteSlug: z.string().nullable().default(null),
   label: z.string(),
   events: z.array(partyEventSchema).max(12),
 });

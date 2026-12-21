@@ -1,13 +1,15 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import { GUEST_THEMES, GUEST_THEME_LABELS, type GuestTheme } from "@/domain/display/theme";
+import { GUEST_TITLE_MAX } from "@/domain/events/guest-event";
 import {
   publishSite,
   saveGuestTheme,
+  saveGuestTitle,
   unpublishSite,
   type WebsiteActionState,
 } from "@/server/website/actions";
@@ -120,7 +122,7 @@ export function PublishForm({
         />
         <Button
           type="submit"
-          variant="emphasis"
+          variant="primary"
           disabled={pending || dirty}
           aria-describedby={dirty ? "publish-unsaved" : undefined}
         >
@@ -176,7 +178,48 @@ const THEME_HINTS: Record<GuestTheme, string> = {
 };
 
 const themeChoice =
-  "flex min-h-12 cursor-pointer items-start gap-3 rounded-control border border-border-control bg-surface px-4 py-3 text-body-md text-ink has-[:checked]:border-action-secondary has-[:checked]:bg-action-secondary-subtle";
+  "flex min-h-12 cursor-pointer items-start gap-3 rounded-control border border-border-control bg-surface px-4 py-3 text-body-md text-ink has-[:checked]:border-action-primary has-[:checked]:bg-selected-subtle";
+
+/**
+ * The title at the top of the RSVP pages (ADR-057). The field starts filled with the couple's names
+ * (or the wedding's name) but is its own setting: once saved, changing a partner's name elsewhere
+ * does not change it. Clearing it goes back to following the names.
+ */
+export function GuestTitleForm({
+  workspaceId,
+  title,
+  fallback,
+}: {
+  workspaceId: string;
+  title: string | null;
+  fallback: string;
+}) {
+  const [state, formAction, pending] = useTrayActionState(saveGuestTitle, idle);
+  return (
+    <form action={formAction} className="space-y-4">
+      <input type="hidden" name="workspaceId" value={workspaceId} />
+      <TextField
+        label="Guest page title"
+        name="title"
+        defaultValue={title ?? fallback}
+        maxLength={GUEST_TITLE_MAX}
+        autoComplete="off"
+        hint="Shown at the top of your RSVP pages. It starts as your names. Change it to anything you like, or clear it to follow your names again."
+        error={state.status === "error" ? state.message : undefined}
+      />
+      <TrayFooter>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : "Save title"}
+        </Button>
+        {state.status === "ok" && (
+          <p className="text-body-md text-action-secondary" aria-live="polite">
+            {state.message}
+          </p>
+        )}
+      </TrayFooter>
+    </form>
+  );
+}
 
 /** How the website and RSVP links look to guests (ADR-041). */
 export function GuestThemeForm({ workspaceId, theme }: { workspaceId: string; theme: GuestTheme }) {
@@ -205,10 +248,12 @@ export function GuestThemeForm({ workspaceId, theme }: { workspaceId: string; th
           </label>
         ))}
       </fieldset>
-      <Button type="submit" disabled={pending}>
-        {pending ? "Saving…" : "Save appearance"}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : "Save appearance"}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }

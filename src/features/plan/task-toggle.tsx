@@ -3,6 +3,7 @@
 import { Circle, CircleCheck } from "lucide-react";
 import { useActionState } from "react";
 import { cn } from "@/lib/cn";
+import { useCelebrate } from "@/components/celebration/celebration-provider";
 import { useToast } from "@/components/ui/toast";
 import { setTaskStatus, type PlanActionState } from "@/server/plan/actions";
 
@@ -23,11 +24,14 @@ export function TaskToggle({
   disabled: boolean;
 }) {
   const { toast } = useToast();
+  const celebrate = useCelebrate();
   const [state, action, pending] = useActionState(
     async (prev: PlanActionState, form: FormData) => {
       const next = await setTaskStatus(prev, form);
       if (next.status === "ok") {
         const newVersion = next.version;
+        // Completing, not reopening. The version makes each completion its own moment.
+        if (!done) celebrate("task-done", `task-done:${taskId}:${newVersion ?? "now"}`);
         toast({
           message: next.message,
           ...(newVersion !== undefined

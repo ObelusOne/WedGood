@@ -48,7 +48,7 @@ export function PrepareMessages({
           type="submit"
           name="kind"
           value="rsvp_confirmation"
-          variant="secondary"
+          variant="primary"
           disabled={pending}
           onClick={() => setWhich("rsvp_confirmation")}
         >
@@ -115,7 +115,7 @@ export function MessageActions({
         {canSend && (
           <form action={sendAction} onSubmit={() => setLast("send")}>
             <Hidden values={values} />
-            <Button type="submit" variant="emphasis" size="sm" disabled={busy}>
+            <Button type="submit" variant="primary" size="sm" disabled={busy}>
               {sending ? "Sending…" : retry ? "Try again" : "Approve and send"}
               <span className="sr-only"> to {recipient}</span>
             </Button>

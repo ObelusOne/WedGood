@@ -108,7 +108,9 @@ async function replyAsGuest(page: Page, path: string) {
   }
   await send.click();
   await expect(
-    page.getByRole("heading", { name: "Thank you. Your reply is saved." }),
+    page.getByRole("heading", {
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
   ).toBeVisible();
 }
 

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { CandidateKind } from "@/domain/candidates/categories";
 import type { ImageMime } from "@/domain/design/board";
 import { parseLookupUrl } from "@/domain/links/url";
-import { fetchPublicPhoto } from "@/server/links/fetch-page";
+import { fetchPublicPhoto, firstPublicPhoto } from "@/server/links/fetch-page";
 import { lookupLimiter } from "@/server/links/rate-limit";
 import { createAdminClient } from "@/server/supabase/admin";
 import type { createUserClient } from "@/server/supabase/server";
@@ -81,4 +81,26 @@ export async function importCandidatePhoto(
   const image = await fetchPublicPhoto(parsed.url);
   if (!image) return "No usable photo found on that website. You can upload one instead.";
   return writeCandidatePresentation(client, target, { image, fillEmpty: true });
+}
+
+export function photoStorageAvailable(): boolean {
+  return createAdminClient() !== null;
+}
+
+/**
+ * The photo search after a spreadsheet import (ADR-053 amendment): the first usable photo from
+ * `urls`, attached only while the record still has no photo and is at `version`. "none" means no
+ * photo was added: none was usable, it could not be stored, or the record changed meanwhile. The
+ * record keeps its details either way. The caller checks the member's permission and rate limit
+ * and supplies the version it read.
+ */
+export async function importFirstCandidatePhoto(
+  client: UserClient,
+  target: PhotoTarget & { kind: CandidateKind },
+  urls: readonly URL[],
+): Promise<"added" | "none"> {
+  const image = await firstPublicPhoto(urls);
+  if (!image) return "none";
+  const problem = await writeCandidatePresentation(client, target, { image, fillEmpty: true });
+  return problem ? "none" : "added";
 }

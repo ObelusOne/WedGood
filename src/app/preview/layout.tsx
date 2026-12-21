@@ -16,6 +16,14 @@ export default function PreviewLayout({ children }: { children: ReactNode }) {
       basePath="/preview"
       workspaceName={sampleWorkspace.name}
       badge={<Badge tone="pending">{SAMPLE_DATA_LABEL}</Badge>}
+      account={{
+        initial: "A",
+        title: "Sample workspace",
+        links: [
+          { label: "Share", href: "/preview/share" },
+          { label: "Settings", href: "/preview/settings" },
+        ],
+      }}
       notice={
         <div
           role="note"

@@ -58,8 +58,8 @@ export default async function SeatingVersionPage({
           )}
           {version.isLatest && version.outOfDate && (
             <>
-              <Badge tone="pending">Latest, out of date</Badge> Seating, an answer or a meal has
-              changed since.
+              <Badge tone="pending">Out of date</Badge> Seating, an answer or a meal has changed
+              since.
             </>
           )}
           {!version.isLatest && (

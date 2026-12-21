@@ -15,6 +15,8 @@ export type FilterableCandidate = {
   priceBasis: PriceBasis | null;
   priceCurrency: string | null;
   seatedCapacity: number | null;
+  /** The most guests a venue allows; with the seats, the lower one is the limit (venues). */
+  maxGuests?: number | null | undefined;
   /** Minutes from the nearest major airport (venues); null or absent when unknown. */
   airportMinutes?: number | null | undefined;
   isFavorite: boolean;

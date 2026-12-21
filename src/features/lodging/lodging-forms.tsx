@@ -1,11 +1,11 @@
 "use client";
 
-import { RichNoteField } from "@/components/ui/rich-note-field";
+import { NoteField } from "@/components/ui/note-field";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import { LODGING_LIMITS, type BlockField, type HotelField } from "@/domain/lodging/input";
 import { Feedback, Hidden } from "@/features/events/event-forms";
 import type { EventActionState } from "@/server/events/actions";
@@ -103,7 +103,7 @@ export function HotelForm({
         defaultValue={v("websiteUrl")}
         error={errorOf(state, "websiteUrl")}
       />
-      <RichNoteField
+      <NoteField
         name="guestNote"
         label="Note for guests"
         hint="Shown on your website with this hotel, such as parking or how to reach the venue."
@@ -144,10 +144,12 @@ export function HotelForm({
           defaultChecked={checked("showRate")}
         />
       </fieldset>
-      <Button type="submit" disabled={pending}>
-        {pending ? "Saving…" : hotel ? "Save hotel" : "Add hotel"}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : hotel ? "Save hotel" : "Add hotel"}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -175,10 +177,12 @@ export function ArchiveHotelForm({
           ? `Restoring ${hotel.name} lets you choose it again. Guests see it again if it is marked for guests.`
           : `Archiving ${hotel.name} hides it from guests and from new choices. Its blocks stay on the Budget page, and guests who chose it keep their answer.`}
       </p>
-      <Button type="submit" variant={hotel.archived ? "primary" : "emphasis"} disabled={pending}>
-        {pending ? "Saving…" : hotel.archived ? `Restore ${hotel.name}` : `Archive ${hotel.name}`}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Saving…" : hotel.archived ? `Restore ${hotel.name}` : `Archive ${hotel.name}`}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -313,10 +317,12 @@ export function BlockForm({
           ))}
         </SelectField>
       )}
-      <Button type="submit" disabled={pending}>
-        {pending ? "Saving…" : block ? "Save block" : "Add block"}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : block ? "Save block" : "Add block"}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -335,10 +341,12 @@ export function RemoveBlockForm({
       <p className="text-body-md">
         This removes {block.name} and its pickup report. Your hotel contract is not changed.
       </p>
-      <Button type="submit" variant="emphasis" disabled={pending}>
-        {pending ? "Removing…" : "Remove block"}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Removing…" : "Remove block"}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -393,10 +401,12 @@ export function PickupForm({
         defaultValue={valueOf(state, "asOf", block.asOf ?? today)}
         error={errorOf(state, "asOf")}
       />
-      <Button type="submit" disabled={pending}>
-        {pending ? "Saving…" : "Save report"}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : "Save report"}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -470,14 +480,16 @@ export function StaysForm({
           ))}
         </ul>
       </fieldset>
-      <Button type="submit" disabled={pending || chosen.size === 0 || chosen.size > 20}>
-        {pending
-          ? "Saving…"
-          : chosen.size === 0
-            ? "Save for guests"
-            : `Save for ${chosen.size} ${chosen.size === 1 ? "guest" : "guests"}`}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" disabled={pending || chosen.size === 0 || chosen.size > 20}>
+          {pending
+            ? "Saving…"
+            : chosen.size === 0
+              ? "Save for guests"
+              : `Save for ${chosen.size} ${chosen.size === 1 ? "guest" : "guests"}`}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }

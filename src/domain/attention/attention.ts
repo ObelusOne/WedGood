@@ -8,6 +8,7 @@ import { guaranteeDrift } from "@/domain/events/guarantee";
 import { capacityFit, fitSentence, type EffectiveCapacity } from "@/domain/events/location";
 import type { EventDemand } from "@/domain/events/demand";
 import { formatMinor } from "@/domain/money/money";
+import type { Capability } from "@/domain/permissions";
 
 /**
  * Needs attention (REL-10, ADR-031 D6). Pure and framework-free.
@@ -44,6 +45,30 @@ export const GUEST_KINDS: readonly AttentionKind[] = [
   "seats_missing",
   "seats_released",
 ];
+
+/**
+ * The capability needed to dismiss, show again or mark handled each kind: the area the item is about.
+ * The database checks the same map (app_private.can_act_on_attention), so this is a mirror for honest
+ * UI states, not the enforcement.
+ */
+export const ATTENTION_CAPABILITY = {
+  over_capacity: "guests.manage",
+  caterer_count: "guests.manage",
+  meals_missing: "guests.manage",
+  seats_missing: "guests.manage",
+  seats_released: "guests.manage",
+  venue_unused: "vendors.manage",
+  vendor_unassigned: "vendors.manage",
+  hold_ending: "vendors.manage",
+  chosen_unbooked: "vendors.manage",
+  invoice_due: "budget.manage",
+  payment_due: "budget.manage",
+} as const satisfies Record<AttentionKind, Capability>;
+
+/** The kinds someone holding these capabilities may act on, in list order. */
+export function actableKinds(has: (capability: Capability) => boolean): AttentionKind[] {
+  return ATTENTION_KINDS.filter((kind) => has(ATTENTION_CAPABILITY[kind]));
+}
 
 /** Kinds a person can dismiss: computed conditions. The stored kind is marked handled instead. */
 export type DismissibleKind = Exclude<AttentionKind, "seats_released">;
@@ -537,8 +562,24 @@ export function forEvent(items: readonly AttentionItem[], eventId: string): Atte
   return items.filter((i) => i.eventId === eventId);
 }
 
-/** "3 things need you", "1 thing needs you", or the calm empty line. */
-export function attentionSummary(count: number): string {
-  if (count === 0) return "Nothing needs you right now.";
+/** "1 task is past its date." / "3 tasks are past their date.", or "" for none (RF-01C). */
+export function pastDateSentence(count: number): string {
+  if (count <= 0) return "";
+  return count === 1 ? "1 task is past its date." : `${count} tasks are past their date.`;
+}
+
+/**
+ * "3 things need you", "1 thing needs you", or the calm empty line. Checklist tasks past their date
+ * (fixed deadlines and suggested dates that slipped, never "Catch up" tasks) are not reminders, but
+ * the line never says "Nothing needs you" beside them: with no reminders it becomes "Nothing
+ * urgent. 2 tasks are past their date." With reminders, a caller adds `pastDateSentence` after
+ * whatever else it says about them, so "They're in Next up." still follows the reminder count.
+ */
+export function attentionSummary(count: number, pastDate = 0): string {
+  if (count === 0) {
+    return pastDate > 0
+      ? `Nothing urgent. ${pastDateSentence(pastDate)}`
+      : "Nothing needs you right now.";
+  }
   return count === 1 ? "1 thing needs you." : `${count} things need you.`;
 }

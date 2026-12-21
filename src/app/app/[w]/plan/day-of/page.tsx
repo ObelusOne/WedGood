@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { CalendarDays, ListOrdered } from "lucide-react";
 import { CollectionView, DateTile } from "@/components/ui/collection-view";
-import { ViewToggle } from "@/components/ui/view-toggle";
+import { ViewMenu } from "@/components/ui/view-menu";
 import { formatEventDate, formatEventDateShort } from "@/domain/events/event";
 import { kindLabel } from "@/features/timeline/format";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
@@ -68,12 +68,15 @@ export default async function DayOfIndexPage({
       )}
       {events.length > 0 && (
         <div className="flex justify-end">
-          <ViewToggle
-            label="Wedding day view"
-            path={`${base}/plan/day-of`}
-            query={query}
-            view={view}
-          />
+          <div className="relative">
+            <ViewMenu
+              placement="auto"
+              label="Wedding day view"
+              path={`${base}/plan/day-of`}
+              query={query}
+              view={view}
+            />
+          </div>
         </div>
       )}
       {events.length > 0 && (

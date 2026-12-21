@@ -87,15 +87,36 @@ export type RsvpDraft = {
 export type RsvpStep =
   "attendance" | "meals" | "details" | "plusOne" | "questions" | "stay" | "review";
 
+/**
+ * Named steps, never numbered (RF-03A): the number of steps changes as guests answer, so a count
+ * could go backwards. The name is the step's heading; the main button names the next one.
+ */
 export const RSVP_STEP_TITLES: Record<RsvpStep, string> = {
-  attendance: "Who's coming?",
-  meals: "Meal choices",
-  details: "Anything we should know?",
-  plusOne: "Bringing a guest?",
+  attendance: "Your replies",
+  meals: "Meals",
+  details: "Dietary and access",
+  plusOne: "Your guest",
   questions: "A few more questions",
-  stay: "Where are you staying?",
-  review: "Check your reply",
+  stay: "Where you're staying",
+  review: "Check and send",
 };
+
+/** The question under a step's name, for the steps whose name alone doesn't ask anything. */
+export const RSVP_STEP_PROMPTS: Partial<Record<RsvpStep, string>> = {
+  attendance: "Who's coming?",
+  plusOne: "Bringing a guest?",
+};
+
+/** The main button's label on a step: what comes next ("Next: Meals"), then the send itself. */
+export function stepButtonLabel(
+  steps: readonly RsvpStep[],
+  from: RsvpStep,
+  answeredBefore = false,
+): string {
+  if (from === "review") return answeredBefore ? "Update my reply" : "Send my reply";
+  const next = steps[steps.indexOf(from) + 1] ?? "review";
+  return `Next: ${RSVP_STEP_TITLES[next]}`;
+}
 
 export const PLUS_ONE_NAME_MAX = 120;
 /** Matches the database limit on guest_private_details text. */
@@ -232,10 +253,16 @@ export function applicableSteps(facts: RsvpFacts, draft: RsvpDraft): RsvpStep[] 
   return steps;
 }
 
-/** Where a returning guest lands: Review once anyone has answered, otherwise the first question. */
+/**
+ * Where a guest lands (RF-03A): Review only once everyone on the invitation has answered;
+ * otherwise the first question, even when someone has already replied. A reply is never half sent
+ * by accident because Review looked finished.
+ */
 export function initialStep(facts: RsvpFacts): RsvpStep | "closed" {
   if (facts.closed) return "closed";
-  return facts.members.some((m) => m.status !== "pending") ? "review" : "attendance";
+  return facts.members.every((m) => m.status !== "pending") && facts.members.length > 0
+    ? "review"
+    : "attendance";
 }
 
 export function nextStep(facts: RsvpFacts, draft: RsvpDraft, from: RsvpStep): RsvpStep {
@@ -562,7 +589,7 @@ function typedAnswerLine(facts: RsvpFacts, a: SubmittedAnswers): string | null {
 function typedNotes(d: SubmittedDetails): string | null {
   const parts: string[] = [];
   if (d.dietary) parts.push(`Food: ${plainNote(d.dietary)}`);
-  if (d.accessibility) parts.push(`Access: ${plainNote(d.accessibility)}`);
+  if (d.accessibility) parts.push(`Access and notes: ${plainNote(d.accessibility)}`);
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 

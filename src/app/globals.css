@@ -64,6 +64,47 @@
   }
 }
 
+/*
+ * The foot of a tray form (RF-02E): the main action and Cancel stay in view while the fields
+ * scroll, above the safe area and, because the tray lifts itself clear of it, the on-screen
+ * keyboard. Set by `TrayFooter`, or by `TrayButton` on the row that holds a form's submit button.
+ * An attribute rather than a class, so a re-render of the row never takes it away. Inside a
+ * dialog only, so a form that also appears on a page keeps its plain layout there.
+ */
+@layer components {
+  dialog [data-tray-footer] {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    margin-inline: -1.25rem;
+    border-top: 1px solid --theme(--color-border-hairline);
+    background-color: --theme(--color-surface);
+    padding: 0.75rem 1.25rem max(0.75rem, env(safe-area-inset-bottom));
+    /* The main action and Cancel share a row; a message under them takes the full width. */
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+  }
+
+  dialog [data-tray-footer] > :not(button, [data-tray-cancel]) {
+    flex-basis: 100%;
+    order: 2;
+  }
+
+  /* Cancel sits beside the main action, ahead of any message that wraps beneath them. */
+  dialog [data-tray-footer] > [data-tray-cancel] {
+    order: 1;
+  }
+
+  @media (min-width: 40rem) {
+    dialog [data-tray-footer] {
+      margin-inline: -1.5rem;
+      padding-inline: 1.5rem;
+    }
+  }
+}
+
 @utility glass {
   background-color: --theme(--color-glass);
   -webkit-backdrop-filter: blur(12px);
@@ -86,10 +127,105 @@
   @apply inline-flex min-h-11 items-center rounded-hairline text-label-lg font-semibold text-ink-muted decoration-action-emphasis underline-offset-4 hover:text-action-emphasis hover:underline;
 }
 
+/*
+ * Pending navigation hint (RF-01A): a fixed-size dot inside a link. It fades in after 100ms, so a
+ * fast navigation never flashes it, then pulses. Reduced motion turns the pulse off below.
+ */
+.link-pending {
+  display: inline-block;
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background-color: currentColor;
+  visibility: hidden;
+  opacity: 0;
+}
+
+.link-pending[data-pending] {
+  visibility: visible;
+  animation:
+    link-pending-in 200ms ease 100ms forwards,
+    link-pending-pulse 1s ease-in-out 300ms infinite;
+}
+
+@keyframes link-pending-in {
+  to {
+    opacity: 0.6;
+  }
+}
+
+@keyframes link-pending-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
 /* A just-added or just-changed item, briefly highlighted after it is scrolled into view. */
 [data-just-added] {
   background-color: --theme(--color-action-secondary-subtle);
   transition: background-color 1.5s ease-out;
+}
+
+/* Celebrations (RF-05D): gold decoration that finishes in under a second, then the line rests.
+   With reduced motion the whole block is removed, so nothing moves at all. */
+@keyframes celebrate-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes celebrate-spark {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) rotate(-20deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.25) rotate(8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+@keyframes celebrate-ring {
+  from {
+    opacity: 0.9;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+}
+.celebrate-in {
+  animation: celebrate-in 220ms ease-out both;
+}
+.celebrate-spark {
+  animation: celebrate-spark 800ms ease-out both;
+}
+.celebrate-ring {
+  animation: celebrate-ring 900ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .celebrate-in,
+  .celebrate-spark,
+  .celebrate-ring {
+    animation: none;
+  }
+  .celebrate-ring {
+    display: none;
+  }
+}
+
+/* A task row dragged far enough to complete (RF-07B): it tints as it passes the line. */
+[data-swiping="ready"] {
+  background-color: --theme(--color-action-secondary-subtle);
 }
 
 @media (prefers-reduced-motion: reduce) {

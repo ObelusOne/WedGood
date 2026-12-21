@@ -86,7 +86,7 @@ export function SiteView({ site, banner, rsvpHref }: SiteViewProps) {
           </p>
         )}
         {rsvpHref && (
-          <ButtonLink href={rsvpHref} variant="emphasis">
+          <ButtonLink href={rsvpHref} variant="primary">
             Reply to your invitation
           </ButtonLink>
         )}

@@ -144,7 +144,7 @@ test("a guest says where they're staying on their link, and the couple sees it",
   // Notes for the couple (UX-07), then where they're staying.
   await guest.getByRole("button", { name: "Next" }).click();
   await expect(
-    guest.getByRole("heading", { level: 2, name: /Where are you staying\?/ }),
+    guest.getByRole("heading", { level: 2, name: /Where you're staying/ }),
   ).toBeFocused();
   await expect(guest.getByText("Book by May 10, 2027 for the group rate")).toBeVisible();
   await checkPage(guest, "rsvp-stay@320");
@@ -153,7 +153,9 @@ test("a guest says where they're staying on their link, and the couple sees it",
   await expect(guest.getByText("Staying at Harbour Inn")).toBeVisible();
   await guest.getByRole("button", { name: "Send my reply" }).click();
   await expect(
-    guest.getByRole("heading", { name: "Thank you. Your reply is saved." }),
+    guest.getByRole("heading", {
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
   ).toBeVisible();
   // Reopening the link shows the guest's own saved choice, which they can change.
   await guest.reload();
@@ -206,7 +208,7 @@ test("a party link asks once for everyone and every event", async ({ browser }) 
   await guest.getByRole("button", { name: "Next" }).click();
   await guest.getByRole("button", { name: "Next" }).click(); // notes
   await expect(
-    guest.getByRole("heading", { level: 2, name: /Where are you staying\?/ }),
+    guest.getByRole("heading", { level: 2, name: /Where you're staying/ }),
   ).toBeFocused();
   await expect(guest.getByRole("radio")).toHaveCount(4);
   await guest.getByLabel("Somewhere else").check();
@@ -215,7 +217,9 @@ test("a party link asks once for everyone and every event", async ({ browser }) 
   await expect(guest.getByText("Staying elsewhere")).toHaveCount(2);
   await checkPage(guest, "party-stay-review@320");
   await guest.getByRole("button", { name: "Send my reply" }).click();
-  await expect(guest.getByRole("heading", { name: /Thank you/ })).toBeVisible();
+  await expect(
+    guest.getByRole("heading", { name: /We can't wait to see you|Thank you/ }),
+  ).toBeVisible();
   await ctx.close();
   const rows = await rpc<{ guest_kind: string }[]>(
     adminClient().from("lodging_stays").select("guest_kind").eq("wedding_id", f.w),

@@ -4,6 +4,7 @@ import { formatMinor } from "@/domain/money/money";
 import type { HomeAction } from "@/domain/home/next-actions";
 import type { JourneyStep } from "@/domain/home/journey";
 import { TASK_TOOLS } from "@/domain/tasks/signals";
+import { bucketFor } from "@/domain/tasks/summary";
 
 /**
  * Home's Next up (RD-03A, 04-UX-FLOWS "Four reference screens"). Reminders, checklist tasks, setup
@@ -12,10 +13,11 @@ import { TASK_TOOLS } from "@/domain/tasks/signals";
  * them into one ordered list:
  *
  * 0. a confirmed overdue payment or invoice,
- * 1. other urgent reminders, overdue tasks and checklist dates to review,
- * 2. other reminders, tasks due within a month and cancellations still to settle,
+ * 1. other urgent reminders, tasks past a fixed deadline and checklist dates to review,
+ * 2. other reminders, suggested dates that slipped, tasks due within a month and cancellations,
  * 3. missing setup and the journey's current step,
- * 4. the rest of the checklist.
+ * 4. the rest of the checklist: undated, later, "Catch up" (a suggested date that had passed when
+ *    the task was added, RF-01D) and tasks the wedding's data says look done (RF-01C).
  *
  * Within a tier the earliest deadline comes first (undated last), then the source's own order, then
  * the target, so the result never flickers. Suggestions for the same record and action are combined
@@ -30,6 +32,12 @@ export type NextUpTask = {
   /** Position in the checklist, for undated tasks. */
   order: number;
   templateKey: string | null;
+  /** Suggested (follows the wedding date) or fixed (a deadline). Left out means fixed. */
+  dateKind?: "relative" | "fixed";
+  /** The day it was added, in the wedding's time zone. */
+  addedOn?: string | null;
+  /** Why the wedding's data says it looks done (`looksDoneReason`), when it does. */
+  looksDone?: string | null;
 };
 
 /** A cancelled booking whose final amount isn't confirmed. Never a bill (RD-01A). */
@@ -176,18 +184,47 @@ function candidates(input: NextUpInput): Candidate[] {
   input.tasks.forEach((t) => {
     if (t.status !== "open") return;
     const due = t.dueDate;
+    const bucket = bucketFor(
+      {
+        id: t.id,
+        title: t.title,
+        status: t.status,
+        dueDate: due,
+        order: t.order,
+        ...(t.dateKind && { dateKind: t.dateKind }),
+        addedOn: t.addedOn ?? null,
+      },
+      today,
+    );
+    // The data says it's done, so it isn't late: the couple only has to confirm it (RF-01C).
+    const looksDone = t.looksDone ?? null;
+    let tier: NextUpTier = due === null ? 4 : due <= soon ? 2 : 4;
+    let reason =
+      due === null
+        ? "On your checklist, no date yet."
+        : bucket === "upcoming"
+          ? `Due ${longDate(due)}.`
+          : "";
+    if (looksDone) {
+      tier = 4;
+      reason = `Looks done. ${looksDone} Mark it complete when you're ready.`;
+    } else if (bucket === "overdue") {
+      tier = 1;
+      reason = `Overdue since ${longDate(due!)}.`;
+    } else if (bucket === "pastSuggested") {
+      tier = 2;
+      reason = `Past its suggested date, ${longDate(due!)}.`;
+    } else if (bucket === "catchUp") {
+      tier = 4;
+      reason = `Suggested for ${longDate(due!)}, before you started. No rush.`;
+    }
     out.push({
       target: taskTarget(t),
-      tier: due === null ? 4 : due < today ? 1 : due <= soon ? 2 : 4,
+      tier,
       deadline: due,
       title: t.title,
-      reason:
-        due === null
-          ? "On your checklist, no date yet."
-          : due < today
-            ? `Overdue since ${longDate(due)}.`
-            : `Due ${longDate(due)}.`,
-      cta: "Open in checklist",
+      reason,
+      cta: looksDone ? "Review in checklist" : "Open in checklist",
       path: `plan#task-${t.id}`,
       attentionKeys: [],
       order: t.order,

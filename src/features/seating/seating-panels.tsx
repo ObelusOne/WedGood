@@ -26,8 +26,8 @@ export function GuestFlags({ view }: { view: GuestView }) {
   return (
     <>
       {view.table?.captain && <Badge tone="ceremony">Captain</Badge>}
-      {view.table?.tentative && <Badge tone="pending">Waiting for answer</Badge>}
-      {!view.table && view.status === "pending" && <Badge tone="pending">Waiting for answer</Badge>}
+      {view.table?.tentative && <Badge tone="pending">Waiting</Badge>}
+      {!view.table && view.status === "pending" && <Badge tone="pending">Waiting</Badge>}
       {info?.isPlusOne && <Badge>Plus-one</Badge>}
       {info?.ageGroup === "child" && <Badge>Child</Badge>}
       {info?.dietary && <Badge>Dietary</Badge>}

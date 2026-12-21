@@ -3,8 +3,9 @@
 import { RichNoteField } from "@/components/ui/rich-note-field";
 import { useActionState, useState } from "react";
 import { useToast } from "@/components/ui/toast";
-import { useTrayClose } from "@/components/ui/tray";
+import { useTrayClose, TrayFooter } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
+import { SegmentedField } from "@/components/ui/segmented-field";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { NEEDS } from "@/domain/inclusions/needs";
@@ -191,14 +192,19 @@ export function LineForm({
         </SelectField>
       )}
       {priced && (
-        <SelectField
+        <SegmentedField
           label="Do service charge or tax percentages apply to this?"
           name="percentBase"
-          defaultValue={v("percentBase")}
-        >
-          <option value="no">No</option>
-          <option value="yes">Yes, include it in percentages</option>
-        </SelectField>
+          defaultValue={v("percentBase") || "no"}
+          options={[
+            { value: "no", label: "No" },
+            {
+              value: "yes",
+              label: "Yes",
+              description: "Include it when percentages are worked out",
+            },
+          ]}
+        />
       )}
 
       <SelectField
@@ -243,9 +249,11 @@ export function LineForm({
           <p className="text-body-md text-action-secondary">{state.message}</p>
         )}
       </div>
-      <Button type="submit" variant="primary" disabled={pending} className="w-full sm:w-auto">
-        {pending ? pendingLabel : submitLabel}
-      </Button>
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? pendingLabel : submitLabel}
+        </Button>
+      </TrayFooter>
     </form>
   );
 }

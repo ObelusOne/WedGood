@@ -2,7 +2,7 @@
 
 import { Check, Copy } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import {
@@ -129,9 +129,11 @@ export function InviteForm({
           </Button>
         </div>
       )}
-      <Button type="submit" disabled={pending}>
-        {pending ? "Creating…" : "Create invitation"}
-      </Button>
+      <TrayFooter>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Creating…" : "Create invitation"}
+        </Button>
+      </TrayFooter>
     </form>
   );
 }
@@ -218,7 +220,7 @@ export function RoleForm({
           </div>
           <Button
             type="submit"
-            variant="secondary"
+            variant="primary"
             size="sm"
             disabled={pending}
             aria-label={`Save role for ${memberLabel}`}
@@ -328,7 +330,7 @@ export function EditorGrantsForm({
               );
             })}
           </ul>
-          <Button type="submit" variant="secondary" size="sm" disabled={pending}>
+          <Button type="submit" variant="primary" size="sm" disabled={pending}>
             Save access
           </Button>
         </fieldset>
@@ -347,7 +349,7 @@ export function ShareTotalsForm({
   return (
     <InlineForm action={setShareGuestTotals} hidden={{ workspaceId, enabled: String(!enabled) }}>
       {(pending) => (
-        <Button type="submit" variant={enabled ? "outline" : "secondary"} disabled={pending}>
+        <Button type="submit" variant={enabled ? "outline" : "primary"} disabled={pending}>
           {enabled ? "Stop sharing guest totals" : "Let collaborators see guest totals"}
         </Button>
       )}
@@ -382,7 +384,7 @@ export function RemoveForm({
                 ? "Leave this wedding?"
                 : `Remove ${memberLabel}? Their access ends immediately.`}
             </p>
-            <Button type="submit" variant="emphasis" size="sm" disabled={pending}>
+            <Button type="submit" variant="primary" size="sm" disabled={pending}>
               {self ? "Yes, leave" : "Yes, remove"}
             </Button>
             <Button type="button" variant="quiet" size="sm" onClick={() => setConfirming(false)}>

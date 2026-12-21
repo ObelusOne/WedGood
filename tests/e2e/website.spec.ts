@@ -99,7 +99,7 @@ test("write, preview, publish, share with an invitation, then unpublish", async 
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/website`);
   await expect(page.getByRole("heading", { level: 1, name: "Guest website" })).toBeVisible();
-  await expect(page.getByText("Draft, not public")).toBeVisible();
+  await expect(page.getByText("Draft", { exact: true })).toBeVisible();
   await expect(page.getByText("Save your first draft")).toBeVisible();
 
   // Invalid input is explained and nothing typed is lost.
@@ -217,7 +217,7 @@ test("write, preview, publish, share with an invitation, then unpublish", async 
   await page.getByLabel("Tagline").fill("Changed tagline");
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByText(/Draft saved/)).toBeVisible();
-  await expect(page.getByText("Published, with unpublished changes")).toBeVisible();
+  await expect(page.getByText("Unpublished changes", { exact: true })).toBeVisible();
   await visitor.goto(`/w/${slug}`);
   await expect(visitor.getByText("We're getting married")).toBeVisible();
   await expect(visitor.getByText("Changed tagline")).toHaveCount(0);
@@ -230,13 +230,13 @@ test("write, preview, publish, share with an invitation, then unpublish", async 
   await page.getByRole("checkbox", { name: /guests will no longer be able to open/ }).check();
   await page.getByRole("button", { name: "Unpublish website" }).click();
   // The form unmounts with the page state; the status badge (a live region) is the confirmation.
-  await expect(page.getByText("Unpublished, not public")).toBeVisible();
+  await expect(page.getByText("Unpublished", { exact: true })).toBeVisible();
   expect((await visitor.goto(`/w/${slug}`))?.status()).toBe(404);
   await visitor.goto(`/w/${slug}/invite/${token}`);
   await expect(visitor.getByText(/invitation link isn't working/)).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Tagline")).toHaveValue("Changed tagline");
-  await expect(page.getByText("Unpublished, not public")).toBeVisible();
+  await expect(page.getByText("Unpublished", { exact: true })).toBeVisible();
   await anon.close();
 });
 

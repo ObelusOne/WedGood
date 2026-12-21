@@ -1,10 +1,21 @@
+"use client";
+
 import { CircleAlert } from "lucide-react";
-import type { FormEvent, ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { RichNoteField } from "@/components/ui/rich-note-field";
+import { TextAreaField } from "@/components/ui/text-area-field";
 import { TextField } from "@/components/ui/text-field";
 import { FORM_LIMITS, type AnswersDraft, type FormQuestion } from "@/domain/guests/rsvp-form";
 import { formatDateOnly, isDateOnly } from "@/domain/dates/date-only";
+import {
+  ACCESS_CHIP,
+  composeNeeds,
+  DIETARY_CHIPS,
+  foodRoom,
+  hasNeeds,
+  otherRoom,
+  parseNeeds,
+} from "@/domain/guests/rsvp-needs";
 import {
   DETAILS_MAX,
   STAY_ELSEWHERE,
@@ -18,7 +29,7 @@ import { cn } from "@/lib/cn";
 /** Shared pieces of the guest RSVP steppers (single-event UX-03 and party link UX-06). */
 
 export const choiceCard =
-  "flex min-h-12 cursor-pointer items-center gap-3 rounded-control border border-border-control bg-surface px-4 py-2 text-body-md text-ink has-[:checked]:border-action-secondary has-[:checked]:bg-action-secondary-subtle has-[:checked]:font-semibold";
+  "flex min-h-12 cursor-pointer items-center gap-3 rounded-control border border-border-control bg-surface px-4 py-2 text-body-md text-ink has-[:checked]:border-action-primary has-[:checked]:bg-selected-subtle has-[:checked]:font-semibold";
 
 export const choiceInput = "size-5 shrink-0 accent-action-secondary";
 
@@ -38,15 +49,32 @@ export function StepForm({
   );
 }
 
-export function StepButtons({ onBack }: { onBack?: () => void }) {
+/**
+ * The step's actions (RF-03A): one full-width main button that says what comes next, with Back as a
+ * quiet link above it. On a phone the pair stays at the bottom of the screen, clear of the safe
+ * area; from 640px it sits in the page.
+ */
+export function StepButtons({
+  label,
+  onBack,
+  pending = false,
+}: {
+  label: string;
+  onBack?: (() => void) | undefined;
+  pending?: boolean;
+}) {
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <Button type="submit">Next</Button>
+    <div className="sticky bottom-0 z-10 -mx-4 space-y-1 border-t border-border-hairline bg-canvas px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:border-t-0 sm:bg-transparent sm:px-0 sm:pt-0 sm:pb-0">
       {onBack && (
-        <Button variant="outline" onClick={onBack}>
-          Back
-        </Button>
+        <div>
+          <Button variant="quiet" size="sm" className="-ml-2" disabled={pending} onClick={onBack}>
+            Back
+          </Button>
+        </div>
       )}
+      <Button type="submit" disabled={pending} className="w-full">
+        {label}
+      </Button>
     </div>
   );
 }
@@ -60,40 +88,165 @@ export function ErrorMessage({ message }: { message: string | null }) {
   );
 }
 
-/**
- * The two optional questions about food and access (UX-07). Typed text stays in the browser until
- * Send. A person who already answered sees that it is saved, never what they wrote: the link
- * does not read answers back (decision Q2), so whoever opens a shared link next cannot either.
- */
-export function DetailsFields({
-  value,
-  saved,
-  onChange,
-}: {
-  value: DetailsDraft;
+/** One person in the dietary and access step. */
+export type NeedsPerson = {
+  key: string;
+  name: string;
+  isPlusOne?: boolean;
+  /** Said something before; the text is never available here. */
   saved: boolean;
-  onChange: (patch: Partial<DetailsDraft>) => void;
+  value: DetailsDraft;
+  /** A line under the name, such as the events they are attending. */
+  context?: string;
+};
+
+const chipClass =
+  "inline-flex min-h-11 cursor-pointer items-center rounded-full border border-border-control bg-surface px-4 py-2 text-label-lg text-ink has-[:checked]:border-selected has-[:checked]:bg-selected has-[:checked]:font-semibold has-[:checked]:text-on-selected has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus";
+
+/** Food chips, a wheelchair chip, and two plain notes for one person (RF-03B). */
+function NeedsChips({
+  person,
+  onChange,
+  invalid,
+}: {
+  person: NeedsPerson;
+  onChange: (patch: DetailsDraft) => void;
+  invalid: boolean;
 }) {
+  const needs = parseNeeds(person.value);
+  // What is typed is kept as typed; reading it back from the draft would trim a trailing space.
+  const [food, setFood] = useState(needs.food);
+  const [other, setOther] = useState(needs.other);
+  const write = (next: Partial<typeof needs>) =>
+    onChange(composeNeeds({ ...needs, food, other, ...next }));
+  const toggleDietary = (chip: (typeof DIETARY_CHIPS)[number]) => {
+    const on = needs.dietary.includes(chip);
+    write({
+      dietary: DIETARY_CHIPS.filter((c) => (c === chip ? !on : needs.dietary.includes(c))),
+    });
+  };
+  return (
+    <fieldset className="space-y-3">
+      <legend className="mb-1 text-label-lg font-semibold">
+        {person.name}
+        {person.isPlusOne ? " (plus-one)" : ""}
+      </legend>
+      {person.context && <p className="text-body-sm text-ink-muted">{person.context}</p>}
+      <div className="flex flex-wrap gap-2">
+        {DIETARY_CHIPS.map((chip) => (
+          <label key={chip} className={chipClass}>
+            <input
+              type="checkbox"
+              className="sr-only"
+              checked={needs.dietary.includes(chip)}
+              onChange={() => toggleDietary(chip)}
+            />
+            {chip}
+          </label>
+        ))}
+        <label className={chipClass}>
+          <input
+            type="checkbox"
+            className="sr-only"
+            checked={needs.wheelchair}
+            onChange={() => write({ wheelchair: !needs.wheelchair })}
+          />
+          {ACCESS_CHIP}
+        </label>
+      </div>
+      <TextAreaField
+        label={`Food and allergy notes for ${person.name}`}
+        hint="Any allergy or food need the chips don't cover."
+        value={food}
+        maxLength={foodRoom(needs, DETAILS_MAX)}
+        error={invalid ? "Shorten this note before continuing." : undefined}
+        onChange={(e) => {
+          const text = e.currentTarget.value;
+          setFood(text);
+          onChange(composeNeeds({ ...needs, food: text, other }));
+        }}
+      />
+      <TextAreaField
+        label={`Other notes for ${person.name}`}
+        hint="An access need, or anything else the couple should plan for."
+        value={other}
+        maxLength={otherRoom(needs, DETAILS_MAX)}
+        error={invalid ? "Shorten this note before continuing." : undefined}
+        onChange={(e) => {
+          const text = e.currentTarget.value;
+          setOther(text);
+          onChange(composeNeeds({ ...needs, food, other: text }));
+        }}
+      />
+    </fieldset>
+  );
+}
+
+/**
+ * The dietary and access step (RF-03B, UX-07): one question first, then chips for each person who
+ * says yes. Typed text stays in the browser until Send. A person who already answered sees that it
+ * is saved, never what they wrote: the link does not read answers back (decision Q2), so whoever
+ * opens a shared link next cannot either.
+ */
+export function NeedsStep({
+  people,
+  onChange,
+  invalid = false,
+}: {
+  people: readonly NeedsPerson[];
+  onChange: (personKey: string, patch: DetailsDraft) => void;
+  invalid?: boolean;
+}) {
+  // One radio group per instance: a party link can show this for several events on one page.
+  const groupName = useId();
+  const several = people.length > 1;
+  const [yes, setYes] = useState(() => people.some((p) => hasNeeds(p.value)));
+  const anySaved = people.some((p) => p.saved);
+  const choose = (value: boolean) => {
+    setYes(value);
+    if (!value) for (const p of people) onChange(p.key, { dietary: "", accessibility: "" });
+  };
   return (
     <div className="space-y-4">
-      {saved && (
+      <fieldset className="space-y-2">
+        <legend className="mb-1 text-label-lg font-semibold">
+          {several ? "Does anyone have dietary or access needs?" : "Any dietary or access needs?"}
+        </legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(
+            [
+              [false, "No"],
+              [true, "Yes"],
+            ] as const
+          ).map(([value, label]) => (
+            <label key={label} className={choiceCard}>
+              <input
+                type="radio"
+                name={groupName}
+                checked={yes === value}
+                onChange={() => choose(value)}
+                className={choiceInput}
+              />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {anySaved && (
         <p className="text-body-sm text-ink-muted">
-          Notes for the couple are saved and aren&apos;t shown here. Write something below to
+          Notes for the couple are saved and aren&apos;t shown here. Choose Yes and add something to
           replace them.
         </p>
       )}
-      <RichNoteField
-        label="Food allergies or dietary needs"
-        defaultValue={value.dietary}
-        maxLength={DETAILS_MAX}
-        onValueChange={(dietary) => onChange({ dietary })}
-      />
-      <RichNoteField
-        label="Accessibility needs"
-        defaultValue={value.accessibility}
-        maxLength={DETAILS_MAX}
-        onValueChange={(accessibility) => onChange({ accessibility })}
-      />
+      {yes &&
+        people.map((p) => (
+          <NeedsChips
+            key={p.key}
+            person={p}
+            invalid={invalid}
+            onChange={(patch) => onChange(p.key, patch)}
+          />
+        ))}
     </div>
   );
 }

@@ -181,7 +181,7 @@ export function needLabel(key: string): string {
 export const INCLUSION_STATUSES = [
   { value: "included", label: "Included" },
   { value: "extra", label: "Extra cost" },
-  { value: "must_use", label: "Must use theirs" },
+  { value: "must_use", label: "Theirs only" },
   { value: "not_offered", label: "Not offered" },
 ] as const;
 export type InclusionStatus = (typeof INCLUSION_STATUSES)[number]["value"];

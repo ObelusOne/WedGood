@@ -177,7 +177,7 @@ export function RichNoteField({
       </div>
       {name && <input type="hidden" name={name} value={value} />}
       {hint && (
-        <p id={id + "-hint"} className="text-body-sm italic text-ink-muted">
+        <p id={id + "-hint"} className="text-body-sm text-ink-muted">
           {hint}
         </p>
       )}

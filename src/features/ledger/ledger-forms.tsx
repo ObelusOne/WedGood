@@ -2,7 +2,7 @@
 
 import { RichNoteField } from "@/components/ui/rich-note-field";
 import { useActionState, useState } from "react";
-import { useTrayActionState, useTrayComplete } from "@/components/ui/tray";
+import { useTrayActionState, useTrayComplete, TrayFooter } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
@@ -215,10 +215,12 @@ export function PaymentForm({
           live={false}
         />
       )}
-      <Button type="submit" variant="secondary" disabled={pending}>
-        {pending ? "Recording…" : "Record this"}
-      </Button>
-      <Feedback state={state} showOk={complete === null} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Recording…" : "Record this"}
+        </Button>
+        <Feedback state={state} showOk={complete === null} />
+      </TrayFooter>
     </form>
   );
 }
@@ -332,10 +334,12 @@ export function InvoiceForm({
         An invoice is a request for money. It doesn&apos;t change what you&apos;ve committed to, and
         it isn&apos;t a payment.
       </p>
-      <Button type="submit" variant="secondary" disabled={pending}>
-        {pending ? "Adding…" : "Add this invoice"}
-      </Button>
-      <Feedback state={state} showOk={complete === null} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Adding…" : "Add this invoice"}
+        </Button>
+        <Feedback state={state} showOk={complete === null} />
+      </TrayFooter>
     </form>
   );
 }

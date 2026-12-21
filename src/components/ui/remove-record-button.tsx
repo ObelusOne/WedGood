@@ -66,7 +66,7 @@ export function RemoveRecordButton<S extends State>({
       {extra && <input type="hidden" name={extra.name} value={extra.value} />}
       <Button
         type="submit"
-        variant="emphasis"
+        variant="primary"
         size="sm"
         formAction={removeAction}
         disabled={pending}

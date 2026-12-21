@@ -9,6 +9,8 @@ import {
   firstUnfinishedStep,
   initialStep,
   nextStep,
+  RSVP_STEP_TITLES,
+  stepButtonLabel,
   plusOnePlaces,
   previousStep,
   NEW_PLUS_ONE,
@@ -95,9 +97,22 @@ describe("applicableSteps", () => {
 });
 
 describe("initialStep", () => {
-  it("opens Review for a returning guest and the summary after the deadline", () => {
+  it("opens Review only when everyone has answered, and the summary after the deadline", () => {
     expect(initialStep(facts())).toBe("attendance");
-    expect(initialStep(facts({ members: [{ ...ada, status: "declined" }, bo] }))).toBe("review");
+    // One answered, one still pending: the first question, not a Review that looks finished.
+    expect(initialStep(facts({ members: [{ ...ada, status: "declined" }, bo] }))).toBe(
+      "attendance",
+    );
+    expect(
+      initialStep(
+        facts({
+          members: [
+            { ...ada, status: "declined" },
+            { ...bo, status: "accepted" },
+          ],
+        }),
+      ),
+    ).toBe("review");
     expect(initialStep(facts({ closed: true }))).toBe("closed");
   });
 });
@@ -312,7 +327,7 @@ describe("dietary and accessibility notes (UX-07)", () => {
     // Ada attends with notes saved earlier and none typed now: the text is not available, only the fact.
     expect(reviewLines(f, d).map((l) => l.notes)).toEqual([SAVED_NOTES, undefined]);
     const again = typed(f, { a: { dietary: "Nuts", accessibility: "Ramp" } });
-    expect(reviewLines(f, again)[0]?.notes).toBe("Food: Nuts · Access: Ramp");
+    expect(reviewLines(f, again)[0]?.notes).toBe("Food: Nuts · Access and notes: Ramp");
     // Not attending: saved notes are not mentioned.
     const declined = withAnswers(f, { a: { status: "declined", mealOptionId: null } });
     expect(reviewLines(f, declined)[0]?.notes).toBeUndefined();
@@ -636,5 +651,21 @@ describe("keeping the draft after a refused Send (RD-05D)", () => {
       members: [{ ...ada, stay: { kind: "elsewhere", hotelId: null } }, bo],
     });
     expect(carryDraft(before, moved, draft).draft.stay).toBe("elsewhere");
+  });
+});
+
+describe("stepButtonLabel (RF-03A)", () => {
+  it("names what comes next, then the send itself", () => {
+    const steps = ["attendance", "meals", "details", "review"] as const;
+    expect(stepButtonLabel(steps, "attendance")).toBe("Next: Meals");
+    expect(stepButtonLabel(steps, "meals")).toBe("Next: Dietary and access");
+    expect(stepButtonLabel(steps, "details")).toBe("Next: Check and send");
+    expect(stepButtonLabel(steps, "review")).toBe("Send my reply");
+    expect(stepButtonLabel(steps, "review", true)).toBe("Update my reply");
+  });
+  it("names steps, never numbers them", () => {
+    for (const title of Object.values(RSVP_STEP_TITLES)) expect(title).not.toMatch(/\d/);
+    expect(RSVP_STEP_TITLES.attendance).toBe("Your replies");
+    expect(RSVP_STEP_TITLES.review).toBe("Check and send");
   });
 });

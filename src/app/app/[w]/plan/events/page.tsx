@@ -5,7 +5,7 @@ import { type BadgeTone } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { CollectionView, DateTile, type CollectionItem } from "@/components/ui/collection-view";
-import { ViewToggle } from "@/components/ui/view-toggle";
+import { ViewMenu } from "@/components/ui/view-menu";
 import { TrayButton } from "@/components/ui/tray";
 import type { EventDemand } from "@/domain/events/demand";
 import { todayInZone } from "@/domain/dates/date-only";
@@ -25,7 +25,7 @@ export const metadata: Metadata = { title: "Events" };
 
 /** Where the event's replies stand, in words; colour is never the only signal. */
 function replyStatus(counts: EventDemand): { tone: BadgeTone; label: string } {
-  if (counts.invited === 0) return { tone: "neutral", label: "No guests yet" };
+  if (counts.invited === 0) return { tone: "neutral", label: "No guests" };
   if (counts.waiting > 0) return { tone: "pending", label: `${counts.waiting} waiting` };
   return { tone: "confirmed", label: "All replied" };
 }
@@ -103,12 +103,15 @@ export default async function EventsPage({
       ) : (
         <section aria-label="Your events" className="space-y-3">
           <div className="flex justify-end">
-            <ViewToggle
-              label="Events view"
-              path={`${base}/plan/events`}
-              query={query}
-              view={view}
-            />
+            <div className="relative">
+              <ViewMenu
+                placement="auto"
+                label="Events view"
+                path={`${base}/plan/events`}
+                query={query}
+                view={view}
+              />
+            </div>
           </div>
           {view === "grid" ? (
             <ul className="grid gap-4 md:grid-cols-2" data-testid="events-index">

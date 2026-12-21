@@ -75,6 +75,15 @@ async function noOverflow(page: Page) {
 }
 
 async function axeClean(page: Page) {
+  // A theme switch fades colours over 150ms; axe would read the blend, not the finished colours.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a instanceof CSSTransition)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
   const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
 }
@@ -327,12 +336,14 @@ test("Display says which choice follows the browser and which belongs to one wed
 
   await page.goto(`/app/${first}/settings/display`);
   const scopes = page.getByTestId("settings-scope");
-  await expect(scopes).toHaveCount(2);
+  // Appearance and Celebrations follow the browser; the default view is one wedding's.
+  await expect(scopes).toHaveCount(3);
   await expect(scopes.nth(0)).toHaveAttribute("data-scope", "browser");
   await expect(scopes.nth(0)).toContainText("every wedding you open in this browser");
-  await expect(scopes.nth(1)).toHaveAttribute("data-scope", "browser-wedding");
-  await expect(scopes.nth(1)).toContainText("For First Wedding.");
-  await expect(scopes.nth(1)).toContainText("this wedding only");
+  await expect(scopes.nth(1)).toHaveAttribute("data-scope", "browser");
+  await expect(scopes.nth(2)).toHaveAttribute("data-scope", "browser-wedding");
+  await expect(scopes.nth(2)).toContainText("For First Wedding.");
+  await expect(scopes.nth(2)).toContainText("this wedding only");
   await axeClean(page);
   await noOverflow(page);
   await page.screenshot({
@@ -347,7 +358,7 @@ test("Display says which choice follows the browser and which belongs to one wed
     "Saved. Lists now open as: Table.",
   );
   await page.goto(`/app/${second}/settings/display`);
-  await expect(page.getByTestId("settings-scope").nth(1)).toContainText("For Second Wedding.");
+  await expect(page.getByTestId("settings-scope").nth(2)).toContainText("For Second Wedding.");
   await expect(page.getByLabel(/Each page’s usual view/)).toBeChecked();
 
   // Each appearance applies at once, with nothing to save, and follows the person to the other wedding.

@@ -230,8 +230,8 @@ test("Share starts with who it is for and the latest copies, with downloads and 
   await expect(recent.getByRole("listitem")).toHaveCount(2);
   const financial = recent.getByRole("listitem").filter({ hasText: "Maple Planning" });
   const caterer = recent.getByRole("listitem").filter({ hasText: "Bloom Catering" });
-  await expect(financial).toContainText("Matches your plan");
-  await expect(caterer).toContainText("Plan has changed");
+  await expect(financial).toContainText("Current");
+  await expect(caterer).toContainText("Out of date");
   await expect(caterer.getByRole("link", { name: /^Make a fresh copy/ })).toBeVisible();
   await expect(financial.getByRole("link", { name: /^Make a fresh copy/ })).toHaveCount(0);
   await expect(caterer.getByRole("link", { name: /^Download PDF/ })).toHaveAttribute(
@@ -433,7 +433,7 @@ test("a changed plan names what moved, offers a fresh copy, and leaves the old c
 
   // Both are in the list; only the older one offers a fresh copy.
   await page.goto(`/app/${wedding}/plan/packages`);
-  await expect(page.getByText("Plan has changed")).toHaveCount(1);
+  await expect(page.getByText("Out of date")).toHaveCount(1);
   await expect(page.getByRole("link", { name: /^Make a fresh copy/ })).toHaveCount(1);
 });
 
@@ -512,7 +512,7 @@ test("the coordinator handoff offers a dated copy, shows the latest one, and hid
   await page.goto(`/app/${wedding}/plan/day-of/${event}/handoff`);
   const latest = page.getByTestId("recent-packages");
   await expect(latest).toContainText("Maple Planning");
-  await expect(latest).toContainText("Matches your plan");
+  await expect(latest).toContainText("Current");
   await expect(latest.getByRole("link", { name: /^Download PDF/ })).toBeVisible();
   await rpc(owner, "create_timeline_item", {
     p_wedding: wedding,
@@ -521,7 +521,7 @@ test("the coordinator handoff offers a dated copy, shows the latest one, and hid
     p_starts_at: "2027-06-13T02:00:00Z",
   });
   await page.reload();
-  await expect(latest).toContainText("Plan has changed");
+  await expect(latest).toContainText("Out of date");
   await expect(latest.getByRole("link", { name: /^Make a fresh copy/ })).toBeVisible();
   // The live page shows the new item; the dated copy does not.
   await expect(page.getByText("Last dance").first()).toBeVisible();

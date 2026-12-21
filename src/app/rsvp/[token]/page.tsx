@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { GuestThemeScope } from "@/components/theme/guest-theme-scope";
 import { Card } from "@/components/ui/card";
-import { EVENT_KIND_LABELS, formatEventDate, type EventKind } from "@/domain/events/event";
 import { RsvpForm } from "@/features/events/rsvp-form";
 import { lookupInvitation } from "@/server/rsvp/public";
 
@@ -42,24 +41,12 @@ export default async function RsvpPage({ params }: { params: Promise<{ token: st
     );
   }
 
-  const view = result.view;
-  const date = formatEventDate(view.event.localDate);
-  const kind = (view.event.kind in EVENT_KIND_LABELS ? view.event.kind : "other") as EventKind;
+  // The header (the couple's names, the event, its day, time and place) lives in the form, so it
+  // can shrink to a slim bar once the guest is past the first step.
   return (
     <GuestThemeScope theme={result.theme} page>
       <Shell>
-        <header className="space-y-2">
-          <p className="text-label-lg text-ink-muted">{view.weddingName}</p>
-          <h1 className="font-serif text-headline-mobile md:text-headline-lg">{view.event.name}</h1>
-          <p className="text-body-lg text-ink-muted">
-            {EVENT_KIND_LABELS[kind]}
-            {date ? ` · ${date}` : ""}
-          </p>
-          <p className="text-body-md">
-            We&apos;d love to know whether you can join us. Invitation for {view.label}.
-          </p>
-        </header>
-        <RsvpForm token={token} initial={view} />
+        <RsvpForm token={token} initial={result.view} />
       </Shell>
     </GuestThemeScope>
   );

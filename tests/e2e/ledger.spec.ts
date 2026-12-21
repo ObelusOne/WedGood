@@ -273,7 +273,7 @@ test("amending keeps the old version and the payments; voiding a mistake stops i
   await expect(history.getByRole("heading", { name: "Earlier versions" })).toBeVisible();
   // The earlier version keeps its history and leads back to the current one.
   await history.getByRole("link", { name: "Venue contract" }).click();
-  await expect(page.getByTestId("booking-status")).toContainText("Replaced by an amendment");
+  await expect(page.getByTestId("booking-status")).toContainText("Replaced");
   await expect(page.getByTestId("booking-closed")).toContainText("no longer counts");
   await expect(page.getByRole("button", { name: /^More actions for / })).toHaveCount(0);
   await page.getByRole("link", { name: "See the current booking" }).first().click();
@@ -886,6 +886,77 @@ test("FLOW-6: cancelling keeps what's owed and every payment, and a refund close
       .analyze();
     expect(axe.violations).toEqual([]);
   }
+});
+
+test("FLOW-6: cancelling removes the cost the booking added by default, and it can be brought back", async ({
+  page,
+}) => {
+  // $9,000 planned venue cost, plus a booking that added its own $10,000 cost.
+  const { owner, wedding, candidate } = await seed("led-cancel-created");
+  const commitment = await rpc<string>(owner, "book_commitment", {
+    p_wedding: wedding,
+    p_candidate: candidate,
+    p_expected_candidate_version: 1,
+    p_title: "Venue contract",
+    p_amount_minor: 1_000_000,
+    p_allocations: [],
+    p_new_cost: { categoryName: "Venue", name: "Garden House" },
+    p_installments: [],
+    p_confirmed: true,
+  });
+  await signInViaUi(page, owner);
+  const detail = `/app/${wedding}/plan/budget/bookings/${commitment}`;
+  await page.goto(detail);
+  await bookingCommand(page, "Cancel this booking");
+  const tray = page.getByRole("dialog", { name: /Cancel the booking with Garden House/ });
+  const preview = tray.getByTestId("cancel-preview");
+  const remove = tray.getByRole("checkbox", { name: "Remove “Garden House”" });
+  await expect(remove).toBeChecked();
+  await expect(preview).toContainText(
+    "“Garden House” is removed from your budget. You can bring it back from this booking.",
+  );
+  // Keeping it says plainly that the forecast counts it as well.
+  await remove.uncheck();
+  await expect(preview).toContainText(
+    "“Garden House” stays in your budget as planned, free for a new booking. Your forecast counts it as well as what it keeps for Garden House.",
+  );
+  await remove.check();
+  await tray.getByLabel(/^Still owed or kept/).fill("1000");
+  await tray.getByRole("button", { name: "Cancel the booking" }).click();
+  await expect(page.getByText("Booking cancelled. Nothing was sent to them.")).toBeVisible();
+
+  // Counted once: the $9,000 plan and the $1,000 kept, not the removed $10,000.
+  await page.goto(`/app/${wedding}/plan/budget`);
+  await expect(page.getByText("Added when you booked")).toHaveCount(0);
+  await expect(figure(page, "Forecast")).toHaveText("$10,000.00");
+
+  // Undo from the cancelled booking.
+  await page.goto(detail);
+  const removed = page.getByTestId("removed-costs");
+  await expect(removed).toContainText("Costs removed with this booking");
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.screenshot({
+      path: `test-results/screenshots/flow6-removed-costs-${width}.png`,
+      fullPage: true,
+    });
+  }
+  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
+  expect(axe.violations).toEqual([]);
+  await removed.getByRole("button", { name: "Bring back “Garden House”" }).click();
+  await expect(page.getByTestId("removed-costs")).toHaveCount(0);
+  expect(
+    await scalar(
+      "select count(*)::int as v from public.audit_events where wedding_id=$1 and action='budget.item_restored'",
+      [wedding],
+    ),
+  ).toBe(1);
+
+  await page.goto(`/app/${wedding}/plan/budget`);
+  await expect(figure(page, "Forecast")).toHaveText("$20,000.00");
 });
 
 test("RD-01A: an unconfirmed cancellation is held in the forecast, never shown as a bill", async ({

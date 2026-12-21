@@ -72,7 +72,7 @@ export function ComparisonMatrix({
             </span>
             {lowest.has(o.id) && (
               <span className="mt-1 flex">
-                <Badge tone="confirmed">Lowest known cost</Badge>
+                <Badge tone="confirmed">Lowest known</Badge>
               </span>
             )}
           </>

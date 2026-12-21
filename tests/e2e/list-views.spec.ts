@@ -266,6 +266,7 @@ test("Settings > Display sets the default view, and a page link still overrides 
   await signIn(page, f.owner);
   // Until someone chooses, each page keeps its usual view: cards for events, rows for guests.
   await page.goto(`/app/${f.w}/plan/events`);
+  await openView(page);
   await expect(
     page.getByRole("navigation", { name: "Events view" }).getByRole("link", { name: "Grid" }),
   ).toHaveAttribute("aria-current", "page");
@@ -299,6 +300,7 @@ test("Settings > Display sets the default view, and a page link still overrides 
     await expect(page.getByRole("table").first()).toBeVisible();
   }
   await page.goto(`/app/${f.w}/plan/events?layout=list`);
+  await openView(page);
   await expect(
     page.getByRole("navigation", { name: "Events view" }).getByRole("link", { name: "List" }),
   ).toHaveAttribute("aria-current", "page");
@@ -312,6 +314,7 @@ test("Settings > Display sets the default view, and a page link still overrides 
     "Saved. Lists now open as: Each page’s usual view.",
   );
   await page.goto(`/app/${f.w}/plan/events`);
+  await openView(page);
   await expect(
     page.getByRole("navigation", { name: "Events view" }).getByRole("link", { name: "Grid" }),
   ).toHaveAttribute("aria-current", "page");

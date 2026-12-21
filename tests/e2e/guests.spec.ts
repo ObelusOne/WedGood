@@ -99,23 +99,25 @@ test("adds multiple guests to a household and preserves a guest needing correcti
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/guests`);
   await page.getByRole("button", { name: "Add a guest" }).click();
+  // The household applies to every guest in the sheet; it sits under its own fold, after the guests.
+  await page.getByText("Add to a household", { exact: true }).click();
   await page.getByLabel("Household (optional)").fill("Example household");
   const first = page.getByRole("group", { name: "Guest 1" });
   await first.getByLabel(/^Name/).fill("Alex Example");
+  // One guest has nothing to fold; with two, each card can be folded to its name.
+  await expect(first.getByRole("button", { name: "Alex Example" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Add another guest" }).click();
   await first.getByRole("button", { name: "Alex Example" }).click();
   await expect(first.getByLabel(/^Name/)).toBeHidden();
   await expect(first.getByRole("button", { name: "Alex Example" })).toHaveAttribute(
     "aria-expanded",
     "false",
   );
-  await page.getByRole("button", { name: "Add another guest" }).click();
   const second = page.getByRole("group", { name: "Guest 2" });
   await second.getByLabel(/^Name/).fill("Sam Example");
-  const ageBox = await second.getByLabel("Adult or child").boundingBox();
-  const tagsBox = await second.getByLabel("Tags").boundingBox();
-  expect(ageBox).not.toBeNull();
-  expect(tagsBox).not.toBeNull();
-  expect(ageBox?.y).toBe(tagsBox?.y);
+  // The optional fields start folded, under "Add more details".
+  await expect(second.getByLabel("Email")).toBeHidden();
+  await second.getByText("Add more details", { exact: true }).click();
   await second.getByLabel("Email").fill("invalid");
   await page.getByRole("button", { name: "Add 2 guests" }).click();
   await expect(
@@ -142,7 +144,9 @@ test("add a guest, find it, edit it with private details, archive and restore it
 
   await page.getByRole("button", { name: "Add a guest" }).click();
   await page.getByLabel(/^Name/).fill("Ada Example");
+  await page.getByText("Add to a household", { exact: true }).click();
   await page.getByLabel("Household", { exact: false }).fill("The Examples");
+  await page.getByText("Add more details", { exact: true }).click();
   await page.getByLabel("Tags").fill("Family, College");
   await page.getByRole("button", { name: "Add guest" }).click();
   await expect(page.getByText("1 guest added.")).toBeVisible();
@@ -152,6 +156,7 @@ test("add a guest, find it, edit it with private details, archive and restore it
   await page.getByRole("button", { name: "Add a guest" }).click();
 
   // Validation keeps what was typed and says what is wrong.
+  await page.getByText("Add more details", { exact: true }).click();
   await page.getByLabel("Email", { exact: true }).fill("not-an-email");
   await page.getByLabel(/^Name/).fill("Bad Email");
   await page.getByRole("button", { name: "Add guest" }).click();
@@ -449,7 +454,7 @@ test("each guest row has a three-dot menu: Edit guest, then Remove from wedding"
   const diet = edit.getByRole("textbox", { name: "Dietary needs or allergies" });
   await expect(diet).toBeHidden();
   await edit.getByText("Private details", { exact: true }).click();
-  await expect(diet).toContainText("Shellfish allergy");
+  await expect(diet).toHaveValue(/Shellfish allergy/);
   await edit.getByLabel(/^Household/).fill("The Examples");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).toBeHidden();
@@ -747,11 +752,16 @@ test("household information saves separately in add and edit guest trays", async
   await page.getByRole("button", { name: "Add a guest" }).click();
   let tray = page.getByRole("dialog", { name: "Add a guest" });
   await tray.getByLabel(/^Name/).fill("Alex Example");
+  await tray.getByText("Add to a household", { exact: true }).click();
   await tray.getByLabel("Household (optional)").fill("Examples");
   await tray.getByRole("button", { name: "Add household information" }).click();
   await expect(tray.getByLabel("Household name")).toBeFocused();
   await tray.getByLabel("Mailing address").fill("123 Example Lane");
-  await tray.getByRole("button", { name: "Cancel", exact: true }).click();
+  // The household editor's own Cancel, not the sheet's.
+  await tray
+    .locator("[data-household-editor]")
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click();
   await expect(tray.getByLabel(/^Name/)).toHaveValue("Alex Example");
   await tray.getByRole("button", { name: "Add household information" }).click();
   await expect(tray.getByLabel("Mailing address")).toHaveValue("");
@@ -1391,7 +1401,7 @@ test("RD-01E: on a phone Save and the discard choice stay on screen above the ke
   await prompt.getByRole("button", { name: "Keep editing" }).click();
   // Focus goes back to where it was when the question was asked.
   await expect(tray.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
-  await expect(notes).toContainText("Arrives late");
+  await expect(notes).toHaveValue(/Arrives late/);
 
   // Keyboard down: the sheet returns to the bottom edge; saving works and is said once.
   await page.evaluate(() => {

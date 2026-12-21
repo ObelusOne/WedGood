@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import { cancellationOutcome } from "@/domain/ledger/cancellation";
 import { formatMinor } from "@/domain/money/money";
 import { minorToMajorInput, parseMajorToMinor } from "@/domain/wedding/settings";
 import {
   cancelBooking,
+  restoreCancelledCost,
   setCancellationOwed,
   voidBooking,
   type LedgerActionState,
@@ -52,6 +53,7 @@ export function CancelBookingForm({
   paidMinor,
   scheduledUnpaidMinor,
   createdCosts,
+  otherCostCount,
   placedEvents,
 }: {
   ids: Ids;
@@ -61,8 +63,10 @@ export function CancelBookingForm({
   paidMinor: number;
   /** Scheduled payments not yet covered; they stop counting. */
   scheduledUnpaidMinor: number;
-  /** Costs this booking created, which the couple may remove with it. */
+  /** Costs this booking created. Removed with it unless the couple keeps one; undoable later. */
   createdCosts: readonly { id: string; name: string }[];
+  /** How many other costs (ones the couple added themselves) the booking covered. */
+  otherCostCount: number;
   /** Events held at this venue; their place is left as it is. */
   placedEvents: readonly string[];
 }) {
@@ -79,8 +83,20 @@ export function CancelBookingForm({
     mode === "unknown" ? null : typeof parsed === "number" && parsed >= 0 ? parsed : undefined;
   const outcome =
     owedMinor === undefined ? null : cancellationOutcome({ contractMinor, paidMinor, owedMinor });
+  // Removed by default, so a cancelled vendor is not counted twice (the amount kept plus the cost).
+  const [keptIds, setKeptIds] = useState<ReadonlySet<string>>(new Set());
+  const removed = createdCosts.filter((c) => !keptIds.has(c.id));
+  const kept = createdCosts.filter((c) => keptIds.has(c.id));
+  const names = (list: readonly { name: string }[]) => list.map((c) => `“${c.name}”`).join(", ");
+  const toggleKept = (id: string, remove: boolean) =>
+    setKeptIds((prev) => {
+      const next = new Set(prev);
+      if (remove) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   const card =
-    "flex min-h-11 cursor-pointer items-start gap-3 rounded-control border border-border-control bg-surface p-3 has-checked:border-action-secondary has-checked:bg-surface-muted has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus";
+    "flex min-h-11 cursor-pointer items-start gap-3 rounded-control border border-border-control bg-surface p-3 has-checked:border-action-primary has-checked:bg-selected-subtle has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus";
 
   return (
     <form action={action} className="space-y-5" noValidate>
@@ -175,7 +191,25 @@ export function CancelBookingForm({
           {scheduledUnpaidMinor > 0 && (
             <li>{money(scheduledUnpaidMinor)} of scheduled payments stop counting.</li>
           )}
-          <li>The costs it covered are free for a new booking.</li>
+          {removed.length > 0 && (
+            <li>
+              {names(removed)} {removed.length === 1 ? "is" : "are"} removed from your budget. You
+              can bring {removed.length === 1 ? "it" : "them"} back from this booking.
+            </li>
+          )}
+          {kept.length > 0 && (
+            <li>
+              {names(kept)} {kept.length === 1 ? "stays" : "stay"} in your budget as planned, free
+              for a new booking. Your forecast counts {kept.length === 1 ? "it" : "them"} as well as
+              what it keeps for {vendorName}.
+            </li>
+          )}
+          {otherCostCount > 0 && (
+            <li>
+              {createdCosts.length > 0 ? "The other costs" : "The costs"} it covered are free for a
+              new booking.
+            </li>
+          )}
           <li>{vendorName} moves to Cancelled.</li>
           {placedEvents.length > 0 && (
             <li>
@@ -191,7 +225,8 @@ export function CancelBookingForm({
         <fieldset className="space-y-2">
           <legend className="text-label-lg font-semibold">Costs this booking added</legend>
           <p className="text-body-sm text-ink-muted">
-            Keep them to plan a replacement, or remove them from your budget.
+            Removed with the booking, so {vendorName} isn&apos;t counted twice. Untick one to keep
+            it for a replacement. You can bring a removed cost back later.
           </p>
           {createdCosts.map((c) => (
             <label key={c.id} className="flex min-h-11 items-center gap-3 text-body-md">
@@ -199,6 +234,8 @@ export function CancelBookingForm({
                 type="checkbox"
                 name="archive"
                 value={c.id}
+                checked={!keptIds.has(c.id)}
+                onChange={(e) => toggleKept(c.id, e.currentTarget.checked)}
                 className="size-5 shrink-0 accent-action-secondary"
               />
               Remove “{c.name}”
@@ -217,10 +254,12 @@ export function CancelBookingForm({
         defaultValue={echoed?.reason ?? ""}
         error={errors.reason}
       />
-      <Button type="submit" variant="emphasis" disabled={pending}>
-        {pending ? "Cancelling…" : "Cancel the booking"}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Cancelling…" : "Cancel the booking"}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -278,10 +317,54 @@ export function CancellationOwedForm({
         defaultValue={state.status === "error" ? (state.values.owed ?? "") : current}
         error={state.status === "error" ? state.fieldErrors.owed : undefined}
       />
-      <Button type="submit" variant="secondary" disabled={pending}>
-        {pending ? "Saving…" : "Save"}
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Saving…" : "Save"}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
+    </form>
+  );
+}
+
+/**
+ * Undo for a cost removed with a cancellation: it comes back as an ordinary planned cost, free for a
+ * replacement booking, and counts in the forecast again.
+ */
+export function RestoreCostForm({
+  workspaceId,
+  commitmentId,
+  itemId,
+  name,
+}: {
+  workspaceId: string;
+  commitmentId: string;
+  itemId: string;
+  name: string;
+}) {
+  const [state, action, pending] = useTrayActionState(restoreCancelledCost, idle);
+  return (
+    <form action={action} className="space-y-1">
+      <input type="hidden" name="workspaceId" value={workspaceId} />
+      <input type="hidden" name="commitmentId" value={commitmentId} />
+      <input type="hidden" name="itemId" value={itemId} />
+      <Button
+        type="submit"
+        variant="outline"
+        size="sm"
+        disabled={pending}
+        aria-label={`Bring back “${name}”`}
+      >
+        {pending ? "Bringing back…" : "Bring back"}
       </Button>
-      <Feedback state={state} />
+      {/* No reserved height: the row stays aligned until there is an error to show. */}
+      <div aria-live="polite">
+        {state.status === "error" && (
+          <p role="alert" className="text-body-sm text-danger">
+            {state.message}
+          </p>
+        )}
+      </div>
     </form>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { FilterableCandidate } from "./filter";
-import { planningFit } from "./planning-fit";
+import { fitSummary, planningFit } from "./planning-fit";
 
 const venue: FilterableCandidate = {
   kind: "venue",
@@ -36,6 +36,25 @@ describe("planning fit", () => {
       score: null,
       capacityShort: true,
     });
+  });
+
+  test("the most guests allowed limits capacity when it is lower than the seats", () => {
+    const tooMany = planningFit({ ...venue, seatedCapacity: 1400, maxGuests: 36 }, targets);
+    expect(tooMany).toMatchObject({ capacityShort: true, score: null });
+    expect(tooMany.checks.find((c) => c.label === "Capacity")).toMatchObject({
+      state: "miss",
+      reason: "Allows up to 36 guests against a target of 100",
+    });
+    // A higher guest limit doesn't lift the seats, and a guest limit alone is still a figure.
+    expect(planningFit({ ...venue, seatedCapacity: 99, maxGuests: 500 }, targets)).toMatchObject({
+      capacityShort: true,
+    });
+    expect(
+      planningFit({ ...venue, seatedCapacity: null, maxGuests: 120 }, targets).checks[1],
+    ).toMatchObject({ label: "Capacity", state: "match" });
+    expect(
+      planningFit({ ...venue, seatedCapacity: null, maxGuests: null }, targets).checks[1],
+    ).toMatchObject({ state: "unknown", reason: "No seated capacity or guest limit entered" });
   });
 
   test("vendor capacity is irrelevant and unmatched currency or price basis stays unknown", () => {
@@ -105,5 +124,42 @@ describe("planning fit", () => {
       );
       expect(vendor.checks).toEqual([]);
     });
+  });
+});
+
+describe("fit summary", () => {
+  test("counts met checks against all of them and names the unknowns", () => {
+    expect(fitSummary(planningFit(venue, targets))).toBe("Meets 3 of 3 checks");
+    expect(fitSummary(planningFit({ ...venue, priceMinor: null }, targets))).toBe(
+      "Meets 2 of 3 checks · 1 unknown",
+    );
+    expect(fitSummary(planningFit({ ...venue, priceMinor: 2_000_000 }, targets))).toBe(
+      "Meets 2 of 3 checks",
+    );
+  });
+
+  test("a capacity shortfall, nothing known and no targets each read plainly", () => {
+    expect(fitSummary(planningFit({ ...venue, seatedCapacity: 50 }, targets))).toBe(
+      "Below guest target",
+    );
+    expect(
+      fitSummary(
+        planningFit({ ...venue, location: null, seatedCapacity: null, priceMinor: null }, targets),
+      ),
+    ).toBe("Fit not known yet");
+    expect(
+      fitSummary(
+        planningFit(venue, {
+          targetGuestCount: null,
+          targetBudgetMinor: null,
+          baseCurrency: "CAD",
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      fitSummary(
+        planningFit(venue, { targetGuestCount: 50, targetBudgetMinor: null, baseCurrency: "CAD" }),
+      ),
+    ).toBe("Meets 1 of 1 check");
   });
 });

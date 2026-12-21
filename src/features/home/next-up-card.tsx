@@ -31,7 +31,7 @@ export function NextUpCard({
   if (!lead) return null;
   return (
     <Card as="section" aria-labelledby="next-up" data-testid="next-up" className="px-4 py-3 sm:p-6">
-      <h2 id="next-up" className="text-label-md font-semibold text-ink-muted uppercase">
+      <h2 id="next-up" className="text-body-sm font-semibold text-ink-muted uppercase">
         Next up
       </h2>
       <div className="mt-1 space-y-2" data-testid="next-up-lead">

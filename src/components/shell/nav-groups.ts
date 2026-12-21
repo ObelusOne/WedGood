@@ -185,7 +185,22 @@ export type WorkspaceNavItem = {
   label: string;
   description?: string;
   exact?: boolean;
+  /** Other path roots that select this page in the menu and add it to the trail. */
   aliases?: readonly string[];
+  /**
+   * Path roots that belong to this page's section without selecting it (the saved records and the
+   * All saved list under My team's section). A page that names its own record (`NavRecord`) selects
+   * Venues or Vendors; without that, only the section is marked.
+   */
+  sectionPaths?: readonly string[];
+};
+
+/** What a page under a record tells the shell (RF-01B); see `NavRecord`. */
+export type NavRecordInfo = {
+  /** The menu page to mark as current, by its path (`discover/venues` for a venue's record). */
+  item?: string | undefined;
+  /** Replaces the label of a crumb by its route, for example an event's name for `plan/events/<id>`. */
+  labels?: Readonly<Record<string, string>> | undefined;
 };
 export type WorkspaceNavItems = Partial<Record<NavGroupKey, readonly WorkspaceNavItem[]>>;
 
@@ -193,7 +208,15 @@ export function workspaceNavLocation(
   path: string,
   items: WorkspaceNavItems,
   sections: readonly NavSection[],
+  record?: Pick<NavRecordInfo, "item">,
 ): { group: NavSection; item?: WorkspaceNavItem } | undefined {
+  // A record page names the menu page it belongs to, when this member has it.
+  if (record?.item) {
+    for (const group of sections) {
+      const named = items[group.key]?.find((entry) => entry.path === record.item);
+      if (named) return { group, item: named };
+    }
+  }
   const overview = sections.find((section) => section.overview === path);
   if (overview) return { group: overview };
   const landing = sections.find(({ segment }) => path === segment);
@@ -214,6 +237,12 @@ export function workspaceNavLocation(
     )
     .sort((a, b) => b.prefix.length - a.prefix.length)[0];
   if (match) return match;
+  const section = sections.find(({ key }) =>
+    (items[key] ?? []).some((item) =>
+      item.sectionPaths?.some((prefix) => path === prefix || path.startsWith(prefix + "/")),
+    ),
+  );
+  if (section) return { group: section };
   // A page this member can't open from the menu, such as the Guest list for a viewer, still
   // belongs to the section whose overview shares its root.
   const owner = sections.find(({ overview }) => {
@@ -231,8 +260,9 @@ export function workspaceNavLocation(
 const detailRoutes: readonly { match: RegExp; label: string; section?: true }[] = [
   { match: /^discover$/, label: "All saved" },
   { match: /^discover\/new$/, label: "Save a venue or vendor" },
+  { match: /^discover\/import$/, label: "Import venues and vendors" },
   {
-    match: /^discover\/(?!compare$|venues$|vendors$|destinations$)[^/]+$/,
+    match: /^discover\/(?!compare$|venues$|vendors$|destinations$|import$)[^/]+$/,
     label: "Venue or vendor",
   },
   { match: /^discover\/[^/]+\/book$/, label: "Record a booking" },
@@ -259,6 +289,7 @@ const detailRoutes: readonly { match: RegExp; label: string; section?: true }[] 
   { match: /^plan\/packages\/new$/, label: "New package" },
   { match: /^plan\/packages\/[^/]+$/, label: "Package details" },
   { match: /^guests\/import$/, label: "Import guests" },
+  { match: /^guests\/invitations\/bulk$/, label: "Create links for everyone" },
   { match: /^guests\/(?!invitations$|messages$|overview$)[^/]+$/, label: "Guest details" },
   { match: /^plan\/events\/[^/]+\/seating$/, label: "Seating plan", section: true },
   { match: /^plan\/events\/[^/]+\/seating\/versions\/[^/]+$/, label: "Saved version" },
@@ -270,9 +301,10 @@ export function workspaceCrumbs(
   path: string,
   items: WorkspaceNavItems,
   sections: readonly NavSection[],
+  record?: NavRecordInfo,
 ): WorkspaceCrumb[] {
   if (!path) return [];
-  const location = workspaceNavLocation(path, items, sections);
+  const location = workspaceNavLocation(path, items, sections, record);
   const group = location?.group ?? sections.find(({ segment }) => path.startsWith(segment + "/"));
   if (!group) return [];
 
@@ -296,7 +328,8 @@ export function workspaceCrumbs(
       (item) => item.path === current && (!item.exact || current === path),
     );
     const detail = listed ? undefined : detailRoutes.find(({ match }) => match.test(current));
-    const label = listed?.label ?? detail?.label;
+    // A record's own name beats the generic label ("Event details" becomes "Reception").
+    const label = record?.labels?.[current] ?? listed?.label ?? detail?.label;
     if (label) crumbs.push({ path: current, label, ...(detail?.section && { section: true }) });
   }
   return crumbs;

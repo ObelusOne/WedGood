@@ -3,6 +3,7 @@ import { fitTargets } from "./fit-targets";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { ActionMenu, type ActionCommand } from "@/components/ui/action-menu";
 import { FilterBar, type FilterChip } from "@/components/ui/filter-bar";
 import { formatMinor } from "@/domain/money/money";
 import { TrayButton } from "@/components/ui/tray";
@@ -284,6 +285,17 @@ export async function CandidateDirectory({
   );
   const noun = kind ?? "record";
   const savedCount = `${all.length} saved`;
+  // Bulk import is a page action (ADR-053); an empty list also offers it in its body.
+  const importHref = `${base}/discover/import${kind ? `?kind=${kind}` : ""}`;
+  const pageActions: ActionCommand[] = [
+    { key: "import", label: "Import from a spreadsheet", href: importHref },
+    {
+      key: "template",
+      label: "Download the import template",
+      href: `${base}/discover/import/template`,
+      download: true,
+    },
+  ];
   const picked = parseSideBySideIds(query.picked);
 
   return (
@@ -341,6 +353,10 @@ export async function CandidateDirectory({
                     quick
                   />
                 </TrayButton>
+              )}
+              {/* Venues and Vendors only: All saved's two Add buttons fill a phone's row. */}
+              {kind && (
+                <ActionMenu name={title} label={`${title} actions`} groups={[pageActions]} />
               )}
             </>
           )
@@ -580,6 +596,14 @@ export async function CandidateDirectory({
               ? `Save one with a link to their website, or just a name. We don’t list or rate businesses, so everything here comes from you.`
               : "We don’t list or rate businesses, so everything here comes from the people planning."}
           </p>
+          {canManage && (
+            <p className="mt-2">
+              Already keep a list?{" "}
+              <Link href={importHref} className={`${link} inline-flex min-h-11 items-center`}>
+                Import a spreadsheet
+              </Link>
+            </p>
+          )}
           {!canManage && (
             <p className="mt-2">You can view this list. Ask the workspace owner to add {noun}s.</p>
           )}

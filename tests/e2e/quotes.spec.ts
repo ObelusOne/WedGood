@@ -92,16 +92,19 @@ test("move a venue through the pipeline; the status persists and filters the lis
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/discover/${id}`);
 
-  // A dropdown in the Planning card, no tray; picking a status saves it.
-  const stage = page.getByRole("combobox", { name: "Status" });
-  await expect(page.getByRole("button", { name: "Change status" })).toHaveCount(0);
+  // Status sits at the head of the record and opens Planning; picking a status saves it.
+  const head = page.getByTestId("record-status");
+  await head.getByRole("button", { name: "Status: Saved" }).click();
+  const stage = page.getByRole("dialog", { name: /^Planning for / }).getByLabel("Status");
   await expect(stage).toHaveValue("saved");
   // Booked is not offered; it needs a commitment, which comes later.
   await expect(stage.locator("option[value=booked]")).toHaveCount(0);
   await stage.selectOption("contacted");
-  await expect(page.getByText("Status updated.")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Notifications" }).getByText("Status updated."),
+  ).toBeVisible();
   await page.reload();
-  await expect(stage).toHaveValue("contacted");
+  await expect(head.getByRole("button", { name: "Status: Contacted" })).toBeVisible();
   expect(await scalar("select stage v from public.candidates where id=$1", [id])).toBe("contacted");
 
   await page.goto(`/app/${wedding}/discover`);
@@ -111,6 +114,58 @@ test("move a venue through the pipeline; the status persists and filters the lis
   await page.goto(`/app/${wedding}/discover?stage=contacted`);
   await expect(page.getByTestId("result-count")).toHaveText("(1)");
   await expect(page.getByRole("link", { name: "Coastal Terrace" })).toHaveCount(0);
+});
+
+test("a quote can start as one total, saved with the quote, and break down later", async ({
+  page,
+}) => {
+  const owner = await appUser("quote-total");
+  const wedding = await createWedding(owner, { name: "Totals", guests: 100 });
+  const id = await venue(owner, wedding);
+  await signInViaUi(page, owner);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/app/${wedding}/discover/${id}?tab=quotes&addQuote=1`);
+  const tray = page.getByRole("dialog", { name: "Add a quote from Garden House" });
+
+  // A bad total keeps what was typed and names the field; nothing is saved.
+  await tray.getByLabel(/^Name this quote/).fill("Saturday package");
+  await tray.getByLabel(/^Total \(USD\)/).fill("lots");
+  await tray.getByRole("button", { name: "Save quote" }).click();
+  await expect(tray.getByText(/Enter an amount like 18500/)).toBeVisible();
+  await expect(tray.getByLabel(/^Name this quote/)).toHaveValue("Saturday package");
+  expect(
+    await scalar("select count(*)::int v from public.proposals where wedding_id=$1", [wedding]),
+  ).toBe(0);
+
+  await tray.getByLabel(/^Total \(USD\)/).fill("18,500");
+  await expect(tray.getByLabel(/^Priced/)).toHaveValue("fixed");
+  await tray.getByRole("button", { name: "Save quote" }).click();
+  // With a total there is nothing more to enter now, so no Add a cost tray opens.
+  await page.waitForURL(/\?tab=quotes&quote=[0-9a-f-]{36}$/);
+  await expect(page.getByRole("dialog", { name: "Add a cost" })).toHaveCount(0);
+  await expect(page.getByTestId("known-total")).toContainText("$18,500.00");
+  await expect(page.getByText("Quoted total")).toBeVisible();
+  const quote = new URL(page.url()).searchParams.get("quote");
+  expect(
+    await scalar(
+      "select json_agg(json_build_object('m', cost_mode, 'a', amount_minor, 'r', required, 'c', certainty)) v from public.proposal_lines where proposal_id=$1",
+      [quote],
+    ),
+  ).toEqual([{ m: "fixed", a: 1_850_000, r: true, c: "quoted" }]);
+  await expect(async () => {
+    const results = await new AxeBuilder({ page }).analyze();
+    expect(results.violations).toEqual([]);
+  }).toPass();
+
+  // A per-guest total is priced for the guest target, like any per-guest cost.
+  await page.goto(`/app/${wedding}/discover/${id}?tab=quotes&addQuote=1`);
+  await tray.getByLabel(/^Name this quote/).fill("Per head");
+  await tray.getByLabel(/^Total \(USD\)/).fill("95");
+  await tray.getByLabel(/^Priced/).selectOption("per_guest");
+  await tray.getByRole("button", { name: "Save quote" }).click();
+  await page.waitForURL(/\?tab=quotes&quote=[0-9a-f-]{36}$/);
+  await expect(page.getByTestId("known-total")).toContainText("$9,500.00");
+  await expect(page.getByText("Quoted price per guest")).toBeVisible();
 });
 
 test("enter a quote cost by cost; unknowns are never zero and the total says when it is partial", async ({
@@ -125,7 +180,7 @@ test("enter a quote cost by cost; unknowns are never zero and the total says whe
 
   await page.getByRole("button", { name: "Add a quote" }).click();
   await page.getByLabel(/^Name this quote/).fill("Saturday package");
-  await page.getByRole("button", { name: "Save and add costs" }).click();
+  await page.getByRole("button", { name: "Save quote" }).click();
   // The new quote opens on the venue's Quotes tab with the Add a cost tray already open.
   await page.waitForURL(/\?tab=quotes&quote=[0-9a-f-]{36}$/);
   const add = page.getByRole("dialog", { name: "Add a cost" });
@@ -139,7 +194,10 @@ test("enter a quote cost by cost; unknowns are never zero and the total says whe
   await add.getByLabel(/^How is it priced/).selectOption("per_guest");
   await add.getByLabel(/^Price per guest/).fill("95");
   await add.getByLabel(/^Minimum guests/).fill("120");
-  await add.getByLabel(/^Do service charge/).selectOption("yes");
+  await add
+    .getByRole("radiogroup", { name: /^Do service charge/ })
+    .getByText("Yes", { exact: true })
+    .click();
   await add
     .getByRole("textbox", { name: /^Where did this come from/ })
     .fill("Email from the caterer, Nov 3");
@@ -243,7 +301,7 @@ test("field errors keep the person's input and save nothing", async ({ page }) =
 
   await page.goto(`/app/${wedding}/discover/${id}/quotes/new`);
   await page.getByLabel(/^Link to the quote/).fill("javascript:alert(1)");
-  await page.getByRole("button", { name: "Save and add costs" }).click();
+  await page.getByRole("button", { name: "Save quote" }).click();
   await expect(page.getByText("Give this quote a short name.")).toBeVisible();
   await expect(page.getByText(/web address starting with https/)).toBeVisible();
   await expect(page.getByLabel(/^Link to the quote/)).toHaveValue("javascript:alert(1)");
@@ -285,6 +343,7 @@ test("a viewer can read quotes but not change them; others get a 404", async ({ 
   await expect(page.getByRole("button", { name: "Add a quote" })).toHaveCount(0);
   await page.goto(`/app/${wedding}/discover/${id}`);
   await expect(page.getByRole("combobox", { name: "Status" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Status: / })).toHaveCount(0);
   await page.goto(`/app/${wedding}/discover/${id}/quotes/${quote}`);
   await page.waitForURL(`**/discover/${id}?tab=quotes&quote=${quote}`);
   await expect(page.getByRole("heading", { level: 3, name: "Saturday package" })).toBeVisible();
@@ -387,7 +446,7 @@ test("save a quote with files and a link from the candidate page", async ({ page
     mimeType: "application/pdf",
     buffer: Buffer.from("Invalid PDF"),
   });
-  await form.getByRole("button", { name: "Save and add costs" }).click();
+  await form.getByRole("button", { name: "Save quote" }).click();
   await expect(form.getByText("Check the quote files and try again.")).toBeVisible();
   await expect(form.getByLabel(/^Name this quote/)).toHaveValue("Winter package");
   await files.setInputFiles(
@@ -397,7 +456,7 @@ test("save a quote with files and a link from the candidate page", async ({ page
       buffer: Buffer.from("%PDF-1.7\n%%EOF"),
     })),
   );
-  await form.getByRole("button", { name: "Save and add costs" }).click();
+  await form.getByRole("button", { name: "Save quote" }).click();
   await expect(page.getByRole("dialog", { name: "Add a cost" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { level: 3, name: "Winter package" })).toBeVisible();

@@ -7,7 +7,8 @@ import { guestCalendarFile, type GuestCalendarEvent } from "@/domain/calendar/gu
 /**
  * UX-16: "Add to calendar" on the guest's confirmation. The file is built here in the browser from
  * what the page already shows, so there is no extra public endpoint and the link never appears in
- * the file. Renders nothing when no attended event has a date.
+ * the file. An event with a start time is a timed entry in its own zone (RF-03C); any other is
+ * all-day. Renders nothing when no attended event has a date.
  */
 export function AddToCalendar({
   weddingName,
@@ -19,6 +20,7 @@ export function AddToCalendar({
   const [done, setDone] = useState(false);
   const attended = events.filter((e) => e.attending && e.localDate);
   if (attended.length === 0) return null;
+  const timed = attended.filter((e) => e.startTime).length;
 
   const download = () => {
     const body = guestCalendarFile(weddingName, events, new Date());
@@ -36,16 +38,29 @@ export function AddToCalendar({
 
   return (
     <div className="space-y-2">
-      <Button variant="secondary" onClick={download}>
+      <Button variant="primary" onClick={download}>
         Add to calendar
       </Button>
       <p className="text-body-md text-ink-muted" aria-live="polite">
         {done
           ? "Your calendar file is downloading. Open it to add the date."
-          : attended.length === 1
-            ? "Adds the date as an all-day event. Times are in your invitation."
-            : `Adds ${attended.length} dates as all-day events. Times are in your invitation.`}
+          : calendarNote(attended.length, timed)}
       </p>
     </div>
   );
+}
+
+/** Says what the file holds, so a guest isn't surprised by an all-day entry or a time. */
+function calendarNote(count: number, timed: number): string {
+  if (timed === count) {
+    return count === 1
+      ? "Adds the date and start time to your calendar."
+      : `Adds ${count} events with their start times to your calendar.`;
+  }
+  if (timed === 0) {
+    return count === 1
+      ? "Adds the date as an all-day event. Times are in your invitation."
+      : `Adds ${count} dates as all-day events. Times are in your invitation.`;
+  }
+  return `Adds ${count} events. ${timed} with a start time, the rest as all-day events.`;
 }

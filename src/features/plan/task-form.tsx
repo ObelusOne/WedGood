@@ -6,7 +6,7 @@ import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
-import { useTrayClose } from "@/components/ui/tray";
+import { useTrayClose, TrayFooter } from "@/components/ui/tray";
 import { useToast } from "@/components/ui/toast";
 import { plainNote } from "@/domain/notes/rich-notes";
 import { LINK_GROUPS, type LinkOption } from "@/domain/tasks/links";
@@ -189,9 +189,11 @@ export function TaskForm({
           </p>
         )}
       </div>
-      <Button type="submit" variant="primary" disabled={pending} className="w-full sm:w-auto">
-        {pending ? pendingLabel : submitLabel}
-      </Button>
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? pendingLabel : submitLabel}
+        </Button>
+      </TrayFooter>
     </form>
   );
 }

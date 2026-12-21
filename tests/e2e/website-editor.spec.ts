@@ -419,7 +419,7 @@ test("review audience and content separately, then publish and take down", async
   expect((await visitor.goto(`/w/${slug}`))?.status()).toBe(200);
   await down.getByRole("checkbox").check();
   await down.getByRole("button", { name: "Unpublish website" }).click();
-  await expect(page.getByText("Unpublished, not public")).toBeVisible();
+  await expect(page.getByText("Unpublished", { exact: true })).toBeVisible();
   expect((await visitor.goto(`/w/${slug}`))?.status()).toBe(404);
   await expect(page.getByLabel("Tagline")).toHaveValue("Unsaved tagline");
   await anon.close();

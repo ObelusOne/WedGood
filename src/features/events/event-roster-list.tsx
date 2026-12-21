@@ -62,7 +62,7 @@ function RemoveGuestForm({
         </p>
       )}
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" variant="emphasis" disabled={pending}>
+        <Button type="submit" variant="primary" disabled={pending}>
           {pending ? "Removing…" : `Remove from ${eventName}`}
         </Button>
         <Button type="button" variant="outline" onClick={close}>

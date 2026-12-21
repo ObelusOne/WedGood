@@ -205,7 +205,15 @@ describe("creating a party link", () => {
     const text = JSON.stringify(s.v);
     expect(text).not.toMatch(/email|phone|address|token|household/i);
     // workspaceId is stripped by the server before anything reaches the guest.
-    expect(Object.keys(s.v).sort()).toEqual(["events", "label", "weddingName", "workspaceId"]);
+    // RF-03: the guest page title and the published site's slug are the only keys added.
+    expect(Object.keys(s.v).sort()).toEqual([
+      "events",
+      "guestTitle",
+      "label",
+      "siteSlug",
+      "weddingName",
+      "workspaceId",
+    ]);
     // An audit row without names.
     const audit = await q<{ safe_changes: unknown }>(
       "select safe_changes from public.audit_events where wedding_id=$1 and action='invitation_party.created'",

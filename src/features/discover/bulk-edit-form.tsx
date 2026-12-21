@@ -167,11 +167,7 @@ export function BulkConfirmForm({
         <Button type="button" variant="quiet" onClick={close}>
           Cancel
         </Button>
-        <Button
-          type="submit"
-          variant={type === "remove" ? "emphasis" : "secondary"}
-          disabled={!action || changing === 0 || pending}
-        >
+        <Button type="submit" variant="primary" disabled={!action || changing === 0 || pending}>
           {pending
             ? "Saving…"
             : action

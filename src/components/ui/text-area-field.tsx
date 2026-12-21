@@ -42,7 +42,7 @@ export function TextAreaField({
         {...props}
       />
       {hint && (
-        <p id={hintId} className="text-body-sm italic text-ink-muted">
+        <p id={hintId} className="text-body-sm text-ink-muted">
           {hint}
         </p>
       )}

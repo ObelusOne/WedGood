@@ -70,6 +70,8 @@ export function looksDoneReason(templateKey: string, f: ProgressFacts): string |
       return decided("officiant", "You've chosen an officiant.");
     case "book-music":
       return decided("music", "You've chosen your music.");
+    case "plan-attire":
+      return decided("attire", "You've chosen attire.");
     case "plan-florals-decor":
       return decided("florist", "You've chosen a florist.");
     case "send-invitations":
@@ -98,4 +100,30 @@ export function taskHint(
     tool: TASK_TOOLS[task.templateKey] ?? null,
     looksDone: task.hintDismissed ? null : looksDoneReason(task.templateKey, facts),
   };
+}
+
+/**
+ * Which open tasks the wedding's data says look done, with the reason (RF-01C). Home and the
+ * checklist use this one list, so a task that looks done is never called overdue on one and
+ * "looks done" on the other. A task the couple answered "not yet" is left out. Nothing here
+ * completes a task.
+ */
+export function looksDoneTasks(
+  tasks: readonly {
+    id: string;
+    templateKey: string | null;
+    status: "open" | "done";
+    hintDismissed: boolean;
+  }[],
+  facts: ProgressFacts,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const t of tasks) {
+    const { looksDone } = taskHint(
+      { templateKey: t.templateKey, done: t.status === "done", hintDismissed: t.hintDismissed },
+      facts,
+    );
+    if (looksDone) out.set(t.id, looksDone);
+  }
+  return out;
 }

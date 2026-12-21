@@ -2,7 +2,12 @@ import Link from "next/link";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/cn";
 
-export type ButtonVariant = "primary" | "emphasis" | "secondary" | "outline" | "quiet";
+/**
+ * One filled `primary` per screen (RF-02A, ADR-054); every other action is `outline` or `quiet`.
+ * The older `emphasis` and `secondary` fills are gone: the first is now `primary`, the second was
+ * eucalyptus, which no longer fills a button.
+ */
+export type ButtonVariant = "primary" | "outline" | "quiet";
 export type ButtonSize = "md" | "sm";
 
 const base =
@@ -15,15 +20,12 @@ const sizes: Record<ButtonSize, string> = {
 };
 
 const variants: Record<ButtonVariant, string> = {
-  // Blush with charcoal text; never white text on blush (ADR-014).
+  // Deep rose with white text; a light rose with a dark label in the dark theme.
   primary:
     "bg-action-primary text-on-action-primary enabled:hover:bg-action-primary-hover enabled:active:bg-action-primary-pressed [a&]:hover:bg-action-primary-hover [a&]:active:bg-action-primary-pressed",
-  emphasis:
-    "bg-action-emphasis text-on-action-emphasis enabled:hover:bg-action-emphasis-hover enabled:active:bg-action-emphasis-pressed [a&]:hover:bg-action-emphasis-hover [a&]:active:bg-action-emphasis-pressed",
-  secondary:
-    "bg-action-secondary text-on-action-secondary enabled:hover:bg-action-secondary-hover enabled:active:bg-action-secondary-pressed [a&]:hover:bg-action-secondary-hover [a&]:active:bg-action-secondary-pressed",
+  // A rose outline for every other action. A toggle (aria-pressed) fills with blush while on.
   outline:
-    "border border-action-secondary bg-transparent text-action-secondary enabled:hover:bg-action-secondary-subtle [a&]:hover:bg-action-secondary-subtle",
+    "border border-action-primary bg-transparent text-action-primary enabled:hover:bg-selected-subtle [a&]:hover:bg-selected-subtle aria-pressed:border-selected aria-pressed:bg-selected aria-pressed:text-on-selected enabled:aria-pressed:hover:bg-selected-hover",
   quiet:
     "px-2 text-action-emphasis underline decoration-1 underline-offset-4 enabled:hover:decoration-2 [a&]:hover:decoration-2",
 };

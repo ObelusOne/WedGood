@@ -622,6 +622,85 @@ describe("dismiss_attention and restore_attention", () => {
     expect(await dismissals(f.w)).toHaveLength(1);
   });
 
+  it("needs the area the item is about: guests, vendors or budget", async () => {
+    const { f, venue } = await wedding();
+    // A scheduled payment on a booked vendor, for the budget kind.
+    const vendor = (await ok(
+      owner.client.rpc("create_candidate", {
+        p_wedding: f.w,
+        p_kind: "vendor",
+        p_category: "florist",
+        p_name: "Petal Co",
+      }),
+    )) as string;
+    const cat = (await ok(
+      owner.client.rpc("create_budget_category", { p_wedding: f.w, p_name: "Flowers" }),
+    )) as string;
+    const item = (await ok(
+      owner.client.rpc("create_budget_item", {
+        p_wedding: f.w,
+        p_category: cat,
+        p_name: "Bouquets",
+        p_amount_minor: 50_000,
+      }),
+    )) as string;
+    const commitment = (await ok(
+      owner.client.rpc("book_commitment", {
+        p_wedding: f.w,
+        p_candidate: vendor,
+        p_expected_candidate_version: 1,
+        p_title: "Petal Co",
+        p_amount_minor: 50_000,
+        p_allocations: [{ itemId: item, amountMinor: 50_000 }],
+        p_installments: [{ dueOn: "2027-01-15", amountMinor: 50_000 }],
+        p_confirmed: true,
+      }),
+    )) as string;
+    const row = await withSuperuser(
+      async (db) =>
+        (
+          await db.query<{ id: string }>(
+            "select id from public.payment_installments where commitment_id=$1",
+            [commitment],
+          )
+        ).rows[0]!.id,
+    );
+    const restore = (u: TestUser, kind: string, subject: string) =>
+      u.client.rpc("restore_attention", { p_wedding: f.w, p_kind: kind, p_subject: subject });
+    const editorWith = async (area: string) => {
+      const u = await addMember(f.w, "editor", `at-editor-${area}`);
+      await withSuperuser((db) =>
+        db.query(
+          `update public.memberships set permissions = jsonb_build_object($3::text, true) where user_id=$1 and wedding_id=$2`,
+          [u.id, f.w, area],
+        ),
+      );
+      return u;
+    };
+    const items = {
+      guests: ["over_capacity", f.event],
+      vendors: ["venue_unused", venue],
+      budget: ["payment_due", row],
+    } as const;
+    for (const area of ["guests", "vendors", "budget"] as const) {
+      const u = await editorWith(area);
+      for (const [other, [kind, subject]] of Object.entries(items)) {
+        const d = await dismiss(u, f.w, kind, subject);
+        const r = await restore(u, kind, subject);
+        if (other === area) {
+          expect(d.error).toBeNull();
+          expect(r.error).toBeNull();
+        } else {
+          expect(d.error?.code).toBe("42501");
+          expect(r.error?.code).toBe("42501");
+        }
+      }
+    }
+    expect((await dismiss(owner, f.w, "no_such_kind", f.event)).error?.code).toBe("22023");
+    expect((await dismiss(owner, f.w, "seats_released", f.event)).error?.code).toBe("22023");
+    expect((await restore(owner, "no_such_kind", f.event)).error?.code).toBe("22023");
+  });
+
   it("shows reply-derived dismissals to owner and partner only, and the rest to every member", async () => {
     const { f, venue } = await wedding();
     const editor = await addMember(f.w, "editor", "at-editor-v");

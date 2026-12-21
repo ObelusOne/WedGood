@@ -303,6 +303,123 @@ describe("create_proposal", () => {
   });
 });
 
+describe("create_proposal_with_total", () => {
+  function withTotal(user: TestUser, wedding: string, candidate: string, extra = {}) {
+    return user.client.rpc("create_proposal_with_total", {
+      p_wedding: wedding,
+      p_candidate: candidate,
+      p_title: "Saturday package",
+      p_total_minor: 1_850_000,
+      p_total_mode: "fixed",
+      p_total_description: "Quoted total",
+      ...extra,
+    });
+  }
+  async function count(table: "proposals" | "proposal_lines", wedding: string) {
+    const r = await withSuperuser((db) =>
+      db.query<{ count: string }>(`select count(*) from public.${table} where wedding_id=$1`, [
+        wedding,
+      ]),
+    );
+    return Number(r.rows[0]?.count);
+  }
+
+  it("creates the quote and one required, quoted total together", async () => {
+    const w = await createWedding(owner, { cur: "EUR" });
+    const c = await venue(owner, w);
+    const { data, error } = await withTotal(owner, w, c, { p_notes: "Includes the lawn" });
+    expect(error).toBeNull();
+    const id = data as string;
+    expect(await proposalRow(id)).toMatchObject({
+      currency: "EUR",
+      version: 2,
+      notes: "Includes the lawn",
+    });
+    expect(await lineRows(id)).toMatchObject([
+      {
+        description: "Quoted total",
+        cost_mode: "fixed",
+        amount_minor: "1850000",
+        required: true,
+        certainty: "quoted",
+      },
+    ]);
+    // One transaction, one timestamp: compare the actions, not their order.
+    expect((await audit(w, "proposal")).map((a) => a.action).sort()).toEqual([
+      "proposal.created",
+      "proposal.line_added",
+    ]);
+  });
+
+  it("takes a per-guest price and refuses any other mode or a missing amount, writing nothing", async () => {
+    const w = await createWedding(owner);
+    const c = await venue(owner, w);
+    const { data } = await withTotal(owner, w, c, {
+      p_total_minor: 9_550,
+      p_total_mode: "per_guest",
+      p_total_description: "Quoted price per guest",
+    });
+    expect(await lineRows(data as string)).toMatchObject([
+      { cost_mode: "per_guest", amount_minor: "9550" },
+    ]);
+    const before = await count("proposals", w);
+    for (const bad of [
+      { p_total_mode: "percent" },
+      { p_total_mode: "included" },
+      { p_total_minor: null },
+      { p_total_minor: -1 },
+    ])
+      expect((await withTotal(owner, w, c, bad)).error?.code).toBe("22023");
+    expect(await count("proposals", w)).toBe(before);
+  });
+
+  it("is atomic: a total the line rules refuse leaves no quote behind", async () => {
+    const w = await createWedding(owner);
+    const c = await venue(owner, w);
+    // An empty description is refused by add_proposal_line after the quote was inserted.
+    const { error } = await withTotal(owner, w, c, { p_total_description: "   " });
+    expect(error).not.toBeNull();
+    expect(await count("proposals", w)).toBe(0);
+    expect(await count("proposal_lines", w)).toBe(0);
+  });
+
+  it("is idempotent under concurrent replays, and refuses a reused key with a different total", async () => {
+    const w = await createWedding(owner);
+    const c = await venue(owner, w);
+    const key = `quote-total-${randomUUID()}`;
+    const results = await Promise.all(
+      [1, 2, 3, 4].map(() => withTotal(owner, w, c, { p_idempotency_key: key })),
+    );
+    expect(results.every((r) => r.error === null)).toBe(true);
+    expect(new Set(results.map((r) => r.data)).size).toBe(1);
+    expect(await count("proposals", w)).toBe(1);
+    expect(await count("proposal_lines", w)).toBe(1);
+    const diff = await withTotal(owner, w, c, { p_idempotency_key: key, p_total_minor: 1 });
+    expect(diff.error?.code).toBe("23505");
+  });
+
+  it("needs vendor access and stays inside the wedding", async () => {
+    const w = await createWedding(owner);
+    const c = await venue(owner, w);
+    const viewer = await addMember(w, "viewer", "quote-total-viewer");
+    expect((await withTotal(viewer, w, c)).error?.code).toBe("42501");
+    const anon = await anonClient().rpc("create_proposal_with_total", {
+      p_wedding: w,
+      p_candidate: c,
+      p_title: "Saturday package",
+      p_total_minor: 100,
+      p_total_mode: "fixed",
+      p_total_description: "Quoted total",
+    });
+    expect(anon.error).not.toBeNull();
+    const other = await createWedding(owner);
+    const foreign = await venue(owner, other);
+    expect((await withTotal(owner, w, foreign)).error?.code).toBe("42501");
+    expect(await count("proposals", w)).toBe(0);
+    expect(await count("proposals", other)).toBe(0);
+  });
+});
+
 describe("update_proposal, status and archive", () => {
   it("updates, audits only field names, and a no-op does not bump the version", async () => {
     const w = await createWedding(owner);

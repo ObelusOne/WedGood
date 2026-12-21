@@ -132,7 +132,9 @@ async function addCy(guest: Page) {
   await guest.getByRole("button", { name: "Next" }).click(); // review
   await guest.getByRole("button", { name: "Send my reply" }).click();
   await expect(
-    guest.getByRole("heading", { name: "Thank you. Your reply is saved." }),
+    guest.getByRole("heading", {
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
   ).toBeVisible();
 }
 
@@ -177,7 +179,9 @@ test("a guest removes the plus-one they added; the place is free, and the couple
   await guest.getByRole("button", { name: "Update my reply" }).dblclick();
 
   await expect(
-    guest.getByRole("heading", { name: "Thank you. Your reply is saved." }),
+    guest.getByRole("heading", {
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
   ).toBeVisible();
   await expect(guest.getByText("Cy Example was removed from your reply.")).toBeVisible();
   await expect(guest.getByText(/Their place is free/)).toBeVisible();

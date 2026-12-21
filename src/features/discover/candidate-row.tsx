@@ -7,7 +7,7 @@ import { categoryLabel } from "@/domain/candidates/categories";
 import { stageLabel, stageTone } from "@/domain/proposals/stages";
 import { displayHost } from "@/domain/candidates/input";
 import { AvailabilityBadge } from "./availability-badge";
-import { planningFit, type PlanningFitTargets } from "@/domain/candidates/planning-fit";
+import { fitSummary, planningFit, type PlanningFitTargets } from "@/domain/candidates/planning-fit";
 import type { CandidateRecord } from "@/server/candidates/queries";
 import { formatTenths, type VenueRank, type WeightedScore } from "@/domain/venues/scorecard";
 import { FavoriteButton } from "./candidate-actions";
@@ -161,11 +161,7 @@ export function CandidateRow({
       {fit.checks.length > 0 && (
         <details className="relative z-10 min-w-0 open:basis-full">
           <summary className="-my-3 inline-flex min-h-11 cursor-pointer items-center font-semibold text-action-emphasis">
-            {fit.capacityShort
-              ? "Below guest target"
-              : fit.score === null
-                ? "Fit unknown"
-                : `${fit.score}% match · ${fit.known} of ${fit.checks.length} checks known`}
+            {fitSummary(fit)}
           </summary>
           <ul className="mt-1 space-y-1 text-ink-muted">
             {fit.checks.map(({ label, reason }) => (

@@ -7,6 +7,7 @@ import {
   fetchPagesWithPolicy,
   fetchPhotoWithPolicy,
   fetchPublicPage,
+  firstPhotoWithPolicy,
   photoForPageWithPolicy,
   fetchWithPolicy,
   type FetchPolicy,
@@ -297,6 +298,31 @@ describe("website photos", () => {
       mime: "image/png",
     });
     expect(await photoForPageWithPolicy("<title>none</title>", new URL(base), local())).toBeNull();
+  });
+
+  it("tries each link in turn for the import's photo search and stops at the first photo", async () => {
+    const urls = ["/404", "/ok", "/records/venue", "/slow"].map((p) => new URL(p, base));
+    expect(await firstPhotoWithPolicy(urls, local(), 5000)).toEqual({
+      bytes: PNG,
+      mime: "image/png",
+    });
+    expect(
+      await firstPhotoWithPolicy([new URL("/ok", base), new URL("/svg", base)], local(), 5000),
+    ).toBeNull();
+    expect(await firstPhotoWithPolicy([], local(), 5000)).toBeNull();
+  });
+
+  it("keeps the whole search within its time limit, even when a link never answers", async () => {
+    const urls = [new URL("/slow", base), new URL("/records/venue", base)];
+    const started = Date.now();
+    // Each link may take the policy's 1.5 s, but the search as a whole gets 0.4 s.
+    expect(await firstPhotoWithPolicy(urls, local(), 400)).toBeNull();
+    expect(Date.now() - started).toBeLessThan(1200);
+    // With time left after a slow link times out, the next link is still tried.
+    expect(await firstPhotoWithPolicy(urls, local({ timeoutMs: 300 }), 3000)).toEqual({
+      bytes: PNG,
+      mime: "image/png",
+    });
   });
 
   it("ignores pages without a preview and refuses invalid or oversized image bodies", async () => {

@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { MAX_OPTIONS, MIN_OPTIONS } from "@/domain/comparison/evaluate";
-import { usableCount, type CountChoice } from "@/domain/comparison/reprice";
+import { startingCount, usableCount, type CountChoice } from "@/domain/comparison/reprice";
 import { createComparison, type ComparisonActionState } from "@/server/comparisons/actions";
 import { errorOf, Feedback } from "./feedback";
 
@@ -30,24 +30,31 @@ export function SetupForm({
 }) {
   const [state, action, pending] = useTrayActionState(createComparison, idle);
   const err = errorOf(state);
-  // Start from the first event with a number (the server lists the reception first); the count stays
-  // editable. A number typed over it is the couple's own and no longer follows that event.
-  const firstUsable = countChoices.find((c) => usableCount(c.planningNumber));
+  // Start from the first event with a number (the server lists the reception first), or from the
+  // guest target while that event's replies are still below it. The count stays editable. A number
+  // typed over an event's is the couple's own and no longer follows that event.
+  const start = startingCount(countChoices, defaultGuests);
   const [source, setSource] = useState<string>(
-    (err?.values.countEventId as string | undefined) ?? firstUsable?.eventId ?? "",
+    (err?.values.countEventId as string | undefined) ?? start.source,
   );
   const [count, setCount] = useState<string>(
-    (err?.values.guestCount as string | undefined) ??
-      (firstUsable?.planningNumber?.toString() || defaultGuests?.toString() || ""),
+    (err?.values.guestCount as string | undefined) ?? start.count?.toString() ?? "",
   );
   const chosen = countChoices.find((c) => c.eventId === source);
   const followed = chosen && usableCount(chosen.planningNumber) ? chosen : null;
   const edited = followed !== null && count.trim() !== String(followed.planningNumber);
+  const onTarget =
+    source === "" &&
+    start.belowTarget !== null &&
+    defaultGuests !== null &&
+    count.trim() === String(defaultGuests);
   const countHint = followed
     ? edited
       ? `You changed the number, so this comparison will use your number and not follow replies to ${followed.eventName}.`
       : `Taken from replies to ${followed.eventName} today. The comparison keeps this number if replies change; we'll tell you when it's worth repricing.`
-    : "Every option is priced for this same headcount so the totals are comparable.";
+    : onTarget && start.belowTarget
+      ? `Replies to ${start.belowTarget.eventName} count ${start.belowTarget.planningNumber} so far, below your guest target, so this starts from the target. Choose ${start.belowTarget.eventName} to follow its replies instead.`
+      : "Every option is priced for this same headcount so the totals are comparable.";
   const picked = new Set((err?.values.proposalIds as string[] | undefined) ?? []);
   return (
     <form action={action} className="space-y-6" noValidate>
@@ -125,10 +132,12 @@ export function SetupForm({
           </p>
         )}
       </fieldset>
-      <Button type="submit" disabled={pending}>
-        {pending ? "Creating…" : "Start comparing"}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Creating…" : "Start comparing"}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }

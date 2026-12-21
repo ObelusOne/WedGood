@@ -2,7 +2,7 @@
 
 import { startTransition, useActionState, useRef, useState } from "react";
 import { useToast } from "@/components/ui/toast";
-import { useTrayActionState, useTrayClose } from "@/components/ui/tray";
+import { useTrayActionState, useTrayClose, TrayFooter } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
 import { ImpactPreview } from "@/components/ui/impact-preview";
 import { SelectField } from "@/components/ui/select-field";
@@ -80,7 +80,7 @@ export function LinkList({ links }: { links: IssuedLink[] }) {
                 />
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="primary"
                   className="mt-2"
                   onClick={async () => {
                     try {
@@ -134,6 +134,8 @@ export type EventFormValues = {
   invitationsFinal: string;
   /** The event's own IANA zone, or "" to follow the wedding's. */
   timeZone: string;
+  /** "18:00" or "": when it starts on the clock of its zone. Guests see it. */
+  startTime: string;
 };
 export const emptyEvent: EventFormValues = {
   name: "",
@@ -145,6 +147,7 @@ export const emptyEvent: EventFormValues = {
   planOpenPlusOnes: "",
   invitationsFinal: "",
   timeZone: "",
+  startTime: "",
 };
 
 /** The first scheduled agenda item, used to show what a zone change does to the clock. */
@@ -233,6 +236,14 @@ export function EventForm({
           type="date"
           defaultValue={v("localDate")}
           error={errors.localDate}
+        />
+        <TextField
+          label="Start time"
+          hint="Optional. Guests see it with the date, and it goes in their calendar file."
+          name="startTime"
+          type="time"
+          defaultValue={v("startTime")}
+          error={errors.startTime}
         />
         <TextField
           label="Planned attendance"
@@ -330,9 +341,11 @@ export function EventForm({
         </label>
       </fieldset>
       <Feedback state={state} />
-      <Button type="submit" disabled={pending}>
-        {pending ? "Saving…" : submitLabel}
-      </Button>
+      <TrayFooter>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : submitLabel}
+        </Button>
+      </TrayFooter>
     </form>
   );
 }
@@ -359,9 +372,11 @@ export function MealOptionForm({ workspaceId, eventId }: { workspaceId: string; 
         error={errors.name}
       />
       <Feedback state={state} />
-      <Button type="submit" variant="secondary" disabled={pending}>
-        {pending ? "Adding…" : "Add meal choice"}
-      </Button>
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Adding…" : "Add meal choice"}
+        </Button>
+      </TrayFooter>
     </form>
   );
 }
@@ -577,13 +592,15 @@ export function InviteForm({
           />
         </div>
         <Feedback state={state} />
-        <Button type="submit" disabled={pending}>
-          {pending
-            ? "Creating…"
-            : eventRoster
-              ? "Add to event and create links"
-              : "Create invitation links"}
-        </Button>
+        <TrayFooter>
+          <Button type="submit" disabled={pending}>
+            {pending
+              ? "Creating…"
+              : eventRoster
+                ? "Add to event and create links"
+                : "Create invitation links"}
+          </Button>
+        </TrayFooter>
       </form>
       {state.status === "ok" && state.links && <LinkList links={state.links} />}
     </div>
@@ -752,9 +769,11 @@ export function OverrideForm({
           <p className="text-body-md text-action-secondary">{state.message}</p>
         )}
       </div>
-      <Button type="submit" variant="secondary" disabled={pending || checking || !differs}>
-        {pending ? "Saving…" : "Record change"}
-      </Button>
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending || checking || !differs}>
+          {pending ? "Saving…" : "Record change"}
+        </Button>
+      </TrayFooter>
     </form>
   );
 }

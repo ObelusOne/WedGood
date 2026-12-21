@@ -21,3 +21,23 @@ export function formatMinor(amountMinor: number, currency: string, locale = "en-
   const decimal = `${negative ? "-" : ""}${whole}${fraction}` as Intl.StringNumericLiteral;
   return formatter.format(decimal);
 }
+
+/**
+ * The symbol people type amounts with, such as "$" or "€", for a field's prefix (RF-02E). Display
+ * only: an amount is still parsed and stored as integer minor units. A currency with no short
+ * symbol in the locale falls back to its code ("CHF"), which still reads as a unit.
+ */
+export function currencySymbol(currency: string, locale = "en-US"): string {
+  try {
+    const part = new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency,
+      currencyDisplay: "narrowSymbol",
+    })
+      .formatToParts(0)
+      .find((p) => p.type === "currency");
+    return part?.value ?? currency;
+  } catch {
+    return currency;
+  }
+}

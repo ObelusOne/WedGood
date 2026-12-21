@@ -110,7 +110,7 @@ test("choosing a venue replaces the other choice, passes the rest and shows on M
   await expect(tray).toBeHidden();
   await expect(page.getByText(/Marked as chosen\. Nothing is booked yet\./)).toBeVisible();
 
-  const planning = page.getByRole("region", { name: "Planning" });
+  const planning = page.getByRole("region", { name: "Next steps" });
   await expect(planning.getByTestId("chosen-summary")).toContainText("Chosen for: Reception");
   await expect(
     planning.getByRole("link", { name: "Make it the place for Reception" }),
@@ -122,15 +122,26 @@ test("choosing a venue replaces the other choice, passes the rest and shows on M
   ).toBeVisible();
   await expect(planning.getByRole("link", { name: "Record the booking" })).toHaveCount(0);
 
-  await planning.getByLabel("Holding your date until").fill("2099-03-01");
-  await planning.getByRole("button", { name: "Save hold date" }).click();
-  await expect(page.getByText("Held until Mar 1, 2099")).toBeVisible();
+  // The hold sits with the status at the head of the record and saves when a date is picked.
+  const status = page.getByTestId("record-status");
+  await status.getByRole("button", { name: "Status: Chosen" }).click();
+  const planningTray = page.getByRole("dialog", { name: "Planning for Hill House" });
+  await expect(planningTray.getByRole("button", { name: /Save hold date/ })).toHaveCount(0);
+  await planningTray.getByLabel("Holding your date until").fill("2099-03-01");
+  await expect(planningTray).toBeHidden();
+  await expect(status.getByText("Held until Mar 1, 2099")).toBeVisible();
+  // Enter saves a changed date; it never clears the hold through the Clear hold button.
+  await status.getByRole("button", { name: "Status: Chosen" }).click();
+  await planningTray.getByLabel("Holding your date until").fill("2099-04-01");
+  await planningTray.getByLabel("Holding your date until").press("Enter");
+  await expect(planningTray).toBeHidden();
+  await expect(status.getByText("Held until Apr 1, 2099")).toBeVisible();
   await planning.screenshot({ path: "test-results/screenshots/choose-planning.png" });
 
   await page.goto(`/app/${w}/vendors`);
   const chosen = page.getByRole("region", { name: "Chosen, not booked yet" });
   await expect(chosen.getByRole("link", { name: "Hill House", exact: true })).toBeVisible();
-  await expect(chosen).toContainText("Held until Mar 1, 2099");
+  await expect(chosen).toContainText("Held until Apr 1, 2099");
   await expect(
     chosen.getByRole("link", { name: "Record the booking for Hill House" }),
   ).toBeVisible();

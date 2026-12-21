@@ -328,3 +328,80 @@ describe("taskTarget", () => {
     expect(taskTarget({ id: "x", templateKey: null })).toBe("task:x");
   });
 });
+
+describe("Next up for tasks that are late, early or look done (RF-01C, RF-01D)", () => {
+  const task = (over: Partial<NextUpInput["tasks"][number]>): NextUpInput["tasks"][number] => ({
+    id: "t",
+    title: "Task",
+    status: "open",
+    dueDate: "2026-03-01",
+    order: 1,
+    templateKey: null,
+    ...over,
+  });
+
+  it("calls a suggested date that had passed before the task was added a calm catch-up", () => {
+    const [only] = rankNextUp({
+      ...empty,
+      tasks: [task({ dateKind: "relative", addedOn: "2027-01-20" })],
+    });
+    expect(only).toMatchObject({
+      tier: 4,
+      reason: "Suggested for March 1, 2026, before you started. No rush.",
+    });
+    expect(only?.reason).not.toMatch(/overdue/i);
+  });
+
+  it("puts a suggested date that slipped after the task was added below a real deadline", () => {
+    const ranked = rankNextUp({
+      ...empty,
+      tasks: [
+        task({ id: "slip", dateKind: "relative", addedOn: "2026-01-01", dueDate: "2026-12-01" }),
+        task({ id: "fixed", dateKind: "fixed", dueDate: "2026-12-15" }),
+      ],
+    });
+    expect(ranked.map((i) => [i.path, i.tier])).toEqual([
+      ["plan#task-fixed", 1],
+      ["plan#task-slip", 2],
+    ]);
+    expect(ranked[1]?.reason).toBe("Past its suggested date, December 1, 2026.");
+  });
+
+  it("keeps a fixed deadline overdue however recently it was added", () => {
+    const [only] = rankNextUp({
+      ...empty,
+      tasks: [task({ dateKind: "fixed", addedOn: "2027-01-20" })],
+    });
+    expect(only).toMatchObject({ tier: 1, reason: "Overdue since March 1, 2026." });
+  });
+
+  it("says a task looks done rather than that it is overdue, and offers no completion", () => {
+    const [only] = rankNextUp({
+      ...empty,
+      tasks: [
+        task({
+          dateKind: "relative",
+          addedOn: "2026-01-01",
+          looksDone: "Your guest list has started.",
+          templateKey: "draft-guest-list",
+        }),
+      ],
+    });
+    expect(only).toMatchObject({
+      tier: 4,
+      cta: "Review in checklist",
+      reason: "Looks done. Your guest list has started. Mark it complete when you're ready.",
+    });
+  });
+
+  it("a brand-new couple with only catch-up tasks sees no overdue or red-tier work", () => {
+    const ranked = rankNextUp({
+      ...empty,
+      tasks: [
+        task({ id: "a", dueDate: "2026-02-01", dateKind: "relative", addedOn: "2027-01-20" }),
+        task({ id: "b", dueDate: "2026-03-01", dateKind: "relative", addedOn: "2027-01-20" }),
+      ],
+    });
+    expect(ranked.every((i) => i.tier >= 3)).toBe(true);
+  });
+});

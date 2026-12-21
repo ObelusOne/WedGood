@@ -3,7 +3,7 @@
 import { RichNoteField } from "@/components/ui/rich-note-field";
 import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import { CollectionCategoryField } from "@/components/ui/collection-category-field";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
@@ -171,10 +171,12 @@ export function NewBoardForm({
         defaultValue={echoed?.palette ?? ""}
         error={errors.palette}
       />
-      <Button type="submit" disabled={pending}>
-        {pending ? "Creating…" : "Create board"}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Creating…" : "Create board"}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -253,7 +255,7 @@ export function EditBoardForm({
         defaultValue={echoed?.palette ?? palette}
         error={errors.palette}
       />
-      <Button type="submit" variant="secondary" size="sm" disabled={pending}>
+      <Button type="submit" variant="primary" size="sm" disabled={pending}>
         {pending ? "Saving…" : "Save board"}
       </Button>
       <Feedback state={state} />
@@ -354,10 +356,12 @@ export function AddItemForm({
         error={errors.note}
       />
       <VendorSelect vendors={vendors} value={echoed?.candidate ?? ""} error={errors.candidate} />
-      <Button type="submit" variant="secondary" disabled={pending}>
-        {pending ? "Saving…" : kind === "link" ? "Save link" : "Add note"}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Saving…" : kind === "link" ? "Save link" : "Add note"}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -416,10 +420,12 @@ export function UploadImageForm({
       />
       <RightsSelect value={echoed?.rights ?? ""} error={errors.rights} />
       <VendorSelect vendors={vendors} value={echoed?.candidate ?? ""} error={errors.candidate} />
-      <Button type="submit" variant="secondary" disabled={pending}>
-        {pending ? "Uploading…" : "Add image"}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Uploading…" : "Add image"}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -512,7 +518,7 @@ export function EditItemForm({
         value={echoed?.candidate ?? item.candidateId}
         error={errors.candidate}
       />
-      <Button type="submit" variant="secondary" size="sm" disabled={pending}>
+      <Button type="submit" variant="primary" size="sm" disabled={pending}>
         {pending ? "Saving…" : "Save changes"}
       </Button>
       <Feedback state={state} />

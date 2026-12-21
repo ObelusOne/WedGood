@@ -69,11 +69,26 @@ export function partyApplicableSteps(facts: PartyRsvpFacts, draft: PartyDraft): 
   );
 }
 
-/** Review once anyone has answered an open event; the closed summary when nothing is open. */
+/** True when someone on an open event has no saved answer yet. */
+export const hasUnanswered = (e: PartyEventFacts): boolean =>
+  e.members.length === 0 || e.members.some((m) => m.status === "pending");
+
+/**
+ * Where a household lands (RF-03A): the first question while any open event still has someone
+ * unanswered, Review only when everything is answered, and the closed summary when nothing is open.
+ */
 export function partyInitialStep(facts: PartyRsvpFacts): RsvpStep | "closed" {
   const open = openEvents(facts);
   if (open.length === 0) return "closed";
-  return open.some((e) => e.members.some((m) => m.status !== "pending")) ? "review" : "attendance";
+  return open.some(hasUnanswered) ? "attendance" : "review";
+}
+
+/** Open events with someone still unanswered in the draft come first; the order is otherwise kept. */
+export function eventsUnansweredFirst(facts: PartyRsvpFacts, draft: PartyDraft): PartyEventFacts[] {
+  const open = openEvents(facts);
+  const pending = (e: PartyEventFacts) =>
+    e.members.some((m) => !draftOf(draft, e).answers[m.id]?.status);
+  return [...open.filter(pending), ...open.filter((e) => !pending(e))];
 }
 
 export function partyNextStep(facts: PartyRsvpFacts, draft: PartyDraft, from: RsvpStep): RsvpStep {
@@ -303,6 +318,8 @@ export type PartyReviewSection = {
   invitationId: string;
   name: string;
   closed: boolean;
+  /** Someone in an open event still has no answer, so Review offers "Answer now". */
+  unanswered: boolean;
   lines: ReviewLine[];
 };
 
@@ -315,7 +332,7 @@ export function partyReviewSections(
   // A person's notes and stay are shown under the first event that has them, not repeated under each.
   const shown = new Set<string>();
   const shownStay = new Set<string>();
-  return facts.events.map((e) => {
+  const sections = facts.events.map((e) => {
     const byMember = new Map(e.members.map((m) => [m.id, personKeyOf(m)]));
     // A closed event shows what is stored, whatever the screen: nothing in it can be sent.
     const lines = reviewLines(
@@ -342,6 +359,11 @@ export function partyReviewSections(
       }
       return out;
     });
-    return { invitationId: e.invitationId, name: e.name, closed: e.closed, lines };
+    const unanswered = !e.closed && lines.some((l) => l.answer === "No answer yet");
+    return { invitationId: e.invitationId, name: e.name, closed: e.closed, unanswered, lines };
   });
+  // A draft review lists what still needs an answer first; the saved views keep the event order.
+  return mode === "draft"
+    ? [...sections.filter((s) => s.unanswered), ...sections.filter((s) => !s.unanswered)]
+    : sections;
 }

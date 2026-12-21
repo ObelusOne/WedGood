@@ -55,7 +55,7 @@ export function QuickSetForm({
         error={error}
         disabled={pending}
       />
-      <Button type="submit" variant="secondary" size="sm" disabled={pending}>
+      <Button type="submit" variant="primary" size="sm" disabled={pending}>
         {pending ? "Saving…" : "Save"}
       </Button>
     </form>

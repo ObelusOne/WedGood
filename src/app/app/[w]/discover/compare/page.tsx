@@ -5,7 +5,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FileText, Scale, Users } from "lucide-react";
 import { CollectionView, IconTile } from "@/components/ui/collection-view";
-import { ViewToggle } from "@/components/ui/view-toggle";
+import { ViewMenu } from "@/components/ui/view-menu";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadComparisons } from "@/server/comparisons/queries";
 import { pageView } from "@/server/display/view";
@@ -51,12 +51,15 @@ export default async function ComparePage({
       ) : (
         <>
           <div className="flex justify-end">
-            <ViewToggle
-              label="Comparisons view"
-              path={`${base}/discover/compare`}
-              query={query}
-              view={view}
-            />
+            <div className="relative">
+              <ViewMenu
+                placement="auto"
+                label="Comparisons view"
+                path={`${base}/discover/compare`}
+                query={query}
+                view={view}
+              />
+            </div>
           </div>
           <CollectionView
             view={view}

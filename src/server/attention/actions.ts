@@ -2,7 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { ATTENTION_KINDS, isDismissibleKind } from "@/domain/attention/attention";
+import {
+  ATTENTION_CAPABILITY,
+  ATTENTION_KINDS,
+  isDismissibleKind,
+  type AttentionKind,
+} from "@/domain/attention/attention";
 import { ForbiddenError, requireCapability } from "@/server/auth/workspace-guard";
 import { createUserClient } from "@/server/supabase/server";
 import { friendlyAttentionError } from "./errors";
@@ -16,10 +21,16 @@ function fail(message: string): AttentionActionState {
   return { status: "error", message };
 }
 
-/** Owner and partner only. The database checks the same rule; this gives a clear message first. */
-async function authorize(workspaceId: string): Promise<AttentionActionState | null> {
+/**
+ * Whoever manages the area an item is about (ATTENTION_CAPABILITY). The database checks the same
+ * rule; this gives a clear message first.
+ */
+async function authorize(
+  workspaceId: string,
+  kind: AttentionKind,
+): Promise<AttentionActionState | null> {
   try {
-    await requireCapability(workspaceId, "guests.manage");
+    await requireCapability(workspaceId, ATTENTION_CAPABILITY[kind]);
     return null;
   } catch (e) {
     if (e instanceof ForbiddenError) return fail(friendlyAttentionError({ code: "42501" }));
@@ -53,7 +64,7 @@ export async function dismissAttention(
       fingerprint: form.get("fingerprint"),
     });
   if (!parsed.success) return fail("Reload the page and try again.");
-  const denied = await authorize(parsed.data.workspaceId);
+  const denied = await authorize(parsed.data.workspaceId, parsed.data.kind);
   if (denied) return denied;
   const supabase = await createUserClient();
   const { error } = await supabase.rpc("dismiss_attention", {
@@ -84,7 +95,7 @@ export async function restoreAttention(
       subjectId: form.get("subjectId"),
     });
   if (!parsed.success) return fail("Reload the page and try again.");
-  const denied = await authorize(parsed.data.workspaceId);
+  const denied = await authorize(parsed.data.workspaceId, parsed.data.kind);
   if (denied) return denied;
   const supabase = await createUserClient();
   const { error } = await supabase.rpc("restore_attention", {
@@ -107,7 +118,7 @@ export async function handleAttentionItem(
     itemId: form.get("itemId"),
   });
   if (!parsed.success) return fail("Reload the page and try again.");
-  const denied = await authorize(parsed.data.workspaceId);
+  const denied = await authorize(parsed.data.workspaceId, "seats_released");
   if (denied) return denied;
   const supabase = await createUserClient();
   const { error } = await supabase.rpc("handle_attention_item", {

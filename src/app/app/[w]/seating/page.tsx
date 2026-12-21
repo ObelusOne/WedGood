@@ -5,7 +5,7 @@ import { type BadgeTone } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { CollectionView, DateTile, type CollectionItem } from "@/components/ui/collection-view";
-import { ViewToggle } from "@/components/ui/view-toggle";
+import { ViewMenu } from "@/components/ui/view-menu";
 import { todayInZone, type DateOnly } from "@/domain/dates/date-only";
 import type { ListView } from "@/domain/display/view";
 import { eventCountdown } from "@/domain/events/countdown";
@@ -197,7 +197,15 @@ export default async function SeatingIndexPage({
       />
       {events.length > 0 && (
         <div className="flex justify-end">
-          <ViewToggle label="Seating view" path={`${base}/seating`} query={query} view={view} />
+          <div className="relative">
+            <ViewMenu
+              placement="auto"
+              label="Seating view"
+              path={`${base}/seating`}
+              query={query}
+              view={view}
+            />
+          </div>
         </div>
       )}
       {view === "table" && events.length > 0 ? (

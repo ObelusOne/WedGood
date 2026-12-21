@@ -80,6 +80,15 @@ async function setup(label: string) {
   return { owner, w, venue, include };
 }
 
+/** Runs a command from a website finding's "More actions for [need]" menu (menu or phone sheet). */
+async function findingCommand(page: Page, need: string, command: string) {
+  await page.getByRole("button", { name: `More actions for ${need}`, exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: command })
+    .or(page.getByRole("dialog").getByRole("button", { name: command, exact: true }))
+    .click();
+}
+
 test("a comparison prices a need one venue leaves open from the tagged budget cost", async ({
   page,
 }) => {
@@ -227,15 +236,19 @@ test("website findings wait in To check: kept, changed or removed, and an unread
   await expect(tray.getByLabel("Note")).toHaveValue("");
   await tray.getByRole("button", { name: "Close" }).click();
 
+  // Only Looks right shows on a finding; Change and Remove sit in its menu (ADR-052).
+  await expect(page.getByRole("button", { name: "Remove Flowers" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Change Flowers" })).toHaveCount(0);
+
   // Remove: a wrong finding is cleared and goes back to Not set yet.
-  await page.getByRole("button", { name: "Remove Flowers" }).click();
+  await findingCommand(page, "Flowers", "Remove");
   await expect(
     toCheck.getByRole("heading", { name: "To check from their website (1)" }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Set Flowers" })).toBeVisible();
 
   // Change: the tray shows what the site said; saving confirms it, and To check is gone.
-  await page.getByRole("button", { name: "Change Bar and drinks" }).click();
+  await findingCommand(page, "Bar and drinks", "Change");
   tray = page.getByRole("dialog", { name: "Bar and drinks at Lakeside Lodge" });
   await expect(tray).toContainText("Bar service for an additional fee");
   await tray.getByRole("button", { name: "Confirm and save" }).click();

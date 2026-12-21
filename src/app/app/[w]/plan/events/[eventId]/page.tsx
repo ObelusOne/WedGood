@@ -183,7 +183,7 @@ export default async function EventVenuePage({
           {isBooked ? (
             <Badge tone="confirmed">Booked</Badge>
           ) : (
-            <Badge tone="pending">Tentative, not booked yet</Badge>
+            <Badge tone="pending">Tentative</Badge>
           )}
         </div>
 
@@ -192,6 +192,9 @@ export default async function EventVenuePage({
         <div className="space-y-2 text-body-md">
           {staleVenue && (
             <p className="text-danger">This venue is no longer in your saved venues.</p>
+          )}
+          {!isBooked && (
+            <p className="text-ink-muted">Tentative: it isn&apos;t booked until you record it.</p>
           )}
           <p className="break-words">
             <span className="font-semibold">Space: </span>

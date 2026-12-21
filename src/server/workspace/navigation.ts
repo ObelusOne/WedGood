@@ -29,8 +29,9 @@ export function workspaceNavigation(access: WorkspaceAccess): WorkspaceNavItems 
         label: "My team",
         description: "Who you’ve booked, what’s due and what’s still to choose.",
         exact: true,
-        // Venue and vendor records, and the full "All saved" list, still live under /discover.
-        aliases: ["discover"],
+        // Venue and vendor records, and the full "All saved" list, still live under /discover. They
+        // belong to this section; a record page selects Venues or Vendors itself (RF-01B).
+        sectionPaths: ["discover"],
       },
       {
         path: "discover/venues",

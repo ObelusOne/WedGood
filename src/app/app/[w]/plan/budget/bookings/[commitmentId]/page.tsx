@@ -17,6 +17,7 @@ import { minorToMajorInput } from "@/domain/wedding/settings";
 import {
   CancelBookingForm,
   CancellationOwedForm,
+  RestoreCostForm,
   VoidBookingForm,
 } from "@/features/ledger/close-forms";
 import { AttachExistingDocumentForm, UploadForm } from "@/features/documents/document-forms";
@@ -30,11 +31,13 @@ import {
   VoidInvoiceForm,
   VoidPaymentForm,
 } from "@/features/ledger/ledger-forms";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
+import { BookingRecorded } from "@/features/ledger/booking-recorded";
 import { BookingActions, type BookingAction } from "@/features/ledger/booking-actions";
 import { viewCommitment } from "@/features/ledger/view";
 import { cn } from "@/lib/cn";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
-import { loadBudget } from "@/server/budget/queries";
+import { loadBudget, loadRemovedBookingCosts } from "@/server/budget/queries";
 import { loadCandidate, loadCandidates } from "@/server/candidates/queries";
 import { loadEventLocations } from "@/server/events/location";
 import { loadCoverage } from "@/server/inclusions/queries";
@@ -120,6 +123,19 @@ export default async function BookingPage({
     kind === "venue" && showNext ? loadEventLocations(wid) : Promise.resolve(null),
     showNext ? loadCandidates(wid) : Promise.resolve([]),
   ]);
+  // Costs this booking added that were removed with its cancellation: each can be brought back.
+  const removedCosts = isCancelled
+    ? await loadRemovedBookingCosts(
+        wid,
+        ledger.allocations
+          .filter((a) => a.commitmentId === commitment.id)
+          .map((a) => a.budgetItemId),
+      )
+    : [];
+  const createdCosts = v.allocations
+    .map((a) => budget.items.find((i) => i.id === a.budgetItemId))
+    .filter((i): i is NonNullable<typeof i> => i !== undefined && i.origin === "booking")
+    .map((i) => ({ id: i.id, name: i.name }));
   const itemName = (id: string) => budget.items.find((i) => i.id === id)?.name ?? "A removed cost";
 
   // History: this booking's earlier versions, newest first, and what replaced it (if anything).
@@ -304,7 +320,7 @@ export default async function BookingPage({
     : null;
   const scheduleRow = (r: (typeof v.schedule.rows)[number]) => (
     <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-      <span className="text-body-lg">
+      <span className="text-body-md">
         {r.label ? `${r.label} · ` : ""}
         {dateText(r.dueOn)}
       </span>
@@ -442,12 +458,8 @@ export default async function BookingPage({
                   (sum, r) => sum + (r.amountMinor - r.coveredMinor),
                   0,
                 )}
-                createdCosts={v.allocations
-                  .map((a) => budget.items.find((i) => i.id === a.budgetItemId))
-                  .filter(
-                    (i): i is NonNullable<typeof i> => i !== undefined && i.origin === "booking",
-                  )
-                  .map((i) => ({ id: i.id, name: i.name }))}
+                createdCosts={createdCosts}
+                otherCostCount={v.allocations.length - createdCosts.length}
                 placedEvents={
                   kind === "venue" && candidate
                     ? eventLabels
@@ -498,18 +510,15 @@ export default async function BookingPage({
   const hasHistory = earlier.length > 0 || replacedBy !== undefined;
 
   return (
-    <div className="max-w-3xl space-y-6 md:space-y-8">
-      <header
-        className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-3"
-        data-testid="booking-header"
-      >
-        <div className="min-w-0 flex-1 basis-72 space-y-2">
-          <div className="min-w-0">
-            <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-              {commitment.title}
-            </h1>
-            {(candidate || commitment.signedOn) && (
-              <p className="flex flex-wrap items-center gap-x-2 text-body-sm wrap-anywhere text-ink-muted">
+    <PageTemplate
+      kind="reading"
+      header={
+        <PageHeader
+          testId="booking-header"
+          title={commitment.title}
+          detail={
+            (candidate || commitment.signedOn) && (
+              <p className="flex flex-wrap items-center gap-x-2">
                 {candidate && (
                   <Link
                     href={`${base}/discover/${candidate.id}`}
@@ -521,24 +530,27 @@ export default async function BookingPage({
                 {candidate && commitment.signedOn && <span aria-hidden="true">·</span>}
                 {commitment.signedOn && <span>Signed {dateText(commitment.signedOn)}</span>}
               </p>
-            )}
-          </div>
-          <ul className="flex flex-wrap gap-2" aria-label="Status" data-testid="booking-status">
-            <li>
-              <Badge tone={header.status.tone}>{header.status.label}</Badge>
-            </li>
-            {header.alerts.map((a) => (
-              <li key={a.key} data-testid={`alert-${a.key}`}>
-                <Badge tone={a.tone} sentence>
-                  {a.text}
-                </Badge>
+            )
+          }
+          meta={
+            <ul className="flex flex-wrap gap-2" aria-label="Status" data-testid="booking-status">
+              <li>
+                <Badge tone={header.status.tone}>{header.status.label}</Badge>
               </li>
-            ))}
-          </ul>
-        </div>
-        <BookingActions name={commitment.title} primary={primary} groups={menuGroups} />
-      </header>
-
+              {header.alerts.map((a) => (
+                <li key={a.key} data-testid={`alert-${a.key}`}>
+                  <Badge tone={a.tone} sentence>
+                    {a.text}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          }
+          action={<BookingActions name={commitment.title} primary={primary} groups={menuGroups} />}
+        />
+      }
+    >
+      <BookingRecorded commitmentId={commitment.id} />
       {isActive && (
         <Card as="section" aria-labelledby="standing" className="space-y-4">
           <h2 id="standing" className="sr-only">
@@ -691,6 +703,37 @@ export default async function BookingPage({
             Cancelled{closedOn && ` on ${closedOn}`}.
             {commitment.closeReason ? ` ${commitment.closeReason}` : ""}
           </p>
+          {removedCosts.length > 0 && (
+            <div
+              className="space-y-2 border-t border-border-hairline pt-4"
+              data-testid="removed-costs"
+            >
+              <h3 className="text-label-lg font-semibold">Costs removed with this booking</h3>
+              <p className="text-body-sm text-ink-muted">
+                {canEdit
+                  ? "Bring one back to plan a replacement. It counts in your forecast again as a planned cost."
+                  : "They no longer count in your budget."}
+              </p>
+              <ul className="divide-y divide-border-hairline">
+                {removedCosts.map((c) => (
+                  <li
+                    key={c.id}
+                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2"
+                  >
+                    <span className="min-w-0 wrap-anywhere">{c.name}</span>
+                    {canEdit && (
+                      <RestoreCostForm
+                        workspaceId={wid}
+                        commitmentId={commitment.id}
+                        itemId={c.id}
+                        name={c.name}
+                      />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </Card>
       )}
 
@@ -779,7 +822,7 @@ export default async function BookingPage({
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                     <span
                       className={
-                        p.voided ? "text-body-lg text-ink-muted line-through" : "text-body-lg"
+                        p.voided ? "text-body-md text-ink-muted line-through" : "text-body-md"
                       }
                     >
                       {dateText(p.paidOn)} · {p.kind === "refund" ? "Refund" : "Payment"}
@@ -850,7 +893,7 @@ export default async function BookingPage({
                         <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                           <span
                             className={
-                              i.voided ? "text-body-lg text-ink-muted line-through" : "text-body-lg"
+                              i.voided ? "text-body-md text-ink-muted line-through" : "text-body-md"
                             }
                           >
                             {i.number ? `Invoice ${i.number}` : "Invoice"}
@@ -1031,7 +1074,7 @@ export default async function BookingPage({
           </Card>
         </Section>
       )}
-    </div>
+    </PageTemplate>
   );
 }
 
@@ -1085,7 +1128,7 @@ function Figure({ label, value, note }: { label: string; value: string; note?: s
   return (
     <div className="min-w-0 space-y-1">
       <dt className="text-label-lg text-ink-muted">{label}</dt>
-      <dd className="text-body-lg font-semibold tabular-nums sm:font-serif sm:text-headline-sm sm:font-normal">
+      <dd className="text-body-md font-semibold tabular-nums sm:font-serif sm:text-headline-sm sm:font-normal">
         {value}
       </dd>
       {note && <dd className="text-body-sm text-ink-muted">{note}</dd>}

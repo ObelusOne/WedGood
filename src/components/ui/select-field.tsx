@@ -1,9 +1,11 @@
 import { CircleAlert } from "lucide-react";
-import { useId, type ComponentProps } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 type SelectFieldProps = Omit<ComponentProps<"select">, "id"> & {
   label: string;
+  /** Beside the label, on its right (such as a `SavedMark`). */
+  labelAction?: ReactNode;
   hint?: string | undefined;
   error?: string | undefined;
 };
@@ -11,6 +13,7 @@ type SelectFieldProps = Omit<ComponentProps<"select">, "id"> & {
 /** Labelled native select mirroring TextField (native control = best a11y on mobile). */
 export function SelectField({
   label,
+  labelAction,
   hint,
   error,
   className,
@@ -24,10 +27,13 @@ export function SelectField({
   const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
   return (
     <div className={cn("space-y-1.5", className)}>
-      <label htmlFor={id} className="block text-label-lg font-semibold text-ink">
-        {label}
-        {required && <span className="font-normal text-ink-muted"> (required)</span>}
-      </label>
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <label htmlFor={id} className="block text-label-lg font-semibold text-ink">
+          {label}
+          {required && <span className="font-normal text-ink-muted"> (required)</span>}
+        </label>
+        {labelAction}
+      </div>
       <select
         id={id}
         required={required}
@@ -42,7 +48,7 @@ export function SelectField({
         {children}
       </select>
       {hint && (
-        <p id={hintId} className="text-body-sm italic text-ink-muted">
+        <p id={hintId} className="text-body-sm text-ink-muted">
           {hint}
         </p>
       )}

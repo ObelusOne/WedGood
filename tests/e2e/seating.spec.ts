@@ -163,7 +163,7 @@ test("owner builds a plan: tables, capacity, queue, meals, finalize, stale after
   await chart.click();
   await expect(page).toHaveURL(chartPath);
   const breadcrumbs = page.getByRole("navigation", { name: "Breadcrumb" });
-  await expect(breadcrumbs.getByRole("link", { name: "Event details" })).toHaveAttribute(
+  await expect(breadcrumbs.getByRole("link", { name: "Reception", exact: true })).toHaveAttribute(
     "href",
     eventPath,
   );

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { RichNoteField } from "@/components/ui/rich-note-field";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import { MAX_CRITERIA, MAX_WEIGHT, type Criterion } from "@/domain/comparison/evaluate";
@@ -113,10 +113,12 @@ export function SettingsForm({
           </span>
         </span>
       </label>
-      <Button type="submit" variant="secondary" disabled={pending}>
-        {pending ? "Saving…" : "Save settings"}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Saving…" : "Save settings"}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -165,10 +167,12 @@ export function RatingsForm({
           {err.fieldErrors.ratings}
         </p>
       )}
-      <Button type="submit" variant="secondary" disabled={pending}>
-        {pending ? "Saving…" : "Save ratings"}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Saving…" : "Save ratings"}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }

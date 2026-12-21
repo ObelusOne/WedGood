@@ -56,11 +56,9 @@ async function toReview(page: Page, path: string) {
     .check();
   await page.getByRole("button", { name: "Next" }).click();
   // UX-07: the optional notes step comes next for anyone attending; skip it.
-  await expect(
-    page.getByRole("heading", { level: 2, name: /Anything we should know/ }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /Dietary and access/ })).toBeVisible();
   await page.getByRole("button", { name: "Next" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: /Check your reply/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /Check and send/ })).toBeVisible();
 }
 
 test("reply-by closes at the end of the day in the event's zone and is shown on that clock", async ({

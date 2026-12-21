@@ -72,7 +72,10 @@ test("start the suggested checklist, once, and see it on the dashboard", async (
     page.getByRole("heading", { name: "Start with a suggested checklist" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Add the suggested checklist" }).click();
-  await expect(page.getByRole("heading", { name: "Coming up" })).toBeVisible();
+  // Dated tasks sit under their month (RF-07B).
+  await expect(
+    page.getByRole("heading", { level: 2, name: /^[A-Z][a-z]+ \d{4}/ }).first(),
+  ).toBeVisible();
   const added = await taskCount(wedding);
   expect(added).toBeGreaterThan(15);
   await expect(page.getByText(`0 of ${added} done`)).toBeVisible();
@@ -203,7 +206,10 @@ test("changing the wedding date moves nothing until the preview is reviewed and 
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/plan`);
   await page.getByRole("button", { name: "Add the suggested checklist" }).click();
-  await expect(page.getByRole("heading", { name: "Coming up" })).toBeVisible();
+  // Dated tasks sit under their month (RF-07B).
+  await expect(
+    page.getByRole("heading", { level: 2, name: /^[A-Z][a-z]+ \d{4}/ }).first(),
+  ).toBeVisible();
   // A task whose date the couple chose (e.g. a contract deadline) is fixed.
   await page.getByRole("button", { name: "Add a task" }).click();
   await page.getByLabel(/^Task/).fill("Venue deposit due");

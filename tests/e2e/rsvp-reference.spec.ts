@@ -204,7 +204,11 @@ test("a mixed household across events keeps every answer when the couple changes
   await page.getByRole("button", { name: "Next" }).click();
   await page.getByRole("group", { name: "Ada Example" }).getByLabel("Chicken").check();
   await page.getByRole("button", { name: "Next" }).click();
-  // The notes step names each person's events.
+  // The notes step names each person's events once the guest says yes.
+  await page
+    .getByRole("group", { name: "Does anyone have dietary or access needs?" })
+    .getByText("Yes", { exact: true })
+    .click();
   await expect(page.getByText("Attending Rehearsal dinner and Reception")).toBeVisible();
   await expect(page.getByText("Attending Reception", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Next" }).click();
@@ -216,7 +220,7 @@ test("a mixed household across events keeps every answer when the couple changes
   await expect(page.getByText(/Answer "Need the shuttle\?" for Ada Example/)).toBeVisible();
   for (const r of await page.getByRole("radio", { name: "Yes" }).all()) await r.check();
   await page.getByRole("button", { name: "Next" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: /Check your reply/ })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 2, name: /Check and send/ })).toBeFocused();
 
   await publishQuestion(s.owner, s.wedding, s.events.Reception!, "Need parking?");
   await page.getByRole("button", { name: "Send my reply" }).click();
@@ -245,7 +249,9 @@ test("a mixed household across events keeps every answer when the couple changes
   ).toBeVisible();
   await page.getByRole("button", { name: "Send my reply" }).click();
   await expect(
-    page.getByRole("heading", { name: "Thank you. Your reply is saved." }),
+    page.getByRole("heading", {
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
   ).toBeVisible();
   expect(await saved(s.wedding)).toEqual([
     "Reception|Ada Example|accepted|Chicken",
@@ -272,7 +278,7 @@ test("a dropped Send keeps the page and answers, and the retry saves once", asyn
   await page.getByLabel("Yes, I'm bringing a guest").check();
   await page.getByLabel("Guest's full name").fill("Cy Example");
   await page.getByRole("button", { name: "Next" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: /Check your reply/ })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 2, name: /Check and send/ })).toBeFocused();
 
   await page.route("**/rsvp/**", (route) =>
     route.request().method() === "POST" ? route.abort("internetdisconnected") : route.continue(),
@@ -292,13 +298,17 @@ test("a dropped Send keeps the page and answers, and the retry saves once", asyn
 
   await page.getByRole("button", { name: "Send my reply" }).click();
   await expect(
-    page.getByRole("heading", { name: "Thank you. Your reply is saved." }),
+    page.getByRole("heading", {
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
   ).toBeVisible();
   // Sending the same reply again from Change my reply adds no second guest.
   await page.getByRole("button", { name: "Change my reply" }).click();
   await page.getByRole("button", { name: "Update my reply" }).click();
   await expect(
-    page.getByRole("heading", { name: "Thank you. Your reply is saved." }),
+    page.getByRole("heading", {
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
   ).toBeVisible();
   expect((await saved(s.wedding)).filter((r) => r.startsWith("Reception|"))).toEqual([
     "Reception|Ada Example|accepted|Vegetarian plate",

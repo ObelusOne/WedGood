@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { RichNoteField } from "@/components/ui/rich-note-field";
 import { TextField } from "@/components/ui/text-field";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import {
   archiveVenueSpace,
   saveVenueSpace,
@@ -87,9 +87,11 @@ export function SpaceForm({
           </p>
         )}
       </div>
-      <Button type="submit" disabled={pending}>
-        {pending ? "Saving…" : space ? "Save space" : "Add space"}
-      </Button>
+      <TrayFooter>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : space ? "Save space" : "Add space"}
+        </Button>
+      </TrayFooter>
     </form>
   );
 }

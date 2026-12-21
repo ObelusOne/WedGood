@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import { cn } from "@/lib/cn";
 import { initials } from "@/domain/seating/seats";
 import { Feedback, Hidden } from "@/features/events/event-forms";
@@ -255,9 +255,11 @@ function OccupiedSeat({
             </option>
           ))}
         </SelectField>
-        <Button type="submit" variant="secondary" disabled={swapping || neighbours.length === 0}>
-          Swap places
-        </Button>
+        <TrayFooter>
+          <Button type="submit" variant="primary" disabled={swapping || neighbours.length === 0}>
+            Swap places
+          </Button>
+        </TrayFooter>
       </form>
 
       <form action={moveAction} className="space-y-2" noValidate>
@@ -277,9 +279,11 @@ function OccupiedSeat({
             </option>
           ))}
         </SelectField>
-        <Button type="submit" variant="secondary" disabled={moving || emptySeats.length === 0}>
-          Move to that seat
-        </Button>
+        <TrayFooter>
+          <Button type="submit" variant="primary" disabled={moving || emptySeats.length === 0}>
+            Move to that seat
+          </Button>
+        </TrayFooter>
       </form>
 
       <form action={clearAction}>
@@ -348,9 +352,11 @@ function EmptySeat({
           </optgroup>
         )}
       </SelectField>
-      <Button type="submit" variant="secondary" disabled={pending || none}>
-        Put in seat {seat}
-      </Button>
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending || none}>
+          Put in seat {seat}
+        </Button>
+      </TrayFooter>
     </form>
   );
 }

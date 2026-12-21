@@ -31,8 +31,8 @@ export function seatingProgress(input: {
   if (state === "stale") return { tone: "pending", label: "Out of date", summary };
   if (state === "current") return { tone: "confirmed", label: "Finalized", summary };
   if (tableCount === 0) return { tone: "neutral", label: "Add tables", summary };
-  if (totals.accepted === 0) return { tone: "neutral", label: "Waiting for replies", summary };
+  if (totals.accepted === 0) return { tone: "neutral", label: "Waiting", summary };
   if (totals.unassignedAccepted > 0)
     return { tone: "pending", label: `${totals.unassignedAccepted} to seat`, summary };
-  return { tone: "info", label: "Ready to finalize", summary };
+  return { tone: "info", label: "Ready", summary };
 }

@@ -36,9 +36,7 @@ export function DifferencesScope({
               aria-hidden="true"
               className={cn(
                 "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors motion-reduce:transition-none",
-                only
-                  ? "border-action-secondary bg-action-secondary"
-                  : "border-border-control bg-surface-sunken",
+                only ? "border-selected bg-selected" : "border-border-control bg-surface-sunken",
               )}
             >
               <span

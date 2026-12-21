@@ -28,6 +28,10 @@ export function friendlyLedgerError(error: { code?: string; message?: string }):
         return "Check the deposit: an amount above zero, paid today or earlier.";
       if (m.includes("cost is booked"))
         return "That cost is covered by a booking now. Record the payment on the booking instead.";
+      if (m.includes("category removed"))
+        return "Its budget category was removed. Add the category again, then bring the cost back.";
+      if (m.includes("too many costs"))
+        return "Your budget already has 300 costs. Remove one first, then bring this back.";
       if (m.includes("cost not available"))
         return "One of those costs is no longer available. Reload and choose again.";
       if (m.includes("allocations must add up"))

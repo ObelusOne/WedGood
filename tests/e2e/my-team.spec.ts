@@ -100,6 +100,8 @@ test("My team shows the booking and what's still to choose, with tabs across the
 }) => {
   const { owner, w } = await setup("my-team");
   await signIn(page, owner);
+  // The tab row is the phone and tablet chooser; on desktop the sidebar lists these pages (RF-06B).
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/app/${w}/vendors`);
 
   const tabs = page.getByRole("navigation", { name: "Vendors", exact: true });
@@ -139,9 +141,12 @@ test("My team shows the booking and what's still to choose, with tabs across the
   await rail.getByRole("button", { name: "Plan pages" }).click();
   await rail.getByRole("link", { name: "Mood boards" }).click();
   await expect(page).toHaveURL(`/app/${w}/design`);
-  await expect(
-    page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("listitem"),
-  ).toHaveText(["Home", "Plan", "Mood boards"]);
+  // A Plan page: the sidebar is the one control, so there is no trail at section level (RF-06B).
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveCount(0);
+  await expect(rail.getByRole("link", { name: "Mood boards" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });
 
 test("My team starts empty, fits a phone and passes axe", async ({ page }) => {

@@ -16,7 +16,7 @@ export function RedeemForm({ token }: { token: string }) {
           </p>
         )}
       </div>
-      <Button type="submit" variant="emphasis" disabled={pending} className="w-full">
+      <Button type="submit" variant="primary" disabled={pending} className="w-full">
         {pending ? "Joining…" : "Join this wedding"}
       </Button>
     </form>

@@ -16,6 +16,8 @@ export type EventRecord = {
   invitationsFinal: boolean;
   /** The event's own zone; null follows the wedding's. */
   timeZone: string | null;
+  /** "18:00" on the event's clock when the couple set a start time; guests see it (RF-03C). */
+  startTime: string | null;
   version: number;
 };
 export type MealOptionRecord = {
@@ -108,10 +110,11 @@ type EventRow = {
   plan_open_plus_ones: boolean;
   invitations_final: boolean;
   time_zone: string | null;
+  start_time: string | null;
   version: number;
 };
 const EVENT_COLUMNS =
-  "id, name, kind, local_date, target_attendance, capacity, planning_basis, plan_open_plus_ones, invitations_final, time_zone, version";
+  "id, name, kind, local_date, target_attendance, capacity, planning_basis, plan_open_plus_ones, invitations_final, time_zone, start_time, version";
 
 function mapEvent(e: EventRow): EventRecord {
   return {
@@ -125,6 +128,8 @@ function mapEvent(e: EventRow): EventRecord {
     planOpenPlusOnes: e.plan_open_plus_ones,
     invitationsFinal: e.invitations_final,
     timeZone: e.time_zone,
+    // The database returns "18:00:00"; the minute is all that is stored.
+    startTime: e.start_time ? e.start_time.slice(0, 5) : null,
     version: e.version,
   };
 }

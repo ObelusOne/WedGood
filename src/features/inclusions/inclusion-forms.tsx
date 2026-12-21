@@ -1,14 +1,15 @@
 "use client";
 
 import { CircleAlert } from "lucide-react";
-import { useActionState, useEffect, useId, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { RemoveRecordButton } from "@/components/ui/remove-record-button";
 import { SelectField } from "@/components/ui/select-field";
 import { TextAreaField } from "@/components/ui/text-area-field";
 import { TextField } from "@/components/ui/text-field";
 import { useToast } from "@/components/ui/toast";
-import { useTrayActionState } from "@/components/ui/tray";
+import { TrayButton, useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import { needsPrice } from "@/domain/inclusions/inclusions";
 import {
   INCLUSION_STATUSES,
@@ -130,7 +131,7 @@ export function NeedForm({
           {INCLUSION_STATUSES.map((s) => (
             <label
               key={s.value}
-              className="flex min-h-11 cursor-pointer items-start gap-3 rounded-control border border-border-control bg-surface p-3 has-checked:border-action-secondary has-checked:bg-surface-muted has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
+              className="flex min-h-11 cursor-pointer items-start gap-3 rounded-control border border-border-control bg-surface p-3 has-checked:border-action-primary has-checked:bg-selected-subtle has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
             >
               <input
                 type="radio"
@@ -374,7 +375,7 @@ export function WeddingNeedForm({
           {options.map((o) => (
             <label
               key={o.value}
-              className="flex min-h-11 cursor-pointer items-start gap-3 rounded-control border border-border-control bg-surface p-3 has-checked:border-action-secondary has-checked:bg-surface-muted has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
+              className="flex min-h-11 cursor-pointer items-start gap-3 rounded-control border border-border-control bg-surface p-3 has-checked:border-action-primary has-checked:bg-selected-subtle has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
             >
               <input
                 type="radio"
@@ -401,17 +402,20 @@ export function WeddingNeedForm({
         error={errors.note}
       />
       <Feedback state={state} pending={pending} />
-      <Button type="submit" variant="primary" disabled={pending}>
-        Save
-      </Button>
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          Save
+        </Button>
+      </TrayFooter>
     </form>
   );
 }
 
 /**
- * Keep or remove one need read from their website, without opening the tray. Keeping saves it as it
- * is (status, quantity and note unchanged, price untouched), which confirms it; removing clears it.
- * `change` is the tray for adjusting it first, placed between the two.
+ * Keep, change or remove one need read from their website. Keeping saves it as it is (status,
+ * quantity and note unchanged, price untouched), which confirms it; removing clears it. "Looks
+ * right" is the one visible button, quiet so a list of findings doesn't read as a row of approvals
+ * (ADR-052); Change (a tray) and Remove sit in "More actions for [need]".
  */
 export function FindingActions({
   workspaceId,
@@ -423,7 +427,8 @@ export function FindingActions({
   quantity,
   note,
   canRemove,
-  change,
+  changeTitle,
+  changeForm,
 }: {
   workspaceId: string;
   candidateId: string;
@@ -435,10 +440,14 @@ export function FindingActions({
   note: string | null;
   /** False when items were added to it, so they're only cleared from the tray, with a confirm. */
   canRemove: boolean;
-  change: ReactNode;
+  /** The Change tray's title and form, opened from the menu. */
+  changeTitle: string;
+  changeForm: ReactNode;
 }) {
   const [kept, keep, keeping] = useActionState(saveInclusion, idle);
   const [removed, remove, removing] = useActionState(removeInclusion, idle);
+  const [changing, setChanging] = useState(false);
+  const removeForm = useRef<HTMLFormElement>(null);
   const { toast } = useToast();
   const done = kept.status === "ok" ? "kept" : removed.status === "ok" ? "removed" : null;
   // The row leaves the list on success: say what happened and put focus somewhere that stays.
@@ -471,7 +480,7 @@ export function FindingActions({
           <input type="hidden" name="note" value={note ?? ""} />
           <Button
             type="submit"
-            variant="secondary"
+            variant="outline"
             size="sm"
             disabled={busy}
             aria-label={`Looks right: keep ${needLabel}`}
@@ -479,21 +488,36 @@ export function FindingActions({
             {keeping ? "Keeping…" : "Looks right"}
           </Button>
         </form>
-        {change}
         {canRemove && (
-          <form action={remove} className="contents">
+          <form ref={removeForm} action={remove} className="hidden">
             {fields}
-            <Button
-              type="submit"
-              variant="quiet"
-              size="sm"
-              disabled={busy}
-              aria-label={`Remove ${needLabel}`}
-            >
-              {removing ? "Removing…" : "Remove"}
-            </Button>
           </form>
         )}
+        {removing && <span className="text-body-sm text-ink-muted">Removing…</span>}
+        <ActionMenu
+          name={needLabel}
+          groups={[
+            [{ key: "change", label: "Change", onSelect: () => setChanging(true) }],
+            canRemove
+              ? [
+                  {
+                    key: "remove",
+                    label: "Remove",
+                    tone: "danger" as const,
+                    onSelect: () => removeForm.current?.requestSubmit(),
+                  },
+                ]
+              : [],
+          ]}
+        />
+        <TrayButton
+          title={changeTitle}
+          trigger={() => null}
+          isOpen={changing}
+          onClosed={() => setChanging(false)}
+        >
+          {changeForm}
+        </TrayButton>
       </div>
       <div aria-live="polite" className="text-body-sm">
         {error && (

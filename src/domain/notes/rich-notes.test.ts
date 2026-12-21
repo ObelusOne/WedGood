@@ -26,3 +26,21 @@ describe("rich discovery notes", () => {
     }
   });
 });
+
+describe("plainNote line breaks", () => {
+  it("turns a break into one new line and a block into its own line", () => {
+    expect(plainNote(RICH_NOTE_PREFIX + "<b>No nuts</b><br>Vegetarian")).toBe(
+      "No nuts\nVegetarian",
+    );
+    expect(plainNote(RICH_NOTE_PREFIX + "<div>First</div><div>Second</div>")).toBe("First\nSecond");
+    expect(plainNote(RICH_NOTE_PREFIX + "Intro<ul><li>One</li><li><i>Two</i></li></ul>Done")).toBe(
+      "Intro\nOne\nTwo\nDone",
+    );
+  });
+
+  it("keeps a blank line the editor showed, and leaves plain text alone", () => {
+    expect(plainNote(RICH_NOTE_PREFIX + "<div>a</div><div><br></div><div>b</div>")).toBe("a\n\nb");
+    expect(plainNote("Two\nlines, <b>literal</b>")).toBe("Two\nlines, <b>literal</b>");
+    expect(plainNote("")).toBe("");
+  });
+});

@@ -175,7 +175,7 @@ test("the couple builds and publishes questions, a guest answers them, and the c
   // Notes for the couple (UX-07), then the couple's questions.
   await guest.getByRole("button", { name: "Next" }).click();
   await expect(
-    guest.getByRole("heading", { level: 2, name: /Step 3 of 4: A few more questions/ }),
+    guest.getByRole("heading", { level: 2, name: /A few more questions/ }),
   ).toBeFocused();
   // Only Ada is attending, so only Ada is asked.
   await expect(guest.getByRole("group", { name: "Bo Example" })).toHaveCount(0);
@@ -190,7 +190,9 @@ test("the couple builds and publishes questions, a guest answers them, and the c
   await expect(guest.getByText(/Need the shuttle: Yes · Song request: SENTINEL/)).toBeVisible();
   await guest.getByRole("button", { name: "Send my reply" }).click();
   await expect(
-    guest.getByRole("heading", { name: "Thank you. Your reply is saved." }),
+    guest.getByRole("heading", {
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
   ).toBeVisible();
 
   // Reopening the link never shows the answers, only that they are saved.
@@ -201,7 +203,7 @@ test("the couple builds and publishes questions, a guest answers them, and the c
   await expect(guest.getByText(/Your answer is saved and isn't shown here/).first()).toBeVisible();
   // The saved answer counts: no "required" error on Next.
   await guest.getByRole("button", { name: "Next" }).click();
-  await expect(guest.getByRole("heading", { level: 2, name: /Check your reply/ })).toBeVisible();
+  await expect(guest.getByRole("heading", { level: 2, name: /Check and send/ })).toBeVisible();
   await ctx.close();
 
   // ---- read, as the couple

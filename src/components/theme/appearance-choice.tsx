@@ -17,7 +17,7 @@ const HINTS: Record<ThemePreference, string> = {
 };
 
 const choice =
-  "flex min-h-12 cursor-pointer items-start gap-3 rounded-control border border-border-control bg-surface px-4 py-3 text-body-md text-ink has-[:checked]:border-action-secondary has-[:checked]:bg-action-secondary-subtle";
+  "flex min-h-12 cursor-pointer items-start gap-3 rounded-control border border-border-control bg-surface px-4 py-3 text-body-md text-ink has-[:checked]:border-action-primary has-[:checked]:bg-selected-subtle";
 
 /** Light, dark or match the device, applied as soon as it is chosen (ADR-041). */
 export function AppearanceChoice() {

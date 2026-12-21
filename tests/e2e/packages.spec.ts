@@ -131,7 +131,7 @@ test("preview, create, download PDF and CSV, then notice the plan changed", asyn
 
   await page.getByRole("button", { name: "Create package" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Caterer brief");
-  await expect(page.getByText("Matches your plan").first()).toBeVisible();
+  await expect(page.getByText("Current").first()).toBeVisible();
 
   const base = page.url();
   const pdf = await page.request.get(`${base}/download?format=pdf`);
@@ -160,7 +160,7 @@ test("preview, create, download PDF and CSV, then notice the plan changed", asyn
     p_starts_at: "2027-06-12T23:00:00Z",
   });
   await page.reload();
-  await expect(page.getByText("Plan has changed").first()).toBeVisible();
+  await expect(page.getByText("Out of date").first()).toBeVisible();
   await expect(page.getByText("A brand new agenda item")).toHaveCount(0);
   const after = await page.request.get(`${base}/download?format=pdf`);
   expect(
@@ -170,7 +170,7 @@ test("preview, create, download PDF and CSV, then notice the plan changed", asyn
   ).toBe(before);
 
   await page.goto(`/app/${wedding}/plan/packages`);
-  await expect(page.getByText("Plan has changed")).toBeVisible();
+  await expect(page.getByText("Out of date")).toBeVisible();
   await expect(page.getByRole("link", { name: /^Download PDF/ })).toBeVisible();
 });
 

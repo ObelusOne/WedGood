@@ -164,7 +164,12 @@ test("compact rows: title, completion, owner and due date; first screen; axe and
     await page.setViewportSize({ width, height });
     await page.goto(`/app/${w}/plan`);
     await expect(page.getByRole("heading", { level: 1, name: "Checklist" })).toBeVisible();
-    await expect(page.getByTestId("checklist-progress")).toHaveText(/^0 of 7 done · 3 overdue$/);
+    // One real deadline is late. The two suggested tasks were already past their dates when the
+    // checklist was added, so they are Catch up and not counted (RF-01D).
+    await expect(page.getByTestId("checklist-progress")).toHaveText(
+      /^0 of 7 done · 1 past their date · 2 to catch up$/,
+    );
+    await expect(page.getByRole("heading", { name: /^Catch up/ })).toBeVisible();
     for (const el of [
       page.getByRole("button", { name: "Add a task" }),
       page.getByRole("button", { name: "Checklist actions" }),
@@ -356,7 +361,7 @@ test("a related record and an event return to the same filtered checklist row", 
   await page.goto(`/app/${w}/plan`);
   await row(page, ids.shuttle).getByRole("link", { name: "Reception" }).click();
   await page.waitForURL(/\/plan\/events\//);
-  await expect(crumbs.getByRole("listitem")).toHaveText(["Home", "Checklist", "Event details"]);
+  await expect(crumbs.getByRole("listitem")).toHaveText(["Home", "Checklist", "Reception"]);
   await crumbs.getByRole("link", { name: "Checklist" }).click();
   await page.waitForURL((u) => u.pathname.endsWith("/plan") && u.hash === `#task-${ids.shuttle}`);
 
@@ -365,12 +370,7 @@ test("a related record and an event return to the same filtered checklist row", 
     .getByRole("link", { name: "Reception" })
     .getAttribute("href"))!;
   await page.goto(eventUrl.replace(/back=[^&#]*/, "back=https%3A%2F%2Fevil.test"));
-  await expect(crumbs.getByRole("listitem")).toHaveText([
-    "Home",
-    "Plan",
-    "Events",
-    "Event details",
-  ]);
+  await expect(crumbs.getByRole("listitem")).toHaveText(["Home", "Plan", "Events", "Reception"]);
 });
 
 test("review dates: moves apart from chosen deadlines; a stale review is refused and refreshed", async ({

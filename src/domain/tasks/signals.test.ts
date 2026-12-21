@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { CHECKLIST_TEMPLATE } from "./templates";
-import { TASK_TOOLS, looksDoneReason, taskHint, type ProgressFacts } from "./signals";
+import {
+  TASK_TOOLS,
+  looksDoneReason,
+  looksDoneTasks,
+  taskHint,
+  type ProgressFacts,
+} from "./signals";
 
 const none: ProgressFacts = {
   hasDate: false,
@@ -79,5 +85,56 @@ describe("taskHint", () => {
       tool: null,
       looksDone: null,
     });
+  });
+});
+
+describe("looksDoneTasks (RF-01C)", () => {
+  const open = (id: string, templateKey: string | null, hintDismissed = false) => ({
+    id,
+    templateKey,
+    status: "open" as const,
+    hintDismissed,
+  });
+
+  it("lists the open suggested tasks the data says look done, with the reason", () => {
+    const facts: ProgressFacts = {
+      ...none,
+      hasDate: true,
+      hasBudgetTarget: true,
+      guests: { onList: 31, invited: 0, replied: 0 },
+    };
+    const found = looksDoneTasks(
+      [
+        open("guests", "draft-guest-list"),
+        open("budget", "decide-budget"),
+        open("date", "choose-season-and-dates"),
+        open("own", null),
+        open("venues", "tour-venues"),
+      ],
+      facts,
+    );
+    expect([...found.entries()]).toEqual([
+      ["guests", "Your guest list has started."],
+      ["budget", "Your budget target is set."],
+      ["date", "Your wedding date is set."],
+    ]);
+  });
+
+  it("leaves out tasks the couple said 'not yet' to, finished tasks and unseen guest figures", () => {
+    const facts: ProgressFacts = { ...none, hasDate: true, guests: null };
+    expect(looksDoneTasks([open("d", "choose-season-and-dates", true)], facts).size).toBe(0);
+    expect(
+      looksDoneTasks(
+        [{ id: "x", templateKey: "choose-season-and-dates", status: "done", hintDismissed: false }],
+        facts,
+      ).size,
+    ).toBe(0);
+    expect(looksDoneTasks([open("g", "draft-guest-list")], facts).size).toBe(0);
+  });
+
+  it("reads attire from a chosen attire record", () => {
+    const facts: ProgressFacts = { ...none, decided: new Set(["attire"]) };
+    expect(looksDoneReason("plan-attire", facts)).toBe("You've chosen attire.");
+    expect(looksDoneReason("plan-attire", none)).toBeNull();
   });
 });

@@ -110,7 +110,7 @@ export function RecordSectionsNav({
                 <li key="fit">
                   <span
                     id="fit-group-label"
-                    className="block px-3 pt-2 pb-1 text-label-md font-semibold text-ink-muted"
+                    className="block px-3 pt-2 pb-1 text-body-sm font-semibold text-ink-muted"
                   >
                     Fit
                   </span>

@@ -18,19 +18,25 @@ const swatches: ReadonlyArray<{ name: string; bg: string; fg: string; use: strin
     name: "action-primary",
     bg: "bg-action-primary",
     fg: "text-on-action-primary",
-    use: "Primary buttons",
+    use: "The one main action on a screen",
   },
   {
-    name: "action-emphasis",
-    bg: "bg-action-emphasis",
-    fg: "text-on-action-emphasis",
-    use: "High emphasis, selected nav",
+    name: "selected",
+    bg: "bg-selected",
+    fg: "text-on-selected",
+    use: "Selected chips and toggles",
+  },
+  {
+    name: "selected-subtle",
+    bg: "bg-selected-subtle",
+    fg: "text-ink",
+    use: "Selected navigation, cards and rows",
   },
   {
     name: "action-secondary",
     bg: "bg-action-secondary",
     fg: "text-on-action-secondary",
-    use: "Organizational controls",
+    use: "Progress, confirmed state, focus and checkboxes. Never a button",
   },
   { name: "canvas", bg: "bg-canvas", fg: "text-ink", use: "Page background" },
   { name: "surface", bg: "bg-surface", fg: "text-ink", use: "Cards" },
@@ -115,10 +121,14 @@ export default function DesignSystemPage() {
 
       <Section title="Buttons">
         <div className="flex flex-wrap items-center gap-3">
-          <Button>Primary</Button>
-          <Button variant="emphasis">High emphasis</Button>
-          <Button variant="secondary">Secondary</Button>
-          <Button variant="outline">Outline</Button>
+          <Button>Primary (one per screen)</Button>
+          <Button variant="outline">Outline (other actions)</Button>
+          <Button variant="outline" aria-pressed="true">
+            Selected toggle
+          </Button>
+          <Button variant="outline" aria-pressed="false">
+            Unselected toggle
+          </Button>
           <Button variant="quiet">Quiet action</Button>
         </div>
         <div className="flex flex-wrap items-center gap-3">

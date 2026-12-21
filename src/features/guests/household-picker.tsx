@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import { TextAreaField } from "@/components/ui/text-area-field";
-import { RichNoteField } from "@/components/ui/rich-note-field";
+import { NoteField } from "@/components/ui/note-field";
 import {
   loadHouseholdForEdit,
   saveHousehold,
@@ -200,7 +200,7 @@ export function HouseholdPicker({
           }}
         >
           <legend className="px-2 text-label-lg font-semibold">Household information</legend>
-          <p className="text-body-sm italic text-ink-muted">
+          <p className="text-body-sm text-ink-muted">
             Changes apply to everyone in this household. Save household information separately
             before saving guests.
           </p>
@@ -222,12 +222,13 @@ export function HouseholdPicker({
             hint="Private. Used for invitations by post."
             error={errors.address}
           />
-          <RichNoteField
+          <NoteField
             label="Household notes"
             defaultValue={editor.notes}
-            onValueChange={(notes) =>
-              setEditor((current) => (current ? { ...current, notes } : null))
-            }
+            onChange={(e) => {
+              const notes = e.currentTarget.value;
+              setEditor((current) => (current ? { ...current, notes } : null));
+            }}
             maxLength={500}
             error={errors.notes}
           />

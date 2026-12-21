@@ -295,17 +295,8 @@ export function IncludedTab({
                       quantity={row.quantity}
                       note={row.note}
                       canRemove={row.items.length === 0}
-                      change={
-                        <TrayButton
-                          label="Change"
-                          ariaLabel={`Change ${row.need.label}`}
-                          title={`${row.need.label} at ${name}`}
-                          variant="outline"
-                          size="sm"
-                        >
-                          {needForm(row)}
-                        </TrayButton>
-                      }
+                      changeTitle={`${row.need.label} at ${name}`}
+                      changeForm={needForm(row)}
                     />
                   )}
                 </li>

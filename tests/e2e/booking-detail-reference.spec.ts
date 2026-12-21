@@ -454,7 +454,7 @@ test("paid in full, overpaid, entered by mistake and replaced each explain thems
 
   // Entered by mistake: an explanation instead of commands, on the first screen.
   await page.goto(at(mistake.commitment));
-  await expect(page.getByTestId("booking-status")).toHaveText("Entered by mistake");
+  await expect(page.getByTestId("booking-status")).toHaveText("Voided");
   const why = page.getByTestId("booking-closed");
   await expect(why).toContainText("It doesn't count anywhere; its history is kept.");
   await expect(why).toContainText("Typed into the wrong wedding");
@@ -465,7 +465,7 @@ test("paid in full, overpaid, entered by mistake and replaced each explain thems
 
   // Replaced: no bill for the old version, a way to the current one, and the history kept.
   await page.goto(at(old.commitment));
-  await expect(page.getByTestId("booking-status")).toHaveText("Replaced by an amendment");
+  await expect(page.getByTestId("booking-status")).toHaveText("Replaced");
   await expect(figure(page, "This version's total")).toHaveText("$3,000.00");
   await expect(page.locator("dt", { hasText: /^Still to pay$/ })).toHaveCount(0);
   const see = page.getByTestId("booking-header").getByRole("link", {

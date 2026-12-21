@@ -4,6 +4,7 @@ import { ArrowRight, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
+import { useCelebrate } from "@/components/celebration/celebration-provider";
 import { useToast } from "@/components/ui/toast";
 import { dismissTaskHint, setTaskStatus, type PlanActionState } from "@/server/plan/actions";
 
@@ -31,12 +32,18 @@ export function TaskHint({
   canEdit: boolean;
 }) {
   const { toast } = useToast();
+  const celebrate = useCelebrate();
   const run =
     (action: typeof setTaskStatus) =>
     async (prev: PlanActionState, form: FormData): Promise<PlanActionState> => {
       const next = await action(prev, form);
-      if (next.status === "ok") toast({ message: next.message });
-      else if (next.status === "error") toast({ message: next.message, tone: "error" });
+      if (next.status === "ok") {
+        toast({ message: next.message });
+        // "Mark complete" finishes the task; "Not yet" does not.
+        if (action === setTaskStatus) {
+          celebrate("task-done", `task-done:${taskId}:${next.version ?? "now"}`);
+        }
+      } else if (next.status === "error") toast({ message: next.message, tone: "error" });
       return next;
     };
   const [, complete, completing] = useActionState(run(setTaskStatus), idle);
@@ -67,7 +74,7 @@ export function TaskHint({
               <input type="hidden" name="done" value="true" />
               <Button
                 type="submit"
-                variant="secondary"
+                variant="outline"
                 size="sm"
                 disabled={completing}
                 aria-label={`Mark "${title}" complete`}

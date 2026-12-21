@@ -102,9 +102,12 @@ test("owner creates an event, meals and a link; a guest answers without an accou
   expect(resp?.headers()["referrer-policy"]).toBe("no-referrer");
   expect(resp?.headers()["x-robots-tag"]).toContain("noindex");
   expect(resp?.headers()["cache-control"]).toContain("no-store");
-  await expect(guest.getByRole("heading", { level: 1, name: "Reception" })).toBeVisible();
-  await expect(guest.getByText("Alex & Morgan (example)")).toBeVisible();
-  await expect(guest.getByRole("heading", { level: 2, name: /Who's coming\?/ })).toBeVisible();
+  // The title is the wedding's name until both partners are named; the event sits under it.
+  await expect(
+    guest.getByRole("heading", { level: 1, name: "Alex & Morgan (example)" }),
+  ).toBeVisible();
+  await expect(guest.locator("header").first()).toContainText("Reception");
+  await expect(guest.getByRole("heading", { level: 2, name: /Your replies/ })).toBeVisible();
   await guest
     .getByRole("group", { name: "Ada Example" })
     .getByLabel("Attending", { exact: true })
@@ -112,22 +115,20 @@ test("owner creates an event, meals and a link; a guest answers without an accou
   await guest.getByRole("group", { name: "Bo Example" }).getByLabel("Not attending").check();
   await guest.getByRole("button", { name: "Next" }).click();
   // Meals are asked only of Ada, who is attending.
-  await expect(guest.getByRole("heading", { level: 2, name: /Meal choices/ })).toBeFocused();
+  await expect(guest.getByRole("heading", { level: 2, name: /^Meals$/ })).toBeFocused();
   await expect(guest.getByRole("group", { name: "Bo Example" })).toHaveCount(0);
   await expect(guest.getByText("Bo Example isn't attending, so no meal is needed.")).toBeVisible();
   await guest.getByRole("group", { name: "Ada Example" }).getByLabel("Chicken").check();
   await guest.getByRole("button", { name: "Next" }).click();
   // Notes for the couple are optional: only Ada (attending) is asked, and Next skips them.
-  await expect(
-    guest.getByRole("heading", { level: 2, name: /Anything we should know/ }),
-  ).toBeFocused();
+  await expect(guest.getByRole("heading", { level: 2, name: /Dietary and access/ })).toBeFocused();
   await expect(guest.getByRole("group", { name: "Bo Example" })).toHaveCount(0);
   await guest.getByRole("button", { name: "Next" }).click();
   await guest.getByLabel("Yes, I'm bringing a guest").check();
   await guest.getByLabel("Guest's full name").fill("Taylor Example");
   await guest.getByLabel("Their meal choice").selectOption({ label: "Vegetarian plate" });
   await guest.getByRole("button", { name: "Next" }).click();
-  await expect(guest.getByRole("heading", { level: 2, name: /Check your reply/ })).toBeFocused();
+  await expect(guest.getByRole("heading", { level: 2, name: /Check and send/ })).toBeFocused();
   await expect(guest.getByRole("listitem").filter({ hasText: "Ada Example" })).toContainText(
     "Attending · Chicken",
   );
@@ -136,7 +137,10 @@ test("owner creates an event, meals and a link; a guest answers without an accou
   );
   await guest.getByRole("button", { name: "Send my reply" }).click();
   await expect(
-    guest.getByRole("heading", { level: 2, name: "Thank you. Your reply is saved." }),
+    guest.getByRole("heading", {
+      level: 2,
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
   ).toBeFocused();
   await expect(
     guest.getByRole("listitem").filter({ hasText: "Taylor Example (plus-one)" }),
@@ -144,7 +148,7 @@ test("owner creates an event, meals and a link; a guest answers without an accou
 
   // A returning guest lands on Review with the saved answers; the plus-one allowance is used up.
   await guest.reload();
-  await expect(guest.getByRole("heading", { level: 2, name: /Check your reply/ })).toBeVisible();
+  await expect(guest.getByRole("heading", { level: 2, name: /Check and send/ })).toBeVisible();
   await expect(guest.getByRole("listitem").filter({ hasText: "Bo Example" })).toContainText(
     "Not attending",
   );

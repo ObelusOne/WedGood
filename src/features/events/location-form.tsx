@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ImpactPreview } from "@/components/ui/impact-preview";
 import { SelectField } from "@/components/ui/select-field";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import {
   effectiveCapacity,
   locationImpact,
@@ -159,7 +159,7 @@ export function EventLocationForm({
               setUpdateAgenda(false);
               setCleared(hadSpace && e.target.value !== venueId);
             }}
-            hint="Venues you've saved under Discover."
+            hint="Venues you've saved under Discover. Guests invited to this event will see the venue's name and address on their reply page."
           >
             <option value="">No venue chosen</option>
             {ctx.venues.map((v) => (
@@ -230,9 +230,11 @@ export function EventLocationForm({
           </p>
         )}
       </div>
-      <Button type="submit" disabled={pending || !changed}>
-        {pending ? "Saving…" : removing ? "Remove venue" : venue ? "Save place" : "Clear place"}
-      </Button>
+      <TrayFooter>
+        <Button type="submit" disabled={pending || !changed}>
+          {pending ? "Saving…" : removing ? "Remove venue" : venue ? "Save place" : "Clear place"}
+        </Button>
+      </TrayFooter>
     </form>
   );
 }

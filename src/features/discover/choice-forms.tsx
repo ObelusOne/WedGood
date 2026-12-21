@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { SavedMark } from "@/components/ui/saved-mark";
 import { TextField } from "@/components/ui/text-field";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import {
   chooseCandidate,
   setCandidateHold,
@@ -207,17 +208,23 @@ export function ChooseForm({
         </label>
       )}
 
-      <Button type="submit" disabled={pending}>
-        {pending ? "Saving…" : alreadyChosen ? "Save" : "Mark as chosen"}
-      </Button>
-      <Feedback state={state} pending={false} />
+      <TrayFooter>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : alreadyChosen ? "Save" : "Mark as chosen"}
+        </Button>
+        <Feedback state={state} pending={false} />
+      </TrayFooter>
     </form>
   );
 }
 
+/** Only a full date in a plausible year is saved, so typing a year digit by digit saves nothing. */
+const PLAUSIBLE_HOLD = /^(20\d\d|2100)-\d\d-\d\d$/;
+
 /**
- * A courtesy hold: the date a venue or vendor is holding the date until. Saved on its own; Needs
- * attention raises it a week before it ends.
+ * A courtesy hold: the date a venue or vendor is holding the date until. It saves when a date is
+ * picked, like the status and availability beside it (a moment after the last change, or at once
+ * when the field is left). Needs attention raises it a week before it ends.
  */
 export function HoldForm({
   workspaceId,
@@ -231,8 +238,15 @@ export function HoldForm({
   heldUntil: string | null;
 }) {
   const [state, action, pending] = useTrayActionState(setCandidateHold, idle);
+  const formRef = useRef<HTMLFormElement>(null);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const save = (value: string) => {
+    window.clearTimeout(timer.current);
+    if (PLAUSIBLE_HOLD.test(value) && value !== (heldUntil ?? "")) formRef.current?.requestSubmit();
+  };
   return (
-    <form action={action} className="w-full space-y-2" aria-busy={pending}>
+    <form ref={formRef} action={action} className="w-full space-y-2" aria-busy={pending}>
       <input type="hidden" name="workspaceId" value={workspaceId} />
       <input type="hidden" name="candidateId" value={candidateId} />
       <input type="hidden" name="version" value={version} />
@@ -243,25 +257,26 @@ export function HoldForm({
         type="date"
         defaultValue={heldUntil ?? ""}
         hint="Optional. A courtesy hold isn’t a booking."
+        labelAction={<SavedMark pending={pending} saved={state.status === "ok"} />}
+        error={state.status === "error" ? state.message : undefined}
+        onChange={(e) => {
+          const value = e.currentTarget.value;
+          window.clearTimeout(timer.current);
+          timer.current = window.setTimeout(() => save(value), 800);
+        }}
+        onBlur={(e) => save(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          // Enter would submit through the first button, Clear hold; save the date instead.
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          save(e.currentTarget.value);
+        }}
       />
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="outline" size="sm" disabled={pending}>
-          Save hold date
+      {heldUntil && (
+        <Button type="submit" name="clear" value="yes" variant="quiet" size="sm" disabled={pending}>
+          Clear hold
         </Button>
-        {heldUntil && (
-          <Button
-            type="submit"
-            name="clear"
-            value="yes"
-            variant="quiet"
-            size="sm"
-            disabled={pending}
-          >
-            Clear hold
-          </Button>
-        )}
-      </div>
-      <Feedback state={state} pending={pending} />
+      )}
     </form>
   );
 }

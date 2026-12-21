@@ -44,8 +44,8 @@ export type BookingHeaderInput = {
 const STATUS: Record<BookingStatus, { label: string; tone: Tone }> = {
   active: { label: "Booked", tone: "confirmed" },
   cancelled: { label: "Cancelled", tone: "pending" },
-  voided: { label: "Entered by mistake", tone: "neutral" },
-  superseded: { label: "Replaced by an amendment", tone: "neutral" },
+  voided: { label: "Voided", tone: "neutral" },
+  superseded: { label: "Replaced", tone: "neutral" },
 };
 
 export function bookingHeader(input: BookingHeaderInput): BookingHeader {

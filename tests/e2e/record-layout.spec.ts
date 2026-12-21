@@ -112,11 +112,15 @@ test("quick add: website and name first, more on request, then the new record op
     "Add how many guests it holds",
     "Add the dates they have free",
     "Add a contact email",
-    "Add a quote",
     "Rate this venue",
   ])
     await expect(missing.getByRole("link", { name: label })).toBeVisible();
-  await missing.getByRole("link", { name: "Add a quote" }).click();
+  // Adding a quote is the header's next step, so the list doesn't repeat it.
+  await expect(missing.getByRole("link", { name: "Add a quote" })).toHaveCount(0);
+  await expect(
+    page.getByTestId("record-header").getByRole("link", { name: "Add a quote" }),
+  ).toBeVisible();
+  await page.getByTestId("record-header").getByRole("link", { name: "Add a quote" }).click();
   await expect(page.getByRole("dialog", { name: "Add a quote from Cliff House" })).toBeVisible();
 });
 
@@ -165,9 +169,17 @@ test("header is brief, Overview summarises, and each fact has one home", async (
   await expect(glance.getByTestId("date-match")).toHaveText(
     "Your date, Jun 12, 2027, is one of them",
   );
-  const planning = page.getByRole("region", { name: "Planning" });
+  // Status, the hold and availability open from the head of the record, on every section.
+  await page
+    .getByTestId("record-status")
+    .getByRole("button", { name: /^Status: / })
+    .click();
+  const planning = page.getByRole("dialog", { name: /^Planning for / });
   await expect(planning.getByLabel("Status")).toBeVisible();
+  await expect(planning.getByLabel("Holding your date until")).toBeVisible();
   await expect(planning.getByLabel("Availability")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(planning).toBeHidden();
   const latest = page.getByRole("region", { name: "Latest" });
   await expect(latest).toContainText("No quotes yet");
   await expect(latest).toContainText("Ocean views from the lawn");
@@ -181,7 +193,7 @@ test("header is brief, Overview summarises, and each fact has one home", async (
   const main = page.getByRole("main");
   await expect(main).not.toContainText("Max guests");
   await expect(main).not.toContainText("Limited availability");
-  await expect(page.getByRole("region", { name: "Planning" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Next steps" })).toHaveCount(0);
 
   // Guests and spaces: capacity with the rooms.
   await openSection(page, "Guests and spaces");
@@ -341,7 +353,10 @@ test("a vendor has Overview, Details, Events and Notes, and a viewer gets no Edi
   await expect(page.getByRole("button", { name: /^Edit/ })).toHaveCount(0);
   await page.goto(`/app/${wedding}/discover/${id}`);
   await expect(page.getByTestId("still-to-add")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Planning" })).toContainText("Status: Saved");
+  // A viewer sees the status pill, not a control, and no empty Next steps card.
+  await expect(page.getByTestId("record-status")).toContainText("Saved");
+  await expect(page.getByRole("button", { name: /^Status: / })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Next steps" })).toHaveCount(0);
   await page.goto(`/app/${wedding}/discover/${id}?tab=notes`);
   await expect(page.getByTestId("pinned-note")).toContainText("Loves peonies");
   await expect(page.getByRole("button", { name: /^Edit/ })).toHaveCount(0);

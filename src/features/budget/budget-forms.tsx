@@ -1,9 +1,11 @@
 "use client";
 
-import { RichNoteField } from "@/components/ui/rich-note-field";
+import { currencySymbol } from "@/domain/money/money";
+import { NoteField } from "@/components/ui/note-field";
+import { SegmentedField } from "@/components/ui/segmented-field";
 import { useActionState, useState } from "react";
 import { useToast } from "@/components/ui/toast";
-import { useTrayActionState, useTrayClose } from "@/components/ui/tray";
+import { useTrayActionState, useTrayClose, TrayFooter } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
@@ -106,16 +108,19 @@ export function CategoryForm({
         label={`Target for this category (${currency})`}
         hint="Optional. Leave blank if you haven't decided. This is guidance, not a limit."
         name="allocation"
+        prefix={currencySymbol(currency)}
         inputMode="decimal"
         autoComplete="off"
         placeholder="e.g. 4000"
         defaultValue={v("allocation")}
         error={errors.allocation}
       />
-      <Button type="submit" variant="secondary" disabled={pending}>
-        {pending ? pendingLabel : submitLabel}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? pendingLabel : submitLabel}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -131,10 +136,12 @@ export function SuggestedCategoriesForm({
   return (
     <form action={action} className="space-y-2">
       <input type="hidden" name="workspaceId" value={workspaceId} />
-      <Button type="submit" variant="primary" disabled={pending}>
-        {pending ? "Adding…" : label}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Adding…" : label}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -236,19 +243,15 @@ export function ItemForm({
           </option>
         ))}
       </SelectField>
-      <SelectField
+      <SegmentedField
         label="How is it priced?"
         name="costMode"
-        value={mode}
-        onChange={(e) => setMode(e.target.value as BudgetCostMode)}
+        defaultValue={mode}
+        onChange={(value) => setMode(value as BudgetCostMode)}
         error={errors.costMode}
-      >
-        {BUDGET_COST_MODES.map((m) => (
-          <option key={m.value} value={m.value}>
-            {m.label} ({m.hint})
-          </option>
-        ))}
-      </SelectField>
+        hint={BUDGET_COST_MODES.find((m) => m.value === mode)?.hint}
+        options={BUDGET_COST_MODES.map((m) => ({ value: m.value, label: m.label }))}
+      />
       <TextField
         label={
           mode === "per_guest"
@@ -259,6 +262,7 @@ export function ItemForm({
         }
         hint="Leave blank if you don't know yet. A blank is saved as unknown, never as zero."
         name="amount"
+        prefix={currencySymbol(currency)}
         inputMode="decimal"
         autoComplete="off"
         placeholder={mode === "per_guest" ? "e.g. 95" : "e.g. 2500"}
@@ -344,17 +348,19 @@ export function ItemForm({
           </option>
         ))}
       </SelectField>
-      <RichNoteField
+      <NoteField
         label="Notes"
         name="notes"
         maxLength={1000}
         defaultValue={v("notes")}
         error={errors.notes}
       />
-      <Button type="submit" variant="secondary" disabled={pending}>
-        {pending ? pendingLabel : submitLabel}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? pendingLabel : submitLabel}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -432,7 +438,7 @@ export function ReserveForm({
         defaultValue={echoed ?? percent}
         error={state.status === "error" ? state.fieldErrors.reserve : undefined}
       />
-      <Button type="submit" variant="secondary" size="sm" disabled={pending}>
+      <Button type="submit" variant="primary" size="sm" disabled={pending}>
         {pending ? "Saving…" : "Save reserve"}
       </Button>
       <Feedback state={state} />

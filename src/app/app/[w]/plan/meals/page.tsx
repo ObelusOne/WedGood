@@ -5,7 +5,7 @@ import { type BadgeTone } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { CollectionView, DateTile, type CollectionItem } from "@/components/ui/collection-view";
-import { ViewToggle } from "@/components/ui/view-toggle";
+import { ViewMenu } from "@/components/ui/view-menu";
 import { todayInZone, type DateOnly } from "@/domain/dates/date-only";
 import { eventCountdown } from "@/domain/events/countdown";
 import { formatEventDate, formatEventDateShort } from "@/domain/events/event";
@@ -99,7 +99,7 @@ export default async function MealsIndexPage({
     counts: (typeof planned)[number]["counts"],
   ): { tone: BadgeTone; label: string } =>
     counts.yes === 0
-      ? { tone: "neutral", label: "Waiting for replies" }
+      ? { tone: "neutral", label: "Waiting" }
       : counts.yesWithoutMeal > 0
         ? { tone: "pending", label: `${counts.yesWithoutMeal} to choose` }
         : { tone: "confirmed", label: "All chosen" };
@@ -175,7 +175,7 @@ export default async function MealsIndexPage({
     title: event.name,
     href: `${base}/plan/events/${event.id}/meals`,
     visual: <DateTile localDate={event.localDate} />,
-    status: [{ tone: "neutral" as const, label: "Not set up" }],
+    status: [{ tone: "neutral" as const, label: "Not started" }],
     fields: [
       {
         key: "date",
@@ -215,11 +215,19 @@ export default async function MealsIndexPage({
       />
       {events.length > 0 && (
         <div className="flex justify-end">
-          <ViewToggle label="Meals view" path={`${base}/plan/meals`} query={query} view={view} />
+          <div className="relative">
+            <ViewMenu
+              placement="auto"
+              label="Meals view"
+              path={`${base}/plan/meals`}
+              query={query}
+              view={view}
+            />
+          </div>
         </div>
       )}
       {view === "table" && events.length > 0 ? (
-        // One sortable run: events without meal choices are rows too, marked "Not set up".
+        // One sortable run: events without meal choices are rows too, marked "Not started".
         <CollectionView
           view="table"
           label="Meal plans"
@@ -314,7 +322,7 @@ export default async function MealsIndexPage({
                   name={event.name}
                   localDate={event.localDate}
                   today={today}
-                  status={{ tone: "neutral", label: "Not set up" }}
+                  status={{ tone: "neutral", label: "Not started" }}
                   primary={{ href: `${base}/plan/events/${event.id}/meals`, label: "Set up meals" }}
                   links={[{ href: `${base}/plan/events/${event.id}`, label: "Event page" }]}
                 />

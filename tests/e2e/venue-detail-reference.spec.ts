@@ -191,7 +191,7 @@ test("first screen: identity, stage, next action and section at 320, 390 and 128
   }
 });
 
-test("conflicts stay in view on every section: an expired hold, capacity and the wedding date", async ({
+test("conflicts stay in reach on every section: an expired hold, capacity and the wedding date", async ({
   page,
 }) => {
   const { owner, wedding, id } = await fixture("vd-alerts");
@@ -209,22 +209,38 @@ test("conflicts stay in view on every section: an expired hold, capacity and the
     for (const tab of ["", "?tab=availability", "?tab=notes"]) {
       await page.goto(`/app/${wedding}/discover/${id}${tab}`);
       const status = page.getByTestId("record-status");
+      // Urgent first. Overview lists every warning; other sections show the most urgent and keep
+      // the rest one tap away (ADR-052).
       await expect(status.getByTestId("alert-hold")).toHaveText("Hold ended Dec 1, 2026");
+      await expect(status.getByTestId("alert-hold")).toBeVisible();
+      if (tab !== "") {
+        const more = status.getByTestId("more-alerts");
+        await expect(more.locator("summary")).toHaveText("2 more to check");
+        await expect(status.getByTestId("alert-capacity")).toBeHidden();
+        await more.locator("summary").click();
+      }
       await expect(status.getByTestId("alert-capacity")).toHaveText(
         "Seats 120, fewer than your 150 guests",
       );
+      await expect(status.getByTestId("alert-capacity")).toBeVisible();
       await expect(status.getByTestId("alert-date")).toHaveText(
         "Jun 12, 2027 isn't one of their free dates",
       );
       await expect(status).toBeInViewport();
+      // Said once: At a glance doesn't repeat the date warning.
+      if (tab === "") await expect(page.getByTestId("date-match")).toHaveCount(0);
       // A hold is never a booking.
       await expect(status).not.toContainText("Booked");
     }
   }
-  // Clearing the hold from Planning removes the warning.
-  await page.goto(`/app/${wedding}/discover/${id}`);
+  // Clearing the hold from Status, on any section, removes the warning.
+  await page.goto(`/app/${wedding}/discover/${id}?tab=notes`);
   await page
-    .getByRole("region", { name: "Planning" })
+    .getByTestId("record-status")
+    .getByRole("button", { name: /^Status: / })
+    .click();
+  await page
+    .getByRole("dialog", { name: /^Planning for / })
     .getByRole("button", { name: "Clear hold" })
     .click();
   await expect(page.getByTestId("alert-hold")).toHaveCount(0);
@@ -291,6 +307,39 @@ test("a missing photo, the record menu, edit, to-do and notes", async ({ page })
   await expect(sheet.getByRole("button", { name: "Remove venue" })).toBeVisible();
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
+});
+
+test("without a quote, Mark as chosen starts from Status, one tray at a time", async ({ page }) => {
+  const { owner, wedding, id } = await fixture("vd-status-choose");
+  await signInViaUi(page, owner);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // A comparison's "Mark … as chosen" link (?choose=1) still opens the choose tray directly.
+  await page.goto(`/app/${wedding}/discover/${id}?tab=notes&choose=1`);
+  const direct = page.getByRole("dialog", { name: `Choose ${LONG}` });
+  await expect(direct).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(direct).toBeHidden();
+  const header = page.getByTestId("record-header");
+  // The header's one main step is Add a quote; choosing isn't a second button beside it.
+  await expect(header.getByRole("link", { name: "Add a quote" })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Mark as chosen" })).toHaveCount(0);
+  const statusButton = page
+    .getByTestId("record-status")
+    .getByRole("button", { name: "Status: Saved" });
+  await rendersAtPoint(page, statusButton);
+  await statusButton.click();
+  const planning = page.getByRole("dialog", { name: `Planning for ${LONG}` });
+  await planning.getByRole("button", { name: "Mark as chosen" }).click();
+  await expect(planning).toBeHidden();
+  const choose = page.getByRole("dialog", { name: `Choose ${LONG}` });
+  await expect(choose).toBeVisible();
+  await noOverflowAndAxe(page, "choose from status 390");
+  await choose.getByRole("button", { name: "Mark as chosen" }).click();
+  await expect(choose).toBeHidden();
+  await expect(page.getByTestId("record-status")).toContainText("Chosen");
+  await expect(
+    page.getByTestId("record-status").getByRole("button", { name: "Status: Chosen" }),
+  ).toBeVisible();
 });
 
 test("next step moves from quote to choice to booking without booking anything", async ({

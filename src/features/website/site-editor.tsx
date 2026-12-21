@@ -546,7 +546,7 @@ export function SiteEditor({
             Appearance for guests
           </h3>
           <p className="text-body-md text-ink-muted">
-            How your website and RSVP links look to guests. Saved on its own: it applies straight
+            The title and look of your RSVP links and website. Saved on its own: it applies straight
             away, without publishing again, and isn&apos;t part of the draft above.
           </p>
         </div>

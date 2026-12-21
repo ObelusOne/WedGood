@@ -335,6 +335,33 @@ export function fetchPublicPhoto(url: URL) {
   return fetchPhotoWithPolicy(url, STRICT_POLICY);
 }
 
+/**
+ * The photo search after a spreadsheet import: tries each link in order (the record's website,
+ * then its listing) until one gives a usable photo. Each link gets at most the
+ * policy's own time limit and all of them together at most `totalMs`.
+ */
+export async function firstPhotoWithPolicy(
+  urls: readonly URL[],
+  policy: FetchPolicy,
+  totalMs: number,
+): Promise<FetchedPhoto | null> {
+  const deadline = Date.now() + totalMs;
+  for (const url of urls) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return null;
+    const photo = await fetchPhotoWithPolicy(url, {
+      ...policy,
+      timeoutMs: Math.min(policy.timeoutMs, remaining),
+    });
+    if (photo) return photo;
+  }
+  return null;
+}
+
+export function firstPublicPhoto(urls: readonly URL[]) {
+  return firstPhotoWithPolicy(urls, STRICT_POLICY, 12_000);
+}
+
 /** Photo for a page the lookup has already read, so the page is not fetched twice. */
 export function photoForPageWithPolicy(html: string, pageUrl: URL, policy: FetchPolicy) {
   return photoFromHtml(html, pageUrl, policy, Date.now() + policy.timeoutMs);

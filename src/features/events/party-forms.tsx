@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { TrayButton, useTrayActionState, useTrayClose } from "@/components/ui/tray";
+import { TrayButton, useTrayActionState, useTrayClose, TrayFooter } from "@/components/ui/tray";
 import { partyRevocationEffects } from "@/domain/events/invitation-overview";
 import type { EventActionState } from "@/server/events/actions";
 import { createPartyLink, reissuePartyLink, revokePartyLink } from "@/server/events/party-actions";
@@ -34,7 +34,7 @@ function RevokePartyForm({
         </p>
       )}
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" variant="emphasis" disabled={pending}>
+        <Button type="submit" variant="primary" disabled={pending}>
           {pending ? "Revoking…" : "Revoke link"}
         </Button>
         <Button type="button" variant="outline" onClick={close}>
@@ -90,19 +90,23 @@ export function PartyLinkControls({
             {invitationIds.map((id) => (
               <input key={id} type="hidden" name="invitationId" value={id} />
             ))}
-            <Button type="submit" variant="secondary" disabled={busy}>
-              {creating ? "Creating…" : "Make one link"}
-              <span className="sr-only"> for {label}</span>
-            </Button>
+            <TrayFooter>
+              <Button type="submit" variant="primary" disabled={busy}>
+                {creating ? "Creating…" : "Make one link"}
+                <span className="sr-only"> for {label}</span>
+              </Button>
+            </TrayFooter>
           </form>
         )}
         {party !== null && (
           <>
             <form action={reissueAction} onSubmit={() => setLast("reissue")}>
               <Hidden values={{ workspaceId, partyId: party.id, version: party.version, label }} />
-              <Button type="submit" variant="secondary" disabled={busy}>
-                New link<span className="sr-only"> for all events for {label}</span>
-              </Button>
+              <TrayFooter>
+                <Button type="submit" variant="primary" disabled={busy}>
+                  New link<span className="sr-only"> for all events for {label}</span>
+                </Button>
+              </TrayFooter>
             </form>
             <TrayButton
               label="Revoke"

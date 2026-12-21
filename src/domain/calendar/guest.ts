@@ -1,10 +1,13 @@
 /**
- * The guest's own "Add to calendar" file (UX-16). Pure, and safe to run in the browser: it takes
- * only what the RSVP page already shows the guest (event name and date) and includes only the
- * events someone on the reply is attending. Events have no stored time, so each is an all-day
- * entry. No token, name, meal, address or note ever reaches the file, so a calendar app that syncs
- * it to the cloud learns nothing the guest's own invitation didn't say.
+ * The guest's own "Add to calendar" file (UX-16, RF-03C). Pure, and safe to run in the browser: it
+ * takes only what the RSVP page already shows the guest (event name, date, start time and place)
+ * and includes only the events someone on the reply is attending. An event the couple has given a
+ * start time becomes a timed entry, read in the event's own time zone; any other stays all-day. No
+ * token, guest name, meal, note or private address ever reaches the file, so a calendar app that
+ * syncs it to the cloud learns nothing the guest's own invitation didn't say.
  */
+import { placeLine, type GuestPlace } from "@/domain/events/guest-event";
+import { localToInstant } from "@/domain/timeline/zoned";
 import { buildIcs, type IcsEntry } from "./ics";
 
 export type GuestCalendarEvent = {
@@ -12,6 +15,11 @@ export type GuestCalendarEvent = {
   /** Date-only (YYYY-MM-DD) in the event's own zone, or null while the couple hasn't set one. */
   localDate: string | null;
   attending: boolean;
+  /** Wall-clock start ("18:00") in `timeZone`, when the couple has set one. */
+  startTime?: string | null;
+  /** The event's IANA zone, needed to read `startTime`. */
+  timeZone?: string;
+  place?: GuestPlace | null;
 };
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -43,6 +51,25 @@ export function guestCalendarEntries(events: readonly GuestCalendarEvent[]): Ics
     const uid = `guest-${e.localDate}-${slug(e.name)}@wedding-workspace`;
     if (seen.has(uid)) continue;
     seen.add(uid);
+    const start =
+      e.startTime && e.timeZone ? localToInstant(e.localDate, e.startTime, e.timeZone) : null;
+    // A clock time that falls twice (clocks going back) uses the first; one that never happens
+    // (clocks going forward) falls back to the all-day entry rather than guessing.
+    const instant =
+      start?.kind === "ok" ? start.instant : start?.kind === "ambiguous" ? start.earlier : null;
+    if (instant) {
+      out.push({
+        kind: "timed",
+        uid,
+        title: e.name,
+        startsAt: instant.toISOString(),
+        endsAt: null,
+        location: placeLine(e.place),
+        description: "Details are in your invitation.",
+        sequence: 0,
+      });
+      continue;
+    }
     out.push({
       kind: "allDay",
       uid,

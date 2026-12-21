@@ -124,7 +124,7 @@ async function ShareSummary({ id, base }: { id: string; base: string }) {
 }
 
 async function PlanSummary({ id, base, timezone }: { id: string; base: string; timezone: string }) {
-  const tasks = (await loadTasks(id)).map(toSummary);
+  const tasks = (await loadTasks(id)).map((t) => toSummary(t, timezone));
   const { done, total } = progress(tasks);
   const [next] = nextSteps(tasks, todayInZone(timezone), 1);
   return (

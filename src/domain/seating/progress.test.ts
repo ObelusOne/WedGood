@@ -16,9 +16,9 @@ describe("seatingProgress", () => {
     });
   });
 
-  it("is ready to finalize once every attending guest has a seat", () => {
+  it("is ready (to finalize) once every attending guest has a seat", () => {
     const p = seatingProgress({ state: "none", totals: totals(4, 4), tableCount: 1 });
-    expect(p.label).toBe("Ready to finalize");
+    expect(p.label).toBe("Ready");
     expect(p.summary).toBe("4 of 4 seated · 1 table");
   });
 
@@ -29,7 +29,7 @@ describe("seatingProgress", () => {
       summary: "No tables yet · 1 guest attending",
     });
     expect(seatingProgress({ state: "none", totals: totals(0, 0), tableCount: 2 }).label).toBe(
-      "Waiting for replies",
+      "Waiting",
     );
   });
 

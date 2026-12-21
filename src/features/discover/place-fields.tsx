@@ -332,7 +332,7 @@ export function PlaceFields({
         ) : (
           <div className="space-y-1.5">
             <p className="text-label-lg font-semibold text-ink">{subdivisionLabel(country)}</p>
-            <p className="text-body-sm italic text-ink-muted">
+            <p className="text-body-sm text-ink-muted">
               {country
                 ? "Not needed here: the city and country are enough."
                 : "Choose a country first, if you know it."}

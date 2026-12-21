@@ -80,7 +80,7 @@ export function SeatCardBody({
           {(g.captain || g.held || g.plusOne || g.child) && (
             <div className="flex flex-wrap gap-1.5">
               {g.captain && <Badge tone="ceremony">Captain</Badge>}
-              {g.held && <Badge tone="pending">Waiting for answer</Badge>}
+              {g.held && <Badge tone="pending">Waiting</Badge>}
               {g.plusOne && <Badge>Plus-one</Badge>}
               {g.child && <Badge>Child</Badge>}
             </div>

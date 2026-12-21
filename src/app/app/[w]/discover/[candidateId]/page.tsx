@@ -1,9 +1,14 @@
-import { MapPin } from "lucide-react";
+import { ChevronDown, MapPin } from "lucide-react";
 import { BreadcrumbTrail } from "@/components/shell/breadcrumb-trail";
+import { NavRecord } from "@/components/shell/nav-record";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { cn } from "@/lib/cn";
+import { fitSummary, planningFit } from "@/domain/candidates/planning-fit";
+import { placeSearchText } from "@/domain/places/browse";
+import { fitTargets } from "@/features/discover/fit-targets";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { RichNoteContent } from "@/components/ui/rich-note-content";
@@ -77,6 +82,7 @@ import {
 import { VenueScoresForm } from "@/features/venues/scorecard-forms";
 import { loadEventLocations, loadSpacesForVenue, loadVenueChoices } from "@/server/events/location";
 import { ChooseForm, HoldForm } from "@/features/discover/choice-forms";
+import { RecordStatus } from "@/features/discover/record-status";
 import { loadCandidates } from "@/server/candidates/queries";
 import { loadEventVendorData } from "@/server/events/vendors";
 import { WorksAt } from "@/features/events/works-at";
@@ -156,6 +162,11 @@ export default async function CandidatePage({
     c.kind === "venue" && score.complete
       ? (rankVenues(await loadVenueScoreboard(access.wedding.id), weights).get(c.id) ?? null)
       : null;
+  // A rank means something only against another fully rated venue.
+  const shownRank = rank && rank.of > 1 ? rank : null;
+  // The same fit line as the lists (region, capacity, airport time, price against the targets).
+  const fit = planningFit({ ...c, placeText: placeSearchText(c, regions) }, fitTargets(settings));
+  const fitLine = fitSummary(fit);
   const place = c.place;
   const region = regions.find((r) => r.id === place.regionId) ?? null;
   const canEditWeights = hasCapability(access, "settings.edit");
@@ -365,6 +376,32 @@ export default async function CandidatePage({
   });
   /** The header offers it, so the Planning card doesn't repeat it. */
   const nextIs = (kind: NonNullable<typeof next>["kind"]) => next?.kind === kind;
+  // Next steps (ADR-052): the choice, the events it is the place for, the booking and what is still
+  // to add, in one card that doesn't repeat the header's next step. Hidden when there is nothing.
+  const stillToAdd = missing.filter((m) => !(nextIs("add-quote") && m.label === "Add a quote"));
+  const bookingLink = booking
+    ? nextIs("booking")
+      ? null
+      : {
+          href: `${base}/plan/budget/bookings/${booking.id}`,
+          label: "See the booking and payments",
+        }
+    : cancelledBooking
+      ? nextIs("cancelled-booking")
+        ? null
+        : {
+            href: `${base}/plan/budget/bookings/${cancelledBooking.id}`,
+            label: "See the cancelled booking",
+          }
+      : canBook && c.stage !== "chosen"
+        ? { href: `${base}/discover/${c.id}/book`, label: "Record a booking" }
+        : null;
+  const hasDecision =
+    c.stage === "chosen" || (venue && heldHere.length > 0) || bookingLink !== null;
+  const hasNextSteps = hasDecision || stillToAdd.length > 0;
+  // At a glance states the facts; the header carries the warning, so it isn't said twice.
+  const dateAlerted = alerts.some((a) => a.key === "date");
+  const capacityAlerted = alerts.some((a) => a.key === "capacity");
 
   /** One tray per section: only that part of the form shows; the rest is kept as saved. */
   const editTray = (parts: readonly CandidateFormPart[], what: string, title: string) =>
@@ -425,8 +462,8 @@ export default async function CandidatePage({
 
   /** Category, then the town (never the street; the full address is under Details). */
   const townLine = (
-    <p className="flex items-start gap-2 text-body-md wrap-anywhere text-ink-muted">
-      {town && <MapPin aria-hidden="true" className="mt-0.5 size-5 shrink-0" />}
+    <p className="flex items-start gap-1.5 wrap-anywhere">
+      {town && <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
       <span className="min-w-0">
         {category}
         {town && (
@@ -441,29 +478,86 @@ export default async function CandidatePage({
       </span>
     </p>
   );
+  // The status pill at the head of every section (ADR-052). For those who may change it, it opens
+  // Planning: status, hold date and availability, each saving as it changes, and Mark as chosen
+  // unless that is already the main button. Booked and cancelled records keep a plain pill.
+  const statusControl = (
+    <RecordStatus
+      name={c.name}
+      stage={stageLabel(c.stage)}
+      tone={stageTone(c.stage)}
+      planning={
+        canChangeStage ? (
+          <div className="space-y-5">
+            <StageSelect
+              workspaceId={access.wedding.id}
+              candidateId={c.id}
+              version={c.version}
+              stage={c.stage}
+            />
+            {canHold(c.stage) && (
+              <HoldForm
+                workspaceId={access.wedding.id}
+                candidateId={c.id}
+                version={c.version}
+                heldUntil={c.heldUntil}
+              />
+            )}
+            <AvailabilitySelect
+              workspaceId={access.wedding.id}
+              candidateId={c.id}
+              version={c.version}
+              availability={c.availability}
+            />
+          </div>
+        ) : null
+      }
+      choose={choosing && c.stage !== "chosen" && next?.kind !== "choose" ? chooseForm : null}
+    />
+  );
+  const alertItem = (a: (typeof alerts)[number]) => (
+    <li key={a.key} data-testid={`alert-${a.key}`}>
+      <Badge tone={a.tone} sentence>
+        {a.text}
+      </Badge>
+    </li>
+  );
+  // Every warning on Overview; elsewhere the most urgent one, with the rest a tap away.
+  const [firstAlert, ...moreAlerts] = alerts;
   const badges = (
-    <ul className="flex flex-wrap gap-2" aria-label="Status" data-testid="record-status">
-      <li>
-        <Badge tone={stageTone(c.stage)}>{stageLabel(c.stage)}</Badge>
-      </li>
-      {alerts.map((a) => (
-        <li key={a.key} data-testid={`alert-${a.key}`}>
-          <Badge tone={a.tone} sentence>
-            {a.text}
-          </Badge>
-        </li>
-      ))}
-      {overview && c.isFavorite && (
-        <li>
-          <Badge tone="confirmed">Favorite</Badge>
-        </li>
-      )}
-      {overview && c.availability && (
-        <li>
-          <AvailabilityBadge value={c.availability} />
-        </li>
-      )}
-    </ul>
+    <div className="space-y-1" data-testid="record-status">
+      <ul className="flex flex-wrap items-center gap-2" aria-label="Status">
+        <li>{statusControl}</li>
+        {overview && c.isFavorite && (
+          <li>
+            <Badge tone="confirmed">Favorite</Badge>
+          </li>
+        )}
+        {overview && c.availability && (
+          <li>
+            <AvailabilityBadge value={c.availability} />
+          </li>
+        )}
+      </ul>
+      {firstAlert &&
+        (overview || moreAlerts.length === 0 ? (
+          <ul aria-label="Things to check">{alerts.map(alertItem)}</ul>
+        ) : (
+          <div>
+            <ul aria-label="Most urgent">{alertItem(firstAlert)}</ul>
+            <details className="group" data-testid="more-alerts">
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-body-sm font-semibold text-action-emphasis [&::-webkit-details-marker]:hidden">
+                <ChevronDown
+                  aria-hidden="true"
+                  className="size-4 transition-transform group-open:rotate-180"
+                />
+                {moreAlerts.length} more to check
+              </summary>
+              <ul aria-label="More to check">{moreAlerts.map(alertItem)}</ul>
+            </details>
+          </div>
+        ))}
+    </div>
   );
   const nextAction =
     next === null || (next.kind === "add-quote" && tab === "quotes") ? null : next.kind ===
@@ -511,7 +605,9 @@ export default async function CandidatePage({
   );
 
   return (
-    <div className="max-w-5xl space-y-5 md:space-y-6">
+    <PageTemplate kind="list">
+      {/* The menus mark Venues or Vendors for this record, not My team (RF-01B). */}
+      <NavRecord item={venue ? "discover/venues" : "discover/vendors"} />
       {/* The shell leaves this page's trail to it, so the list crumb can return to the same view. */}
       <BreadcrumbTrail
         basePath={base}
@@ -524,62 +620,35 @@ export default async function CandidatePage({
           { path: `discover/${c.id}`, label: c.name },
         ]}
       />
-      {overview ? (
-        // On a phone the head is not a card, so a long name still leaves the next step above the
-        // bottom bar; from 768px it sits in a card beside the photo.
-        <div
-          className={cn(
-            "md:rounded-card md:border md:border-border-hairline md:bg-surface md:p-6 md:shadow-ambient-sm",
-            photo &&
-              "grid items-center gap-5 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:gap-8",
-          )}
-        >
-          <header className="min-w-0 space-y-3 md:space-y-4" data-testid="record-header">
-            <div className="space-y-1 md:space-y-2">
-              <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-                {c.name}
-              </h1>
-              {townLine}
-            </div>
-            {badges}
-            {actionRow}
-            {c.photoId && !photo && (
-              <p className="text-body-sm text-ink-muted">
-                Photo saved. Previews are turned off on this server.
-              </p>
-            )}
-          </header>
-          {photo && (
-            <CollectionPhoto src={photo} fit="contain" className="aspect-video rounded-control" />
-          )}
+      {overview && photo ? (
+        // Beside the photo from 768px. The name is never in a card.
+        <div className="grid items-center gap-5 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:gap-8">
+          <PageHeader
+            testId="record-header"
+            title={c.name}
+            detail={townLine}
+            meta={badges}
+            action={actionRow}
+          />
+          <CollectionPhoto src={photo} fit="contain" className="aspect-video rounded-control" />
         </div>
       ) : (
-        <header
-          className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-2"
-          data-testid="record-header"
-        >
-          <div className="min-w-0 flex-1 basis-72 space-y-2">
-            <div className="min-w-0">
-              <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-                {c.name}
-              </h1>
-              <p className="text-body-sm wrap-anywhere text-ink-muted">
-                {category}
-                {town && (
-                  <>
-                    {" · "}
-                    <span data-testid="header-town">
-                      <span className="sr-only">Location: </span>
-                      {town}
-                    </span>
-                  </>
-                )}
-              </p>
-            </div>
-            {badges}
-          </div>
-          {actionRow}
-        </header>
+        <PageHeader
+          testId="record-header"
+          title={c.name}
+          detail={townLine}
+          meta={
+            <>
+              {badges}
+              {overview && c.photoId && !photo && (
+                <p className="text-body-sm text-ink-muted">
+                  Photo saved. Previews are turned off on this server.
+                </p>
+              )}
+            </>
+          }
+          action={actionRow}
+        />
       )}
 
       <RecordSectionsNav recordPath={recordPath} groups={sections} active={tab} back={back} />
@@ -596,7 +665,7 @@ export default async function CandidatePage({
                   {price ?? "Not entered yet"}
                   {c.pricingDisplay && (
                     <span className="block text-body-sm">
-                      {plainNote(c.pricingDisplay).slice(0, 120)}
+                      {excerpt(plainNote(c.pricingDisplay), 120)}
                     </span>
                   )}
                 </Item>
@@ -616,7 +685,7 @@ export default async function CandidatePage({
                       saved
                     </span>
                   )}
-                  {weddingDateFree !== null && settings.date && (
+                  {weddingDateFree !== null && settings.date && !dateAlerted && (
                     <span className="block text-body-sm font-semibold" data-testid="date-match">
                       {weddingDateFree
                         ? `Your date, ${shortDate(settings.date)}, is one of them`
@@ -624,18 +693,38 @@ export default async function CandidatePage({
                     </span>
                   )}
                 </Item>
-                {venue && (
-                  <Item label="Score">
-                    {score.tenths === null
-                      ? score.rated === 0
-                        ? "Not rated yet"
-                        : `Provisional, ${score.rated} of ${score.counted} rated`
-                      : `${formatTenths(score.tenths)} out of 5`}
-                    {rank && (
-                      <span className="block text-body-sm">
-                        Ranked {rank.rank} of {rank.of}
-                      </span>
-                    )}
+                {(venue || fitLine) && (
+                  // Fit is checked against the wedding's targets; the score is the couple's own
+                  // ratings. One place, kept as two labelled lines so facts and opinions stay apart.
+                  <Item label="How it compares">
+                    <span className="block space-y-0.5" data-testid="how-it-compares">
+                      {fitLine && (
+                        <span
+                          className={cn(
+                            "block",
+                            fit.capacityShort && !capacityAlerted && "font-semibold text-danger",
+                          )}
+                        >
+                          <span className="font-semibold text-ink">Fit: </span>
+                          {fitLine}
+                        </span>
+                      )}
+                      {venue && (
+                        <span className="block">
+                          <span className="font-semibold text-ink">Your score: </span>
+                          {score.tenths === null
+                            ? score.rated === 0
+                              ? "Not rated yet"
+                              : `Provisional, ${score.rated} of ${score.counted} rated`
+                            : `${formatTenths(score.tenths)} out of 5`}
+                        </span>
+                      )}
+                      {shownRank && (
+                        <span className="block text-body-sm">
+                          Ranked {shownRank.rank} of {shownRank.of} fully rated venues
+                        </span>
+                      )}
+                    </span>
                   </Item>
                 )}
               </dl>
@@ -709,160 +798,101 @@ export default async function CandidatePage({
             </Card>
           </div>
           <div className="min-w-0 space-y-5">
-            <Card as="section" aria-labelledby="stage-heading" className="min-w-0 space-y-3">
-              <h2 id="stage-heading" className="font-serif text-headline-sm">
-                Planning
-              </h2>
-              <div className="flex flex-col items-start gap-1">
-                {canChangeStage ? (
-                  <StageSelect
-                    workspaceId={access.wedding.id}
-                    candidateId={c.id}
-                    version={c.version}
-                    stage={c.stage}
-                  />
-                ) : (
-                  <p className="text-body-md">
-                    <span className="font-semibold">Status: </span>
-                    {stageLabel(c.stage)}
-                  </p>
-                )}
-                {c.stage === "chosen" && (
-                  <div className="space-y-1 text-body-md" data-testid="chosen-summary">
-                    <p>
-                      {venue && chosenFor.length > 0 ? (
-                        <>
-                          <span className="font-semibold">Chosen for: </span>
-                          {chosenFor.map((e) => e.name).join(", ")}
-                        </>
-                      ) : (
-                        <span className="font-semibold">Chosen</span>
-                      )}
-                      <span className="block text-body-sm text-ink-muted">
-                        Not booked yet. Record the booking once you’ve signed.
-                      </span>
-                    </p>
-                    {canBook && !booking && !nextIs("record-booking") && (
-                      <ButtonLink
-                        href={`${base}/discover/${c.id}/book`}
-                        variant="primary"
-                        size="sm"
-                        className="mt-1"
-                      >
-                        Record the booking
-                      </ButtonLink>
+            {hasNextSteps && (
+              <Card as="section" aria-labelledby="next-steps-heading" className="min-w-0 space-y-3">
+                <h2 id="next-steps-heading" className="font-serif text-headline-sm">
+                  Next steps
+                </h2>
+                {hasDecision && (
+                  <div className="flex flex-col items-start gap-1">
+                    {c.stage === "chosen" && (
+                      <div className="space-y-1 text-body-md" data-testid="chosen-summary">
+                        <p>
+                          {venue && chosenFor.length > 0 ? (
+                            <>
+                              <span className="font-semibold">Chosen for: </span>
+                              {chosenFor.map((e) => e.name).join(", ")}
+                            </>
+                          ) : (
+                            <span className="font-semibold">Chosen</span>
+                          )}
+                          <span className="block text-body-sm text-ink-muted">
+                            Not booked yet. Record the booking once you’ve signed.
+                          </span>
+                        </p>
+                        {canBook && !booking && !nextIs("record-booking") && (
+                          <ButtonLink
+                            href={`${base}/discover/${c.id}/book`}
+                            variant="primary"
+                            size="sm"
+                            className="mt-1"
+                          >
+                            Record the booking
+                          </ButtonLink>
+                        )}
+                        {venue &&
+                          chosenFor
+                            .filter((e) => locations.get(e.id)?.venue.id !== c.id)
+                            .map((e) => (
+                              <Link
+                                key={e.id}
+                                href={`${base}/plan/events/${e.id}`}
+                                className={link}
+                              >
+                                Make it the place for {e.name}
+                              </Link>
+                            ))}
+                        {choosing && venue && eventLabels.length > 1 && (
+                          <TrayButton
+                            label="Change events"
+                            variant="outline"
+                            size="sm"
+                            title={`Events ${c.name} is chosen for`}
+                          >
+                            {chooseForm}
+                          </TrayButton>
+                        )}
+                      </div>
                     )}
-                    {venue &&
-                      chosenFor
-                        .filter((e) => locations.get(e.id)?.venue.id !== c.id)
-                        .map((e) => (
-                          <Link key={e.id} href={`${base}/plan/events/${e.id}`} className={link}>
-                            Make it the place for {e.name}
-                          </Link>
+                    {venue && heldHere.length > 0 && (
+                      <p className="text-body-md" data-testid="place-for">
+                        <span className="font-semibold">The place for: </span>
+                        {heldHere.map((e, i) => (
+                          <span key={e.id}>
+                            {i > 0 && ", "}
+                            <Link href={`${base}/plan/events/${e.id}`} className={link}>
+                              {e.name}
+                            </Link>
+                          </span>
                         ))}
-                    {choosing && venue && eventLabels.length > 1 && (
-                      <TrayButton
-                        label="Change events"
-                        variant="outline"
-                        size="sm"
-                        title={`Events ${c.name} is chosen for`}
-                      >
-                        {chooseForm}
-                      </TrayButton>
+                      </p>
+                    )}
+                    {bookingLink && (
+                      <Link href={bookingLink.href} className={link}>
+                        {bookingLink.label}
+                      </Link>
                     )}
                   </div>
                 )}
-                {choosing && c.stage !== "chosen" && !nextIs("choose") && (
-                  <TrayButton
-                    label="Mark as chosen"
-                    variant="outline"
-                    size="sm"
-                    title={`Choose ${c.name}`}
-                    openOnParam="choose"
+                {stillToAdd.length > 0 && (
+                  <div
+                    className={cn(
+                      "space-y-1",
+                      hasDecision && "border-t border-border-hairline pt-3",
+                    )}
                   >
-                    {chooseForm}
-                  </TrayButton>
+                    <h3 className="text-label-lg font-semibold text-ink-muted">Still to add</h3>
+                    <ul className="space-y-0.5" data-testid="still-to-add">
+                      {stillToAdd.map((m) => (
+                        <li key={m.label}>
+                          <Link href={m.href} className={link}>
+                            {m.label}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
-                {canManage && canHold(c.stage) ? (
-                  <HoldForm
-                    workspaceId={access.wedding.id}
-                    candidateId={c.id}
-                    version={c.version}
-                    heldUntil={c.heldUntil}
-                  />
-                ) : c.heldUntil ? (
-                  <p className="text-body-md">
-                    <span className="font-semibold">Holding your date until: </span>
-                    {formatDateOnly(parseDateOnly(c.heldUntil))}
-                  </p>
-                ) : null}
-                {canManage ? (
-                  <AvailabilitySelect
-                    workspaceId={access.wedding.id}
-                    candidateId={c.id}
-                    version={c.version}
-                    availability={c.availability}
-                  />
-                ) : (
-                  <p className="text-body-md">
-                    <span className="font-semibold">Availability: </span>
-                    {availabilityLabel(c.availability)}
-                  </p>
-                )}
-                {venue && heldHere.length > 0 && (
-                  <p className="text-body-md" data-testid="place-for">
-                    <span className="font-semibold">The place for: </span>
-                    {heldHere.map((e, i) => (
-                      <span key={e.id}>
-                        {i > 0 && ", "}
-                        <Link href={`${base}/plan/events/${e.id}`} className={link}>
-                          {e.name}
-                        </Link>
-                      </span>
-                    ))}
-                  </p>
-                )}
-                {booking ? (
-                  nextIs("booking") ? null : (
-                    <Link href={`${base}/plan/budget/bookings/${booking.id}`} className={link}>
-                      See the booking and payments
-                    </Link>
-                  )
-                ) : cancelledBooking ? (
-                  nextIs("cancelled-booking") ? null : (
-                    <Link
-                      href={`${base}/plan/budget/bookings/${cancelledBooking.id}`}
-                      className={link}
-                    >
-                      See the cancelled booking
-                    </Link>
-                  )
-                ) : canBook && c.stage !== "chosen" ? (
-                  <Link href={`${base}/discover/${c.id}/book`} className={link}>
-                    Record a booking
-                  </Link>
-                ) : null}
-              </div>
-            </Card>
-            {missing.length > 0 && (
-              <Card
-                as="section"
-                aria-labelledby="missing-heading"
-                className="min-w-0 space-y-2"
-                data-testid="still-to-add"
-              >
-                <h2 id="missing-heading" className="font-serif text-headline-sm">
-                  Still to add
-                </h2>
-                <ul className="space-y-0.5">
-                  {missing.map((m) => (
-                    <li key={m.label}>
-                      <Link href={m.href} className={link}>
-                        {m.label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
               </Card>
             )}
           </div>
@@ -1264,12 +1294,13 @@ export default async function CandidatePage({
                 size="sm"
                 title={`Add a quote from ${c.name}`}
                 openOnParam="addQuote"
-                description="Start with the basics, then add each cost. This only records what you were told. It doesn't book anything."
+                description="Enter their total now, or add each cost after saving. This only records what you were told. It doesn't book anything."
               >
                 <ProposalForm
                   action={createProposal}
                   acceptFiles={canManageFiles && createAdminClient() !== null}
-                  submitLabel="Save and add costs"
+                  quickTotal={{ currency: settings.baseCurrency }}
+                  submitLabel="Save quote"
                   pendingLabel="Saving…"
                   defaults={{ title: "", receivedOn: "", validUntil: "", sourceUrl: "", notes: "" }}
                   hidden={{
@@ -1285,8 +1316,9 @@ export default async function CandidatePage({
             <Card className="space-y-2 text-center">
               <p className="font-serif text-headline-sm">No quotes added yet.</p>
               <p className="mx-auto max-w-prose text-body-md text-ink-muted">
-                When {c.name} sends prices, add them here line by line. Anything you don&apos;t know
-                yet stays marked as unknown, never zero, so you can compare honestly later.
+                When {c.name} sends prices, add their total or each cost here. Anything you
+                don&apos;t know yet stays marked as unknown, never zero, so you can compare honestly
+                later.
               </p>
             </Card>
           ) : (
@@ -1365,11 +1397,13 @@ export default async function CandidatePage({
               )}
             </p>
             <p className="text-body-md text-ink-muted">
-              {rank
-                ? `Ranked ${rank.rank} of ${rank.of} fully rated ${rank.of === 1 ? "venue" : "venues"}`
-                : score.rated === 0
-                  ? "Rate each category to see a weighted score and rank."
-                  : `Provisional: ${score.rated} of ${score.counted} categories rated. Rate the rest to rank it.`}
+              {shownRank
+                ? `Ranked ${shownRank.rank} of ${shownRank.of} fully rated venues`
+                : rank
+                  ? "The only fully rated venue so far. Rate another to rank them."
+                  : score.rated === 0
+                    ? "Rate each category to see a weighted score and rank."
+                    : `Provisional: ${score.rated} of ${score.counted} categories rated. Rate the rest to rank it.`}
             </p>
           </div>
           <ul className="divide-y divide-border-hairline">
@@ -1475,7 +1509,7 @@ export default async function CandidatePage({
           </Card>
         </div>
       )}
-    </div>
+    </PageTemplate>
   );
 }
 
@@ -1497,4 +1531,12 @@ function Item({ label, children }: { label: string; children: React.ReactNode })
       <dd className="wrap-anywhere text-ink-muted">{children}</dd>
     </div>
   );
+}
+
+/** The start of a long note, cut at a word with an ellipsis rather than mid-word. */
+function excerpt(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }

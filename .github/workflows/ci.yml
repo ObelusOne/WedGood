@@ -33,6 +33,29 @@ jobs:
           # Public, non-secret value; production builds fail fast without it.
           NEXT_PUBLIC_APP_URL: http://localhost:3000
 
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Whole history, so a secret committed and later removed is still found.
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # Shipped dependencies only. Dev-only advisories (via eslint-config-next) are tracked in
+      # docs/16-IMPLEMENTATION-STATUS.md rather than failing every run.
+      - run: pnpm audit --prod --audit-level high
+      # Secrets in any commit. Reviewed false positives live in .gitleaksignore.
+      - run: >-
+          docker run --rm -v "$PWD:/repo:ro"
+          -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo
+          ghcr.io/gitleaks/gitleaks:v8.24.3
+          git /repo --redact --no-banner
+
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 20

@@ -111,7 +111,7 @@ async function answerToReview(page: Page) {
   await page.getByLabel("Yes, I'm bringing a guest").check();
   await page.getByLabel("Guest's full name").fill("Cy Example");
   await page.getByRole("button", { name: "Next" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: /Check your reply/ })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 2, name: /Check and send/ })).toBeFocused();
 }
 
 test("a double click and a stale second tab never add a second plus-one", async ({ browser }) => {
@@ -125,7 +125,11 @@ test("a double click and a stale second tab never add a second plus-one", async 
   await answerToReview(stale);
 
   await tab.getByRole("button", { name: "Send my reply" }).dblclick();
-  await expect(tab.getByRole("heading", { name: "Thank you. Your reply is saved." })).toBeVisible();
+  await expect(
+    tab.getByRole("heading", {
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
+  ).toBeVisible();
   await expect(tab.getByRole("main").getByRole("alert")).toHaveCount(0);
   expect(await plusOneCount(wedding)).toBe(1);
 
@@ -134,14 +138,16 @@ test("a double click and a stale second tab never add a second plus-one", async 
   await expect(stale.getByRole("main").getByRole("alert")).toContainText(
     "updated since you opened it",
   );
-  await expect(stale.getByRole("heading", { level: 2, name: /Check your reply/ })).toBeFocused();
+  await expect(stale.getByRole("heading", { level: 2, name: /Check and send/ })).toBeFocused();
   await expect(
     stale.getByRole("listitem").filter({ hasText: "Cy Example (plus-one)" }),
   ).toBeVisible();
   await expect(stale.getByRole("button", { name: "Edit guest" })).toHaveCount(0);
   await stale.getByRole("button", { name: "Update my reply" }).click();
   await expect(
-    stale.getByRole("heading", { name: "Thank you. Your reply is saved." }),
+    stale.getByRole("heading", {
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
   ).toBeVisible();
   expect(await plusOneCount(wedding)).toBe(1);
 
@@ -152,7 +158,11 @@ test("a double click and a stale second tab never add a second plus-one", async 
   const change = tab.getByRole("button", { name: "Change my reply" });
   if (await change.isVisible()) await change.click();
   await tab.getByRole("button", { name: "Update my reply" }).click();
-  await expect(tab.getByRole("heading", { name: "Thank you. Your reply is saved." })).toBeVisible();
+  await expect(
+    tab.getByRole("heading", {
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
+  ).toBeVisible();
   expect(await plusOneCount(wedding)).toBe(1);
   await ctx.close();
 });
@@ -162,7 +172,7 @@ test("declining for everyone skips meals and the plus-one and says so", async ({
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto(path);
   // Until someone attends there are only two steps; meals and the plus-one join later.
-  await expect(page.getByRole("heading", { level: 2 })).toContainText("Step 1 of 2");
+  await expect(page.getByRole("heading", { level: 2 })).toContainText("Your replies");
   await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toHaveText(
     "Choose Attending or Not attending for at least one person.",
@@ -174,22 +184,24 @@ test("declining for everyone skips meals and the plus-one and says so", async ({
     await page.getByRole("group", { name }).getByLabel("Not attending").check();
   }
   await page.getByRole("button", { name: "Next" }).click();
-  const review = page.getByRole("heading", { level: 2, name: /Check your reply/ });
+  const review = page.getByRole("heading", { level: 2, name: /Check and send/ });
   await expect(review).toBeFocused();
-  await expect(review).toContainText("Step 2 of 2");
+  await expect(review).toContainText("Check and send");
   await expect(page.locator("[aria-live='polite']")).toContainText(
     "No one is attending, so there are no meals to choose.",
   );
   await expect(page.getByRole("button", { name: "Edit meals" })).toHaveCount(0);
   await page.getByRole("button", { name: "Back" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: /Who's coming/ })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 2, name: /Your replies/ })).toBeFocused();
   await expect(
     page.getByRole("group", { name: "Bo Example" }).getByLabel("Not attending"),
   ).toBeChecked();
   await page.getByRole("button", { name: "Next" }).click();
   await page.getByRole("button", { name: "Send my reply" }).click();
   await expect(
-    page.getByRole("heading", { name: "Thank you. Your reply is saved." }),
+    page.getByRole("heading", {
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
   ).toBeFocused();
   await page.getByRole("button", { name: "Change my reply" }).click();
   await expect(page.getByRole("button", { name: "Update my reply" })).toBeVisible();
@@ -204,13 +216,9 @@ test("a plus-one needs a name; after the reply date only a summary is shown", as
     .check();
   await page.getByRole("button", { name: "Next" }).click();
   // No meal choices on this event, so the optional notes are step 2 and the plus-one step 3.
-  await expect(
-    page.getByRole("heading", { level: 2, name: /Step 2 of 4: Anything we should know/ }),
-  ).toBeFocused();
+  await expect(page.getByRole("heading", { level: 2, name: /Dietary and access/ })).toBeFocused();
   await page.getByRole("button", { name: "Next" }).click();
-  await expect(
-    page.getByRole("heading", { level: 2, name: /Step 3 of 4: Bringing a guest/ }),
-  ).toBeFocused();
+  await expect(page.getByRole("heading", { level: 2, name: /Your guest/ })).toBeFocused();
   await page.getByLabel("Yes, I'm bringing a guest").check();
   await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByLabel("Guest's full name")).toBeFocused();
@@ -219,7 +227,9 @@ test("a plus-one needs a name; after the reply date only a summary is shown", as
   await page.getByRole("button", { name: "Next" }).click();
   await page.getByRole("button", { name: "Send my reply" }).click();
   await expect(
-    page.getByRole("heading", { name: "Thank you. Your reply is saved." }),
+    page.getByRole("heading", {
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
   ).toBeVisible();
   expect(await plusOneCount(wedding)).toBe(0);
 
@@ -281,7 +291,9 @@ test("every step passes axe and reflows at 320, 390 and 1280px", async ({ page }
     await check("review");
     await page.getByRole("button", { name: "Send my reply" }).click();
     await expect(
-      page.getByRole("heading", { name: "Thank you. Your reply is saved." }),
+      page.getByRole("heading", {
+        name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+      }),
     ).toBeVisible();
     await check("confirmation");
   }

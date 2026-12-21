@@ -54,7 +54,17 @@ describe("record alerts (RD-04A)", () => {
     expect(texts({ maxGuests: 90 })).toEqual([
       "danger: Holds up to 90, fewer than your 120 guests",
     ]);
-    expect(texts({ seatedCapacity: 130, maxGuests: 90 })).toEqual([]);
+    // The lower of the two is the limit, and seats above the guest limit are a conflict to check.
+    expect(texts({ seatedCapacity: 130, maxGuests: 90 })).toEqual([
+      "danger: Holds up to 90 (seats 130), fewer than your 120 guests",
+    ]);
+    expect(texts({ seatedCapacity: 100, maxGuests: 500 })).toEqual([
+      "danger: Seats 100, fewer than your 120 guests",
+    ]);
+    expect(texts({ seatedCapacity: 200, maxGuests: 150 })).toEqual([
+      "pending: Seats 200 but allows up to 150 guests",
+    ]);
+    expect(texts({ seatedCapacity: 200, maxGuests: 150, stage: "declined" })).toEqual([]);
     expect(texts({ seatedCapacity: 100, targetGuestCount: null })).toEqual([]);
     expect(texts({ seatedCapacity: 100, kind: "vendor" })).toEqual([]);
     expect(texts({ seatedCapacity: 100, stage: "declined" })).toEqual([]);
@@ -69,7 +79,7 @@ describe("record alerts (RD-04A)", () => {
     expect(texts({ checkLocation: true, stage: "declined" })).toEqual(["pending: Check location"]);
   });
 
-  it("orders hold, capacity, date, location", () => {
+  it("orders hold, capacity, limits, date, location, urgent ones first", () => {
     expect(
       recordAlerts({
         ...base,
@@ -79,6 +89,19 @@ describe("record alerts (RD-04A)", () => {
         checkLocation: true,
       }).map((a) => a.key),
     ).toEqual(["hold", "capacity", "date", "location"]);
+    // A hold that is fine for now (pending) waits behind a capacity shortfall (danger).
+    expect(
+      recordAlerts({
+        ...base,
+        heldUntil: "2099-03-01",
+        seatedCapacity: 200,
+        maxGuests: 100,
+        targetGuestCount: 80,
+      }).map((a) => `${a.tone}:${a.key}`),
+    ).toEqual(["pending:hold", "pending:limits"]);
+    expect(
+      recordAlerts({ ...base, heldUntil: "2099-03-01", seatedCapacity: 10 }).map((a) => a.key),
+    ).toEqual(["capacity", "hold"]);
   });
 });
 

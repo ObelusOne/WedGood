@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LinkPending } from "@/components/shell/link-pending";
 import { cn } from "@/lib/cn";
 import { ActiveTabIntoView } from "./section-tabs-scroll";
 
@@ -65,7 +66,7 @@ export function SectionTabs({
                 scroll={false}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "-mb-px inline-flex min-h-12 items-center border-b-2 px-3 text-label-lg font-semibold",
+                  "relative -mb-px inline-flex min-h-12 items-center border-b-2 px-3 text-label-lg font-semibold",
                   scroll && "whitespace-nowrap focus-visible:outline-offset-[-3px]",
                   current
                     ? "border-action-emphasis text-action-emphasis"
@@ -73,6 +74,7 @@ export function SectionTabs({
                 )}
               >
                 {tab.label}
+                <LinkPending className="absolute top-1.5 right-0.5" />
               </Link>
             </li>
           );

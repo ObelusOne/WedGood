@@ -373,7 +373,7 @@ export function BookingForm({
             : `Scheduled ${money(shown.scheduled)}, which is ${money(shown.scheduled - shown.amount)} more than the total of ${money(shown.amount)}.`;
 
   const cardClass =
-    "flex min-h-11 cursor-pointer items-start gap-3 rounded-control border border-border-control bg-surface p-3 has-checked:border-action-secondary has-checked:bg-surface-muted has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus";
+    "flex min-h-11 cursor-pointer items-start gap-3 rounded-control border border-border-control bg-surface p-3 has-checked:border-action-primary has-checked:bg-selected-subtle has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus";
 
   const agreementFields = (
     <>

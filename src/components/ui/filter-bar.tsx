@@ -190,14 +190,14 @@ export function FilterBar({
                   className={cn(
                     "js-only inline-flex min-h-12 shrink-0 items-center gap-2 rounded-control border px-3.5 text-label-lg font-semibold transition-colors sm:px-4",
                     open || count > 0
-                      ? "border-action-secondary bg-action-secondary-subtle text-action-secondary"
-                      : "border-border-control bg-surface text-ink hover:border-action-secondary",
+                      ? "border-action-primary bg-selected-subtle text-ink"
+                      : "border-border-control bg-surface text-ink hover:border-action-primary",
                   )}
                 >
                   <SlidersHorizontal aria-hidden="true" className="size-4" />
                   Filters
                   {count > 0 && (
-                    <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-action-secondary px-1.5 text-label-sm text-on-action-secondary tabular-nums">
+                    <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-selected px-1.5 text-label-sm text-on-selected tabular-nums">
                       <span className="sr-only">, </span>
                       {count}
                       <span className="sr-only"> on</span>
@@ -220,10 +220,7 @@ export function FilterBar({
             {children}
             <div className="mt-4 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-t border-border-hairline pt-3">
               <noscript>
-                <button
-                  type="submit"
-                  className={buttonClasses({ variant: "secondary", size: "sm" })}
-                >
+                <button type="submit" className={buttonClasses({ variant: "primary", size: "sm" })}>
                   Apply filters
                 </button>
               </noscript>
@@ -253,7 +250,7 @@ export function FilterBar({
                     replace
                     scroll={false}
                     aria-label={`Remove ${chip.label}`}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border-hairline bg-surface-muted py-1 pr-2.5 pl-3.5 text-body-sm text-ink hover:border-action-secondary"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border-hairline bg-surface-muted py-1 pr-2.5 pl-3.5 text-body-sm text-ink hover:border-action-primary"
                   >
                     {chip.label}
                     <X aria-hidden="true" className="size-3.5 text-ink-muted" />

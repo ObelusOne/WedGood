@@ -2,7 +2,7 @@
 
 import { RichNoteField } from "@/components/ui/rich-note-field";
 import { useActionState, useState } from "react";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
@@ -219,9 +219,11 @@ export function AgendaItemForm({
         </SelectField>
       )}
       <Status state={state} />
-      <Button type="submit" variant="primary" disabled={pending} className="w-full sm:w-auto">
-        {pending ? "Saving…" : mode === "create" ? "Add to agenda" : "Save changes"}
-      </Button>
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Saving…" : mode === "create" ? "Add to agenda" : "Save changes"}
+        </Button>
+      </TrayFooter>
     </form>
   );
 }

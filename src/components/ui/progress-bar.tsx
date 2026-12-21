@@ -20,7 +20,7 @@ export function ProgressBar({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <span id={id} className="text-label-md font-semibold text-ink-muted uppercase">
+        <span id={id} className="text-body-sm font-semibold text-ink-muted uppercase">
           {label}
         </span>
         <span className="text-body-sm text-ink">{valueText}</span>

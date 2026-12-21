@@ -41,7 +41,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
         <div className="flex flex-col gap-3">
           <Link
             href={`/sign-in?next=${returnTo}`}
-            className={buttonClasses({ variant: "emphasis" })}
+            className={buttonClasses({ variant: "primary" })}
           >
             Sign in
           </Link>

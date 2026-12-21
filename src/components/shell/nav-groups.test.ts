@@ -9,7 +9,7 @@ import {
 const items = {
   home: [{ path: "shared", label: "Shared with you" }],
   vendors: [
-    { path: "vendors", label: "My team", exact: true, aliases: ["discover"] },
+    { path: "vendors", label: "My team", exact: true, sectionPaths: ["discover"] },
     { path: "discover/venues", label: "Venues" },
     { path: "discover/vendors", label: "Vendors" },
     { path: "discover/compare", label: "Compare" },
@@ -104,9 +104,10 @@ describe("workspace navigation", () => {
   it("lands Vendors on My team and files records directly under the section", () => {
     expect(workspaceNavLocation("vendors", items, workspaceSections)?.item?.label).toBe("My team");
     expect(crumbs("vendors")).toEqual(["Home", "Vendors"]);
-    expect(workspaceNavLocation("discover/123", items, workspaceSections)?.item?.label).toBe(
-      "My team",
-    );
+    // A record is in the section, but without being told which kind it is, no menu page is marked.
+    const bare = workspaceNavLocation("discover/123", items, workspaceSections);
+    expect(bare?.group.key).toBe("vendors");
+    expect(bare?.item).toBeUndefined();
     expect(crumbs("discover/123")).toEqual(["Home", "Vendors", "Venue or vendor"]);
     expect(crumbs("discover/123/book")).toEqual([
       "Home",
@@ -115,12 +116,76 @@ describe("workspace navigation", () => {
       "Record a booking",
     ]);
     expect(crumbs("discover")).toEqual(["Home", "Vendors", "All saved"]);
+    // The import page is not a record (ADR-053).
+    expect(crumbs("discover/import")).toEqual(["Home", "Vendors", "Import venues and vendors"]);
+    // The bulk links page sits under Invitations & RSVPs, not under a guest record (RF-03D).
+    expect(crumbs("guests/invitations/bulk")).toEqual([
+      "Home",
+      "Guests",
+      "Invitations & RSVPs",
+      "Create links for everyone",
+    ]);
     expect(crumbs("discover/compare/9")).toEqual([
       "Home",
       "Vendors",
       "Compare",
       "Comparison details",
     ]);
+  });
+
+  it("marks Venues or Vendors for a record that names its kind, never My team (RF-01B)", () => {
+    for (const [item, label] of [
+      ["discover/venues", "Venues"],
+      ["discover/vendors", "Vendors"],
+    ] as const) {
+      for (const path of ["discover/123", "discover/123/book"]) {
+        const found = workspaceNavLocation(path, items, workspaceSections, { item });
+        expect(found?.group.key).toBe("vendors");
+        expect(found?.item?.label).toBe(label);
+      }
+    }
+    // All saved is a list of both kinds: the section is marked, no single page.
+    expect(workspaceNavLocation("discover", items, workspaceSections)?.item).toBeUndefined();
+    // The registered page wins over the route's prefix, but only when it is in the member's menu.
+    const without = {
+      ...items,
+      vendors: items.vendors?.filter((i) => i.path !== "discover/venues"),
+    };
+    const found = workspaceNavLocation("discover/123", without, workspaceSections, {
+      item: "discover/venues",
+    });
+    expect(found?.group.key).toBe("vendors");
+    expect(found?.item).toBeUndefined();
+  });
+
+  it("keeps the trail's record crumbs and names an event instead of 'Event details'", () => {
+    expect(crumbs("plan/events/1")).toEqual(["Home", "Plan", "Events", "Event details"]);
+    const labels = { "plan/events/1": "Reception" };
+    const named = (path: string) =>
+      workspaceCrumbs(path, items, workspaceSections, { labels }).map((crumb) => crumb.label);
+    expect(named("plan/events/1")).toEqual(["Home", "Plan", "Events", "Reception"]);
+    expect(named("plan/events/1/seating")).toEqual([
+      "Home",
+      "Plan",
+      "Events",
+      "Reception",
+      "Seating plan",
+    ]);
+    expect(named("plan/events/1/meals")).toEqual([
+      "Home",
+      "Plan",
+      "Events",
+      "Reception",
+      "Meal plan",
+    ]);
+    // Another event's pages keep the generic label.
+    expect(named("plan/events/2")).toEqual(["Home", "Plan", "Events", "Event details"]);
+    // The links still point at the same routes.
+    expect(
+      workspaceCrumbs("plan/events/1/seating", items, workspaceSections, { labels }).map(
+        (crumb) => crumb.path,
+      ),
+    ).toEqual(["", "plan", "plan/events", "plan/events/1", "plan/events/1/seating"]);
   });
 
   it("files mood boards under Plan", () => {

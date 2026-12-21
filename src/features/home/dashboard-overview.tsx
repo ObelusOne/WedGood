@@ -2,27 +2,37 @@ import type { ReactNode } from "react";
 import { CalendarDays, ChevronRight, MapPin, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Ornament } from "@/components/ui/ornament";
+import { heroCountdown } from "@/domain/home/hero";
 
 export function DashboardHero({
   name,
+  partners,
   date,
   location,
   days,
   settings,
 }: {
   name: string;
+  /** "Alex & Sam", when the wedding's name doesn't already say it (RF-05B). */
+  partners?: string | null;
   date: string | null;
   location?: string | null;
   days: number | null;
   settings?: { href: string; label: string };
 }) {
+  const countdown = heroCountdown(days);
   return (
-    // Phones: name and facts, then the countdown and the details link share one row (RD-03A).
-    // Wider: the countdown sits to the right of everything.
-    <header className="relative isolate grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 overflow-hidden rounded-panel border border-border-hairline bg-surface px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6 sm:px-8 sm:py-5">
+    // Not a card (RF-02B): the wedding's name is the page heading. Phones: name and facts, then the
+    // countdown and the details link share one row (RD-03A). Wider: the countdown sits to the right,
+    // set off by a thin line.
+    <header className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-8">
       <div className="col-span-2 min-w-0 sm:col-span-1 sm:row-start-1">
-        <Ornament className="mb-1 hidden max-w-25 sm:block" />
-        <h1 className="font-serif text-headline-mobile wrap-anywhere sm:text-headline-lg lg:text-display-mobile">
+        {partners && (
+          <p className="text-label-lg font-semibold tracking-wide text-ink-muted wrap-anywhere">
+            {partners}
+          </p>
+        )}
+        <h1 className="font-serif text-headline-mobile wrap-anywhere sm:text-headline-lg">
           {name}
         </h1>
         <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-1 text-body-sm text-ink-muted">
@@ -46,14 +56,17 @@ export function DashboardHero({
           {settings.label}
         </Link>
       )}
+      <Ornament className="col-span-2 mt-1 h-3 w-28 opacity-80 sm:col-span-1 sm:row-start-3" />
+      {countdown.kind === "none" && (
+        // No date, no countdown, and no second link: Next up already offers "Add your date".
+        <p className="mt-1 max-w-48 text-body-sm text-ink-muted max-sm:col-start-1 max-sm:row-start-2 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0 sm:border-l sm:border-border-hairline sm:pl-8">
+          Your countdown starts when you add a date.
+        </p>
+      )}
       {days !== null && (
-        <div className="relative mt-1 min-w-0 shrink-0 justify-self-start rounded-full max-sm:col-start-1 max-sm:row-start-2 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0 bg-nav-selected-bg px-3 py-0.5 text-action-emphasis sm:w-32 sm:rounded-card sm:border sm:border-border-hairline sm:bg-surface sm:px-4 sm:py-3 sm:text-center">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -inset-x-12 -inset-y-12 -z-10 hidden rounded-t-[50%] border border-border-hairline sm:block"
-          />
+        <div className="mt-1 min-w-0 shrink-0 justify-self-start rounded-full bg-nav-selected-bg px-3 py-0.5 text-action-emphasis max-sm:col-start-1 max-sm:row-start-2 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0 sm:rounded-none sm:border-l sm:border-border-hairline sm:bg-transparent sm:py-1 sm:pr-0 sm:pl-8">
           {days === 0 ? (
-            <p className="font-serif text-headline-sm sm:text-headline-md">Wedding day</p>
+            <p className="font-serif text-headline-sm">Wedding day</p>
           ) : (
             <p className="flex items-baseline gap-2 sm:block">
               <span className="font-serif text-headline-sm tabular-nums sm:block sm:text-headline-lg">
@@ -112,7 +125,7 @@ export function DashboardMetric({
       </span>
       <span className="min-w-0 grow">
         <span className="block text-body-sm font-semibold text-ink-muted">{label}</span>
-        <span className="block font-serif text-headline-sm wrap-anywhere tabular-nums sm:text-headline-md">
+        <span className="block font-serif text-headline-sm wrap-anywhere tabular-nums">
           {value}
         </span>
         {note && <span className="block text-body-sm text-ink-muted">{note}</span>}

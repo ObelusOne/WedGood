@@ -392,7 +392,7 @@ export function QuoteDetail({
             Choosing this quote doesn&apos;t book anything. When you&apos;ve signed, record the
             booking so it counts as a commitment.
           </p>
-          <ButtonLink href={bookHref} variant="secondary" size="sm">
+          <ButtonLink href={bookHref} variant="primary" size="sm">
             Record a booking from this quote
           </ButtonLink>
         </section>

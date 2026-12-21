@@ -97,7 +97,10 @@ test("empty budget: suggested categories, add costs, T01 figures, unknown stays 
   await addCost(async (add) => {
     await add.getByLabel(/^What is this cost/).fill("Dinner");
     await add.getByLabel(/^Category/).selectOption({ label: "Catering and bar" });
-    await add.getByLabel(/^How is it priced/).selectOption("per_guest");
+    await add
+      .getByRole("radiogroup", { name: "How is it priced?" })
+      .getByText("Per guest", { exact: true })
+      .click();
     await add.getByLabel(/^Price per guest/).fill("95");
     await add.getByLabel(/^Minimum guests/).fill("120");
   });
@@ -107,7 +110,10 @@ test("empty budget: suggested categories, add costs, T01 figures, unknown stays 
   await addCost(async (add) => {
     await add.getByLabel(/^What is this cost/).fill("Bar");
     await add.getByLabel(/^Category/).selectOption({ label: "Catering and bar" });
-    await add.getByLabel(/^How is it priced/).selectOption("per_guest");
+    await add
+      .getByRole("radiogroup", { name: "How is it priced?" })
+      .getByText("Per guest", { exact: true })
+      .click();
     await add.getByLabel(/^Price per guest/).fill("30");
   });
   await expect(page.getByText("$30.00 × 120 guests")).toBeVisible();

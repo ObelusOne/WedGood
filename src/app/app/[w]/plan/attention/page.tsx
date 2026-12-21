@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { Card, CardTitle } from "@/components/ui/card";
-import { attentionSummary } from "@/domain/attention/attention";
+import { attentionSummary, pastDateSentence } from "@/domain/attention/attention";
 import { AttentionList } from "@/features/attention/attention-list";
 import { ReturnToRow } from "@/features/guests/return-to-row";
-import { requireWorkspace } from "@/server/auth/workspace-guard";
+import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadAttention, loadAttentionHistory } from "@/server/attention/queries";
+import { loadPastDateCount } from "@/server/plan/progress";
 
 export const metadata: Metadata = { title: "Needs attention" };
 
@@ -12,7 +13,10 @@ export default async function AttentionPage({ params }: { params: Promise<{ w: s
   const access = await requireWorkspace((await params).w);
   const wid = access.wedding.id;
   const base = `/app/${wid}`;
-  const { visible, dismissed, canAct } = await loadAttention(access, access.wedding.timezone);
+  const [{ visible, dismissed, actKinds }, pastDate] = await Promise.all([
+    loadAttention(access, access.wedding.timezone),
+    loadPastDateCount(access),
+  ]);
   const history = await loadAttentionHistory(
     access,
     [...visible, ...dismissed],
@@ -27,9 +31,10 @@ export default async function AttentionPage({ params }: { params: Promise<{ w: s
           Needs attention
         </h1>
         <p className="text-body-lg text-ink-muted">
-          {attentionSummary(visible.length)} Each item links to where you can sort it out, and
-          Details shows what it affects and what has happened so far. Nothing here changes your
-          wedding by itself.
+          {attentionSummary(visible.length, pastDate)}{" "}
+          {visible.length > 0 && pastDate > 0 && `${pastDateSentence(pastDate)} `}Each item links to
+          where you can sort it out, and Details shows what it affects and what has happened so far.
+          Nothing here changes your wedding by itself.
         </p>
       </header>
 
@@ -42,14 +47,14 @@ export default async function AttentionPage({ params }: { params: Promise<{ w: s
             items={visible}
             base={base}
             workspaceId={wid}
-            canAct={canAct}
+            actKinds={actKinds}
             history={history}
             returnHere
           />
         </div>
       </Card>
 
-      {canAct && (
+      {actKinds.length > 0 && (
         <Card as="section" aria-labelledby="attention-hidden" className="space-y-2">
           <CardTitle>
             <span id="attention-hidden">Hidden</span>
@@ -62,7 +67,7 @@ export default async function AttentionPage({ params }: { params: Promise<{ w: s
             items={dismissed}
             base={base}
             workspaceId={wid}
-            canAct={canAct}
+            actKinds={actKinds}
             mode="dismissed"
             empty="Nothing is hidden."
             testId="attention-hidden-list"
@@ -84,8 +89,13 @@ export default async function AttentionPage({ params }: { params: Promise<{ w: s
           <li>Seats released after you finalized the seating plan.</li>
           <li>A booked venue no event uses, or a booked vendor who works at no event.</li>
           <li>An invoice past due or due within a week.</li>
+          <li>
+            Checklist tasks past their date. They are counted above and listed in the checklist.
+            Suggested tasks that were already past when you started sit under &ldquo;Catch up&rdquo;
+            and are not counted.
+          </li>
         </ul>
-        {!canAct && (
+        {!hasCapability(access, "guests.manage") && (
           <p className="text-body-sm text-ink-muted">
             Items built from guest replies are shown to the owner and partners only.
           </p>

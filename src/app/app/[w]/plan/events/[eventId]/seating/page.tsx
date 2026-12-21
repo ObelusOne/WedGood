@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { resolveTab, SectionTabs, type SectionTab } from "@/components/ui/section-tabs";
@@ -195,6 +196,7 @@ export default async function SeatingPage({
         <span data-testid="seating-status">
           <Badge tone={progress.tone}>{progress.label}</Badge>
         </span>
+        <span className="hidden text-body-sm text-ink-muted md:inline">{progress.summary}</span>
         {state === "stale" && tab !== "final" && (
           // The badge says it is out of date; Final plan explains what changed since.
           <Link
@@ -327,7 +329,7 @@ export default async function SeatingPage({
           Tables ({plan.tables.length})
         </h2>
         <div className="flex flex-wrap items-center gap-2">
-          <TrayButton label="Add a table" title="Add a table" variant="secondary" size="sm">
+          <TrayButton label="Add a table" title="Add a table" variant="primary" size="sm">
             <AddTableForm workspaceId={wid} layoutId={layout.id} />
           </TrayButton>
           {!showList && (
@@ -359,27 +361,13 @@ export default async function SeatingPage({
           </p>
         )}
       </div>
-      <nav aria-label="Seating view" className="flex gap-2">
-        {[
+      <SegmentedControl
+        label="Seating view"
+        segments={[
           { href: seatingPath, label: "Floor plan", active: !showList },
           { href: `${seatingPath}?view=list`, label: "List", active: showList },
-        ].map((tab) => (
-          <Link
-            key={tab.label}
-            href={tab.href}
-            replace
-            scroll={false}
-            aria-current={tab.active ? "page" : undefined}
-            className={`inline-flex min-h-11 items-center rounded-full px-4 text-label-lg font-semibold ${
-              tab.active
-                ? "bg-nav-selected text-on-action-emphasis"
-                : "border border-border-control text-ink"
-            }`}
-          >
-            {tab.label}
-          </Link>
-        ))}
-      </nav>
+        ]}
+      />
       {plan.tables.length === 0 && (
         <p className="text-body-md text-ink-muted">No tables yet. Add your first one.</p>
       )}
@@ -755,7 +743,7 @@ export default async function SeatingPage({
                 <input type="checkbox" name="meals" value="1" className="mt-1 size-5 shrink-0" />
                 <span>Include meal choices</span>
               </label>
-              <Button type="submit" variant="secondary">
+              <Button type="submit" variant="primary">
                 Download PDF
               </Button>
             </form>

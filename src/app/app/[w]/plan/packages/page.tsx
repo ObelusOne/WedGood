@@ -5,7 +5,7 @@ import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading"
 import { Card } from "@/components/ui/card";
 import { Clock, FileText, UserRound } from "lucide-react";
 import { CollectionView, IconTile } from "@/components/ui/collection-view";
-import { ViewToggle } from "@/components/ui/view-toggle";
+import { ViewMenu } from "@/components/ui/view-menu";
 import { presetDef } from "@/domain/packages/catalog";
 import { downloadHref, freshCopyHref, madeOn } from "@/features/packages/links";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
@@ -59,12 +59,15 @@ export default async function PackagesPage({
           ) : (
             <>
               <div className="flex justify-end">
-                <ViewToggle
-                  label="Packages view"
-                  path={`${base}/plan/packages`}
-                  query={query}
-                  view={view}
-                />
+                <div className="relative">
+                  <ViewMenu
+                    placement="auto"
+                    label="Packages view"
+                    path={`${base}/plan/packages`}
+                    query={query}
+                    view={view}
+                  />
+                </div>
               </div>
               <CollectionView
                 view={view}
@@ -87,9 +90,9 @@ export default async function PackagesPage({
                     visual: <IconTile icon={FileText} />,
                     status: [
                       state === "current"
-                        ? { tone: "confirmed" as const, label: "Matches your plan" }
+                        ? { tone: "confirmed" as const, label: "Current" }
                         : state === "stale"
-                          ? { tone: "pending" as const, label: "Plan has changed" }
+                          ? { tone: "pending" as const, label: "Out of date" }
                           : { tone: "neutral" as const, label: "Not checked" },
                     ],
                     fields: [

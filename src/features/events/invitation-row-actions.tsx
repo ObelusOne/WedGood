@@ -184,7 +184,7 @@ function RevokeForm({
         </p>
       )}
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" variant="emphasis" disabled={pending}>
+        <Button type="submit" variant="primary" disabled={pending}>
           {pending ? "Revoking…" : "Revoke invitation"}
         </Button>
         <Button type="button" variant="outline" onClick={close}>

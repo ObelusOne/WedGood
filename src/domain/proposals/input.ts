@@ -219,3 +219,38 @@ export function parseLineInput(currency: string, raw: RawLineInput): LineParseRe
     },
   };
 }
+
+/** The optional quick total on a new quote: one cost the couple can break down later (2026-12-18). */
+export type QuoteTotalField = "total" | "totalBasis";
+export type QuoteTotal = { amountMinor: number; costMode: "fixed" | "per_guest" };
+export type QuoteTotalResult =
+  | { ok: true; value: QuoteTotal | null }
+  | { ok: false; errors: Partial<Record<QuoteTotalField, string>> };
+
+/** How the quick total is described on the quote, by how it is priced. */
+export const QUOTE_TOTAL_DESCRIPTION: Record<QuoteTotal["costMode"], string> = {
+  fixed: "Quoted total",
+  per_guest: "Quoted price per guest",
+};
+
+/**
+ * Reads the quick total. Blank means no total (the quote starts with no costs, as before), never
+ * zero. A total is a required, quoted cost for the whole event or per guest.
+ */
+export function parseQuoteTotal(
+  currency: string,
+  raw: Partial<Record<QuoteTotalField, string | null | undefined>>,
+): QuoteTotalResult {
+  const text = t(raw.total);
+  const basis = t(raw.totalBasis) || "fixed";
+  if (basis !== "fixed" && basis !== "per_guest")
+    return { ok: false, errors: { totalBasis: "Choose how the total is priced." } };
+  if (text === "") return { ok: true, value: null };
+  const amount = parseMajorToMinor(text, currency);
+  if (amount === undefined || amount === null || amount > MAX_LINE_MINOR)
+    return {
+      ok: false,
+      errors: { total: "Enter an amount like 18500 or 95.50, or leave it blank." },
+    };
+  return { ok: true, value: { amountMinor: amount, costMode: basis } };
+}

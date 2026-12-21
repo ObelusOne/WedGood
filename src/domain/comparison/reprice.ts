@@ -36,3 +36,30 @@ export function usableCount(planningNumber: number | null): planningNumber is nu
 export function followsEvent(guestCount: number, livePlanningNumber: number | null): boolean {
   return usableCount(livePlanningNumber) && guestCount === livePlanningNumber;
 }
+
+export type StartingCount = {
+  /** The event to start from, or "" for the guest target or a typed number. */
+  source: string;
+  count: number | null;
+  /** The first event with replies when its number is still below the guest target. */
+  belowTarget: (CountChoice & { planningNumber: number }) | null;
+};
+
+/**
+ * Where a new comparison's guest count starts (2026-12-18). The first event with a usable planning
+ * number, unless the guest list hasn't reached the guest target yet: early on, replies count only
+ * the guests entered so far, and pricing for them would make every per-guest quote look far cheaper
+ * than it will be. Then it starts from the target, and the event stays on offer.
+ */
+export function startingCount(
+  choices: readonly CountChoice[],
+  guestTarget: number | null,
+): StartingCount {
+  const first = choices.find((c) => usableCount(c.planningNumber));
+  const planning = first?.planningNumber ?? null;
+  if (!first || !usableCount(planning))
+    return { source: "", count: guestTarget, belowTarget: null };
+  if (guestTarget === null || planning >= guestTarget)
+    return { source: first.eventId, count: planning, belowTarget: null };
+  return { source: "", count: guestTarget, belowTarget: { ...first, planningNumber: planning } };
+}

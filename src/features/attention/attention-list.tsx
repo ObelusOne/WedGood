@@ -6,6 +6,7 @@ import {
   SEVERITY_LABELS,
   attentionSummary,
   type AttentionItem,
+  type AttentionKind,
 } from "@/domain/attention/attention";
 import type { HistoryLine } from "@/domain/attention/history";
 import { planBack, withBack } from "@/domain/tasks/return-path";
@@ -14,14 +15,14 @@ import { AttentionButton } from "./attention-button";
 /**
  * Needs attention: one list for everything the couple should look at (REL-10). Each row says what
  * and why in a sentence, carries its severity as a word and an icon (never colour alone), and links
- * straight to where it is fixed. Owner and partner can dismiss a computed item or mark a stored one
- * handled; nobody's action here changes the wedding itself.
+ * straight to where it is fixed. Whoever manages the area an item is about can dismiss a computed item
+ * or mark a stored one handled (`actKinds`); nobody's action here changes the wedding itself.
  */
 export function AttentionList({
   items,
   base,
   workspaceId,
-  canAct,
+  actKinds,
   mode = "active",
   empty,
   testId = "attention-list",
@@ -31,7 +32,8 @@ export function AttentionList({
   items: readonly AttentionItem[];
   base: string;
   workspaceId: string;
-  canAct: boolean;
+  /** Kinds this person may dismiss, show again or mark handled. */
+  actKinds: readonly AttentionKind[];
   /** "dismissed" rows get "Show again" instead of "Dismiss". */
   mode?: "active" | "dismissed";
   empty?: string;
@@ -56,6 +58,7 @@ export function AttentionList({
     <ul className="divide-y divide-border-hairline" data-testid={testId}>
       {items.map((item) => {
         const urgent = item.severity === "action";
+        const canAct = actKinds.includes(item.kind);
         const Icon = urgent ? CircleAlert : Info;
         return (
           <li

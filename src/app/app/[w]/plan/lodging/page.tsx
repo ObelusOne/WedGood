@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
 import { CollectionView } from "@/components/ui/collection-view";
 import { TrayButton } from "@/components/ui/tray";
-import { ViewToggle } from "@/components/ui/view-toggle";
+import { ViewMenu } from "@/components/ui/view-menu";
 import { daysBetween, formatDateOnly, parseDateOnly, todayInZone } from "@/domain/dates/date-only";
 import { blockExposure, type Exposure } from "@/domain/lodging/attrition";
 import type { BlockField, HotelField } from "@/domain/lodging/input";
@@ -456,12 +456,15 @@ export default async function LodgingPage({
                   .join(" · ")}
                 .
               </p>
-              <ViewToggle
-                label="Who's staying where view"
-                path={`${base}/plan/lodging`}
-                query={query}
-                view={view}
-              />
+              <div className="relative">
+                <ViewMenu
+                  placement="auto"
+                  label="Who's staying where view"
+                  path={`${base}/plan/lodging`}
+                  query={query}
+                  view={view}
+                />
+              </div>
               {view !== "list" ? (
                 <CollectionView
                   view={view}

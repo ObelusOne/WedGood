@@ -115,8 +115,10 @@ test("a venue: edit pane sections, Planning dropdown, and dates added singly and
   expect(await savedStatus(venue)).toBe("limited");
   await expect(page.locator("header").getByText("Limited availability")).toBeVisible();
 
-  // Planning card: the dropdown sits below Status and saves on its own.
-  const planning = page.getByRole("region", { name: "Planning" });
+  // Status at the head of the record opens Planning: availability sits below the status and saves
+  // when picked, like the status and the hold date.
+  await page.getByTestId("record-status").getByRole("button", { name: "Status: Saved" }).click();
+  const planning = page.getByRole("dialog", { name: "Planning for Garden House" });
   const stage = planning.getByLabel("Status");
   const status = planning.getByLabel("Availability");
   const stageBox = await stage.boundingBox();
@@ -124,7 +126,10 @@ test("a venue: edit pane sections, Planning dropdown, and dates added singly and
   expect(stageBox && statusBox && statusBox.y > stageBox.y).toBe(true);
   await expect(status).toHaveValue("limited");
   await status.selectOption("available");
-  await expect(planning.getByText("Availability updated.")).toBeVisible();
+  await expect(planning).toBeHidden();
+  await expect(
+    page.getByRole("region", { name: "Notifications" }).getByText("Availability updated."),
+  ).toBeVisible();
   expect(await savedStatus(venue)).toBe("available");
   await expect(page.locator("header").getByText("Available", { exact: true })).toBeVisible();
 
@@ -218,9 +223,13 @@ test("a vendor has the same status, dropdown and dates", async ({ page }) => {
   expect(await savedStatus(vendor)).toBe("unavailable");
   await expect(page.locator("header").getByText("Not available")).toBeVisible();
 
-  const planning = page.getByRole("region", { name: "Planning" });
+  await page.getByTestId("record-status").getByRole("button", { name: "Status: Saved" }).click();
+  const planning = page.getByRole("dialog", { name: /^Planning for / });
   await planning.getByLabel("Availability").selectOption("limited");
-  await expect(planning.getByText("Availability updated.")).toBeVisible();
+  await expect(planning).toBeHidden();
+  await expect(
+    page.getByRole("region", { name: "Notifications" }).getByText("Availability updated."),
+  ).toBeVisible();
   expect(await savedStatus(vendor)).toBe("limited");
 
   await openSection(page, "Availability");

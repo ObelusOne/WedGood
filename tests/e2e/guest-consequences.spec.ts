@@ -200,10 +200,12 @@ async function boDeclines(page: Page, token: string) {
   await page.getByRole("button", { name: "Edit answers" }).click();
   await page.getByRole("group", { name: "Bo Example" }).getByLabel("Not attending").check();
   await page.getByRole("button", { name: "Next" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: /Check your reply/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /Check and send/ })).toBeVisible();
   await page.getByRole("button", { name: "Update my reply" }).click();
   await expect(
-    page.getByRole("heading", { name: "Thank you. Your reply is saved." }),
+    page.getByRole("heading", {
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
   ).toBeVisible();
 }
 

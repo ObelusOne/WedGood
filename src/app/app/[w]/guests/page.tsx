@@ -2,10 +2,9 @@ import { AddGuestsForm } from "@/features/guests/add-guests-form";
 import { CircleAlert, Mail, Phone, UserPlus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { ActionMenu, type ActionCommand } from "@/components/ui/action-menu";
 import { TrayButton } from "@/components/ui/tray";
-import { Card } from "@/components/ui/card";
 import {
   CollectionView,
   Initials,
@@ -82,17 +81,12 @@ export default async function GuestsPage({
 
   if (!hasCapability(access, "guests.manage")) {
     return (
-      <div className="max-w-3xl space-y-4">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Guest list
-        </h1>
-        <Card>
-          <p className="text-body-md">
-            The guest list holds private contact details, so it is limited to the workspace owner
-            and partner. Ask them if you need a guest&apos;s details.
-          </p>
-        </Card>
-      </div>
+      <PageTemplate kind="reading" header={<PageHeader title="Guest list" />}>
+        <p className="text-body-md">
+          The guest list holds private contact details, so it is limited to the workspace owner and
+          partner. Ask them if you need a guest&apos;s details.
+        </p>
+      </PageTemplate>
     );
   }
 
@@ -223,29 +217,30 @@ export default async function GuestsPage({
   const listQuery = listQueryString(query);
 
   return (
-    <div className="space-y-4 sm:space-y-6">
-      <WorkspacePageHeading
-        variant="collection"
-        title="Guest list"
-        description={
-          active.length > 0 && (
-            <>
-              {active.length} {active.length === 1 ? "guest" : "guests"}
-              {/* Phones keep the title row to one line: households head the groups below, and the
+    <PageTemplate
+      kind="list"
+      header={
+        <PageHeader
+          title="Guest list"
+          inline
+          detail={
+            active.length > 0 && (
+              <>
+                {active.length} {active.length === 1 ? "guest" : "guests"}
+                {/* Phones keep the title row to one line: households head the groups below, and the
                   Adult or child filter has the ages. */}
-              <span className="hidden sm:inline">
-                {" "}
-                · {activeHouseholds} {activeHouseholds === 1 ? "household" : "households"} ·{" "}
-                {adults} {adults === 1 ? "adult" : "adults"} · {children}{" "}
-                {children === 1 ? "child" : "children"}
-                {active.length - adults - children > 0 &&
-                  ` · ${active.length - adults - children} age unspecified`}
-              </span>
-            </>
-          )
-        }
-        actions={
-          <>
+                <span className="hidden sm:inline">
+                  {" "}
+                  · {activeHouseholds} {activeHouseholds === 1 ? "household" : "households"} ·{" "}
+                  {adults} {adults === 1 ? "adult" : "adults"} · {children}{" "}
+                  {children === 1 ? "child" : "children"}
+                  {active.length - adults - children > 0 &&
+                    ` · ${active.length - adults - children} age unspecified`}
+                </span>
+              </>
+            )
+          }
+          action={
             <TrayButton
               // Phones: an add-person icon and "Add", so the title, this and the page menu share
               // one row at 320px. The name stays "Add a guest" (the visible word starts it).
@@ -268,10 +263,11 @@ export default async function GuestsPage({
                 showPrivate={canSeePrivate}
               />
             </TrayButton>
-            <ActionMenu name="Guest list" label="Guest list actions" groups={[pageActions]} />
-          </>
-        }
-      />
+          }
+          menu={<ActionMenu name="Guest list" label="Guest list actions" groups={[pageActions]} />}
+        />
+      }
+    >
       <ReturnToRow />
 
       <section aria-labelledby="list" className="space-y-3 sm:space-y-4">
@@ -568,7 +564,7 @@ export default async function GuestsPage({
           </p>
         )}
       </section>
-    </div>
+    </PageTemplate>
   );
 }
 

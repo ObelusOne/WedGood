@@ -76,7 +76,7 @@ export default async function PackagePage({
         </p>
         {state === "stale" && (
           <p>
-            <ButtonLink href={freshCopyHref(base, pkg)} variant="secondary">
+            <ButtonLink href={freshCopyHref(base, pkg)} variant="primary">
               Make a fresh copy
             </ButtonLink>
           </p>

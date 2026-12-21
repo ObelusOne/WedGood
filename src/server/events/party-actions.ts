@@ -3,13 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { PARTY_MAX_EVENTS, partyExpiry } from "@/domain/events/party";
-import { parsePublicEnv } from "@/lib/env";
 import { ForbiddenError, requireCapability } from "@/server/auth/workspace-guard";
 import { generateInviteToken } from "@/server/members/invite-token";
 import { partyLinksEnabled } from "@/server/rsvp/flags";
 import { createUserClient } from "@/server/supabase/server";
 import type { EventActionState, IssuedLink } from "./actions";
 import { friendlyEventError } from "./errors";
+import { partyLinkUrl } from "./link-urls";
 
 const uuid = z.uuid();
 const version = z.coerce.number().int().min(0);
@@ -32,13 +32,7 @@ async function authorize(workspaceId: string): Promise<EventActionState | null> 
   }
 }
 
-function partyLinkFor(raw: string): string | null {
-  try {
-    return new URL(`/rsvp/party/${raw}`, parsePublicEnv(process.env).appUrl).toString();
-  } catch {
-    return null;
-  }
-}
+const partyLinkFor = partyLinkUrl;
 
 function friendlyPartyError(error: { code?: string }): string {
   switch (error.code) {

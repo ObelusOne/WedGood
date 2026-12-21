@@ -18,12 +18,14 @@ export type TaskRecord = {
   /** What the task is about, if anything (ADR-040). */
   link: TaskLink | null;
   version: number;
+  /** When the task was added (an ISO instant), for "Catch up" (RF-01D). */
+  createdAt: string;
   /** The couple said "not yet" to the app's "looks done" suggestion (FLOW-5). */
   hintDismissed: boolean;
 };
 
 const TASK_COLUMNS =
-  "id, title, notes, status, due_date, date_kind, offset_days, template_key, phase, sort_order, assignee_user_id, candidate_id, event_id, hotel_id, version";
+  "id, title, notes, status, due_date, date_kind, offset_days, template_key, phase, sort_order, assignee_user_id, candidate_id, event_id, hotel_id, version, created_at";
 
 /**
  * Non-archived tasks, optionally only those about one record. RLS limits this to members; callers
@@ -62,6 +64,7 @@ export async function loadTasks(workspaceId: string, about?: TaskLink): Promise<
     assigneeUserId: t.assignee_user_id,
     link: linkFromColumns(t),
     version: t.version,
+    createdAt: t.created_at,
   }));
 }
 

@@ -1,22 +1,26 @@
 import { ChevronRight, ClipboardList, Users, Wallet } from "lucide-react";
 import Link from "next/link";
+import { PageTemplate } from "@/components/shell/page-template";
 import { Card, CardTitle } from "@/components/ui/card";
 import { daysBetween, formatDateOnly, parseDateOnly, todayInZone } from "@/domain/dates/date-only";
 import { formatMinor } from "@/domain/money/money";
 import { nextActions } from "@/domain/home/next-actions";
 import { chooseNextUp } from "@/domain/home/next-up";
+import { heroPartners } from "@/domain/home/hero";
 import { nextEvent } from "@/domain/events/next";
 import { NextUpCard } from "@/features/home/next-up-card";
 import { previewReschedule } from "@/domain/tasks/schedule";
-import { groupTasks, progress } from "@/domain/tasks/summary";
-import { toScheduled, toSummary } from "@/features/plan/mappers";
+import { pastDateCount, progress } from "@/domain/tasks/summary";
+import { looksDoneTasks } from "@/domain/tasks/signals";
+import { loadProgressFacts } from "@/server/plan/progress";
+import { addedOn, toScheduled, toSummary } from "@/features/plan/mappers";
 import { loadTasks } from "@/server/plan/queries";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadEventLabels } from "@/server/timeline/queries";
 import { loadHomeCounts, loadWeddingSettings } from "@/server/workspace/queries";
 import { loadAttention } from "@/server/attention/queries";
 import { AttentionList, SeeAllLink } from "@/features/attention/attention-list";
-import { attentionSummary } from "@/domain/attention/attention";
+import { attentionSummary, pastDateSentence } from "@/domain/attention/attention";
 import { buildReplyStrip } from "@/domain/home/reply-strip";
 import { ReplyStripCard } from "@/features/home/reply-strip-card";
 import { loadEventDemand } from "@/server/events/demand";
@@ -24,6 +28,7 @@ import { loadReplyDeadlines } from "@/server/events/reply-dates";
 import { loadBudgetInputs, summarizeBudgetInputs } from "@/server/budget/view";
 import { buildJourney, permittedJourney } from "@/domain/home/journey";
 import { JourneyStrip } from "@/features/home/journey-strip";
+import { ReplyMilestones } from "@/features/home/reply-milestones";
 import { loadJourneyInput } from "@/server/home/journey";
 import {
   DashboardHero,
@@ -37,21 +42,24 @@ const linkClass =
 export default async function WorkspaceHomePage({ params }: { params: Promise<{ w: string }> }) {
   const access = await requireWorkspace((await params).w);
   const canManageGuests = hasCapability(access, "guests.manage");
-  const [s, tasks, counts, events, attention, demand, deadlines, budgetInputs] = await Promise.all([
-    loadWeddingSettings(access.wedding.id),
-    loadTasks(access.wedding.id),
-    loadHomeCounts(access.wedding.id),
-    loadEventLabels(access.wedding.id),
-    loadAttention(access, access.wedding.timezone),
-    // Counts only through event_demand's gate: owner/partner, or anyone once totals are shared.
-    loadEventDemand(access.wedding.id, {
-      canManageGuests,
-      shareGuestTotals: access.wedding.shareGuestTotals,
-    }),
-    // Invitations are owner/partner only; collaborators see counts without reply dates.
-    canManageGuests ? loadReplyDeadlines(access.wedding.id) : new Map<string, string[]>(),
-    loadBudgetInputs(access.wedding.id),
-  ]);
+  const [s, tasks, counts, events, attention, demand, deadlines, budgetInputs, facts] =
+    await Promise.all([
+      loadWeddingSettings(access.wedding.id),
+      loadTasks(access.wedding.id),
+      loadHomeCounts(access.wedding.id),
+      loadEventLabels(access.wedding.id),
+      loadAttention(access, access.wedding.timezone),
+      // Counts only through event_demand's gate: owner/partner, or anyone once totals are shared.
+      loadEventDemand(access.wedding.id, {
+        canManageGuests,
+        shareGuestTotals: access.wedding.shareGuestTotals,
+      }),
+      // Invitations are owner/partner only; collaborators see counts without reply dates.
+      canManageGuests ? loadReplyDeadlines(access.wedding.id) : new Map<string, string[]>(),
+      loadBudgetInputs(access.wedding.id),
+      // What the data says about progress, so a task that looks done isn't called late (RF-01C).
+      loadProgressFacts(access),
+    ]);
   const replyStrip = buildReplyStrip(
     events.map((e) => ({
       id: e.id,
@@ -95,7 +103,12 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
   const date = s.date ? parseDateOnly(s.date) : null;
   const today = todayInZone(s.timezone);
   const days = date ? daysBetween(today, date) : null;
-  const summaries = tasks.map(toSummary);
+  const summaries = tasks.map((t) => toSummary(t, s.timezone));
+  const looksDone = looksDoneTasks(tasks, facts);
+  // One count for Home and Needs attention: fixed deadlines and suggested dates that slipped.
+  // "Catch up" tasks and ones that look done are not late.
+  const past = pastDateCount(summaries, today, new Set(looksDone.keys()));
+  const pastDate = past.fixed + past.suggested;
   const { done, total } = progress(summaries);
   const canEditPlan = hasCapability(access, "plan.edit");
   const canSettings = hasCapability(access, "settings.edit");
@@ -108,7 +121,7 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
     hasBudgetTarget: s.targetBudgetMinor !== null,
     hasGuestTarget: s.targetGuestCount !== null,
     checklistTotal: total,
-    overdueCount: groupTasks(summaries, today).overdue.length,
+    overdueCount: pastDate,
     venueCount: counts.venueCount,
     guestCount: counts.guestCount,
     can: {
@@ -130,6 +143,9 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
       dueDate: t.dueDate,
       order: t.sortOrder,
       templateKey: t.templateKey,
+      dateKind: t.dateKind,
+      addedOn: addedOn(t.createdAt, s.timezone),
+      looksDone: looksDone.get(t.id) ?? null,
     })),
     setup,
     journey,
@@ -177,61 +193,23 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
   const planHref = `${base}/plan`;
 
   return (
-    <div className="space-y-3 sm:space-y-4">
-      <DashboardHero
-        name={s.name}
-        date={date ? formatDateOnly(date) : null}
-        location={s.location}
-        days={days}
-        settings={{
-          href: eventSettings,
-          label: canSettings ? "Edit event details" : "View event details",
-        }}
-      />
-
-      <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:gap-5">
-        <div className="min-w-0 space-y-3 sm:space-y-4">
-          <JourneyStrip steps={journey} base={base} />
-          <NextUpCard
-            nextUp={nextUp}
-            base={base}
-            quickSet={{
-              workspaceId: access.wedding.id,
-              version: s.version,
-              currency: s.baseCurrency,
-            }}
-            checklistHref={total > 0 ? planHref : null}
-          />
-          <Card as="section" aria-labelledby="home-attention" data-testid="home-attention">
-            <CardTitle id="home-attention">Needs attention</CardTitle>
-            <p className="mt-1 text-body-sm text-ink-muted">
-              {attentionSummary(attention.visible.length)}
-              {attentionInNextUp > 0 &&
-                (attentionInNextUp === attention.visible.length
-                  ? attentionInNextUp === 1
-                    ? " It's in Next up."
-                    : " They're in Next up."
-                  : ` ${attentionInNextUp} ${attentionInNextUp === 1 ? "is" : "are"} in Next up.`)}
-            </p>
-            {attentionRest.length > 0 && (
-              <div className="mt-3">
-                <AttentionList
-                  items={attentionRest.slice(0, ATTENTION_SHOWN)}
-                  base={base}
-                  workspaceId={access.wedding.id}
-                  canAct={attention.canAct}
-                />
-              </div>
-            )}
-            <SeeAllLink
-              base={base}
-              total={attention.visible.length}
-              shown={Math.min(attentionRest.length, ATTENTION_SHOWN)}
-              hidden={attention.canAct ? attention.dismissed.length : 0}
-            />
-          </Card>
-        </div>
-
+    <PageTemplate
+      kind="list"
+      header={
+        <DashboardHero
+          name={s.name}
+          partners={heroPartners(s.name, s.partnerOneName, s.partnerTwoName)}
+          date={date ? formatDateOnly(date) : null}
+          location={s.location}
+          days={days}
+          settings={{
+            href: eventSettings,
+            label: canSettings ? "Edit event details" : "View event details",
+          }}
+        />
+      }
+      railLabel="Summary"
+      rail={
         <div className="min-w-0 space-y-4" data-testid="home-rail">
           <DashboardMetrics stacked>
             <DashboardMetric
@@ -299,7 +277,57 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
             </Link>
           </nav>
         </div>
+      }
+    >
+      <div className="min-w-0 space-y-3 sm:space-y-4">
+        {facts.guests && (
+          <ReplyMilestones
+            workspaceId={access.wedding.id}
+            invited={facts.guests.invited}
+            replied={facts.guests.replied}
+          />
+        )}
+        <JourneyStrip steps={journey} base={base} />
+        <NextUpCard
+          nextUp={nextUp}
+          base={base}
+          quickSet={{
+            workspaceId: access.wedding.id,
+            version: s.version,
+            currency: s.baseCurrency,
+          }}
+          checklistHref={total > 0 ? planHref : null}
+        />
+        <Card as="section" aria-labelledby="home-attention" data-testid="home-attention">
+          <CardTitle id="home-attention">Needs attention</CardTitle>
+          <p className="mt-1 text-body-sm text-ink-muted">
+            {attentionSummary(attention.visible.length, pastDate)}
+            {attentionInNextUp > 0 &&
+              (attentionInNextUp === attention.visible.length
+                ? attentionInNextUp === 1
+                  ? " It's in Next up."
+                  : " They're in Next up."
+                : ` ${attentionInNextUp} ${attentionInNextUp === 1 ? "is" : "are"} in Next up.`)}
+            {attention.visible.length > 0 && pastDate > 0 && ` ${pastDateSentence(pastDate)}`}
+          </p>
+          {attentionRest.length > 0 && (
+            <div className="mt-3">
+              <AttentionList
+                items={attentionRest.slice(0, ATTENTION_SHOWN)}
+                base={base}
+                workspaceId={access.wedding.id}
+                actKinds={attention.actKinds}
+              />
+            </div>
+          )}
+          <SeeAllLink
+            base={base}
+            total={attention.visible.length}
+            shown={Math.min(attentionRest.length, ATTENTION_SHOWN)}
+            hidden={attention.actKinds.length > 0 ? attention.dismissed.length : 0}
+          />
+        </Card>
       </div>
-    </div>
+    </PageTemplate>
   );
 }

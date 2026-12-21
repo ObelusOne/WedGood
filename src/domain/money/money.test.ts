@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMinor } from "./money";
+import { currencySymbol, formatMinor } from "./money";
 
 describe("formatMinor", () => {
   it("formats USD minor units exactly", () => {
@@ -21,5 +21,18 @@ describe("formatMinor", () => {
     expect(() => formatMinor(10.5, "USD")).toThrow(RangeError);
     expect(() => formatMinor(Number.MAX_SAFE_INTEGER + 1, "USD")).toThrow(RangeError);
     expect(() => formatMinor(Number.NaN, "USD")).toThrow(RangeError);
+  });
+});
+
+describe("currencySymbol", () => {
+  it("gives the short symbol people type amounts with", () => {
+    expect(currencySymbol("USD")).toBe("$");
+    expect(currencySymbol("EUR")).toBe("€");
+    expect(currencySymbol("GBP")).toBe("£");
+  });
+
+  it("falls back to the code, never to nothing", () => {
+    expect(currencySymbol("CHF")).toBe("CHF");
+    expect(currencySymbol("not-a-currency")).toBe("not-a-currency");
   });
 });

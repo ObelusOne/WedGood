@@ -1,11 +1,11 @@
 "use client";
 
-import { RichNoteField } from "@/components/ui/rich-note-field";
+import { NoteField } from "@/components/ui/note-field";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { SelectField } from "@/components/ui/select-field";
+import { SegmentedField } from "@/components/ui/segmented-field";
 import { TextField } from "@/components/ui/text-field";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import {
   DIRECTION_LABELS,
   MAX_RUN_SEATS,
@@ -64,19 +64,14 @@ export function ShuttleRunForm({ workspaceId, eventId, zoneLabel, initial, run }
           </p>
         </>
       ) : (
-        <SelectField
+        <SegmentedField
           name="direction"
           label="Direction"
           defaultValue={v("direction")}
           error={errorOf(state, "direction")}
           required
-        >
-          {SHUTTLE_DIRECTIONS.map((d) => (
-            <option key={d} value={d}>
-              {DIRECTION_LABELS[d]}
-            </option>
-          ))}
-        </SelectField>
+          options={SHUTTLE_DIRECTIONS.map((d) => ({ value: d, label: DIRECTION_LABELS[d] }))}
+        />
       )}
       <TextField
         name="label"
@@ -129,7 +124,7 @@ export function ShuttleRunForm({ workspaceId, eventId, zoneLabel, initial, run }
         error={errorOf(state, "capacity")}
         required
       />
-      <RichNoteField
+      <NoteField
         name="notes"
         label="Notes for the driver or coordinator"
         hint="Visible to people who manage guests. Don't put guests' private details here."
@@ -137,10 +132,12 @@ export function ShuttleRunForm({ workspaceId, eventId, zoneLabel, initial, run }
         error={errorOf(state, "notes")}
         maxLength={500}
       />
-      <Button type="submit" disabled={pending}>
-        {pending ? "Saving…" : run ? "Save shuttle" : "Add shuttle"}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : run ? "Save shuttle" : "Add shuttle"}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -161,10 +158,12 @@ export function RemoveShuttleForm({
           ? `No one is on ${run.label} yet.`
           : `${run.riders} ${run.riders === 1 ? "guest is" : "guests are"} on ${run.label}. They will need another ride.`}
       </p>
-      <Button type="submit" variant="emphasis" disabled={pending}>
-        {pending ? "Removing…" : `Remove ${run.label}`}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Removing…" : `Remove ${run.label}`}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -259,10 +258,12 @@ export function AddRidersForm({
           That&apos;s more guests than open seats. Choose fewer, or add seats to this shuttle first.
         </p>
       )}
-      <Button type="submit" disabled={pending || chosen.size === 0 || over || chosen.size > 20}>
-        {pending ? "Adding…" : `Add ${chosen.size === 0 ? "" : `${chosen.size} `}to ${run.label}`}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" disabled={pending || chosen.size === 0 || over || chosen.size > 20}>
+          {pending ? "Adding…" : `Add ${chosen.size === 0 ? "" : `${chosen.size} `}to ${run.label}`}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }

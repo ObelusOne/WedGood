@@ -47,11 +47,29 @@ export function readNote(value: string): NoteNode[] {
   return stack.length === 1 ? children : [value];
 }
 
+/**
+ * A note as plain text, line breaks kept: a break (`<br>`) is one new line, and a block (a line in
+ * a `div`, a list item) starts on its own line without leaving a blank one before or after. An
+ * empty block that holds only a break is still one blank line, as it looks in the editor.
+ */
 export function plainNote(value: string): string {
-  function text(node: NoteNode): string {
-    if (typeof node === "string") return node;
-    const content = node.children.map(text).join("");
-    return node.tag === "b" || node.tag === "i" ? content : `\n${content}\n`;
+  let out = "";
+  const endLine = () => {
+    if (out && !out.endsWith("\n")) out += "\n";
+  };
+  function visit(node: NoteNode) {
+    if (typeof node === "string") {
+      out += node;
+    } else if (node.tag === "br") {
+      out += "\n";
+    } else if (node.tag === "b" || node.tag === "i") {
+      node.children.forEach(visit);
+    } else {
+      endLine();
+      node.children.forEach(visit);
+      endLine();
+    }
   }
-  return readNote(value).map(text).join("").trim();
+  readNote(value).forEach(visit);
+  return out.trim();
 }

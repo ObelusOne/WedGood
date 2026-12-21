@@ -289,7 +289,7 @@ export function RsvpFormBuilder({
               ))}
             </SelectField>
             <Button
-              variant="secondary"
+              variant="primary"
               onClick={() =>
                 setDef((d) => {
                   const next = addQuestion(d, newType);
@@ -363,7 +363,7 @@ export function RsvpFormBuilder({
                 type="submit"
                 name="intent"
                 value="publish"
-                variant="emphasis"
+                variant="primary"
                 disabled={pending}
               >
                 {pending ? "Publishing…" : "Publish to guests"}
@@ -379,7 +379,7 @@ export function RsvpFormBuilder({
             type="submit"
             name="intent"
             value="save"
-            variant="secondary"
+            variant="primary"
             disabled={pending || !unsaved}
           >
             {pending ? "Saving…" : unsaved ? "Save draft" : "Draft saved"}

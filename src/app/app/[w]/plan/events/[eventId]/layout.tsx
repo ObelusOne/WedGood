@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { CalendarDays, ChevronDown, Users } from "lucide-react";
 import { notFound } from "next/navigation";
+import { NavRecord } from "@/components/shell/nav-record";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { TrayButton } from "@/components/ui/tray";
@@ -185,6 +186,8 @@ export default async function EventLayout({
 
   return (
     <div className="max-w-5xl space-y-4" data-testid="event-page">
+      {/* The trail names this event instead of "Event details" (RF-01B). */}
+      <NavRecord labels={{ [`plan/events/${eventId}`]: label.name }} />
       <Card as="div" className="space-y-3" data-testid="event-header">
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
           <div className="min-w-0">
@@ -215,6 +218,7 @@ export default async function EventLayout({
                   planOpenPlusOnes: record.planOpenPlusOnes ? "true" : "",
                   invitationsFinal: record.invitationsFinal ? "true" : "",
                   timeZone: record.timeZone ?? "",
+                  startTime: record.startTime ?? "",
                 }}
                 submitLabel="Save event"
                 weddingZone={settings.timezone}
@@ -313,7 +317,7 @@ export default async function EventLayout({
                 items={eventAttention}
                 base={base}
                 workspaceId={wid}
-                canAct={attention.canAct}
+                actKinds={attention.actKinds}
                 testId="event-attention-list"
               />
             </div>

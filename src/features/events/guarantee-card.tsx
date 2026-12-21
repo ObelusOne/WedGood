@@ -268,7 +268,7 @@ export function GuaranteeCard({
       {canManage && (current !== null || demand.invited > 0) && (
         <TrayButton
           label={current ? "Revise count" : "Lock the count"}
-          variant={current ? "outline" : "emphasis"}
+          variant={current ? "outline" : "primary"}
           size="sm"
           title={`Caterer count for ${eventName}`}
           description={

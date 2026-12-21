@@ -1,4 +1,5 @@
 import type { FilterableCandidate } from "./filter";
+import { guestLimit } from "@/domain/venues/capacity";
 
 export type PlanningFitTargets = {
   regions?: string | undefined;
@@ -42,7 +43,8 @@ export function planningFit(candidate: FilterableCandidate, targets: PlanningFit
     });
   }
   const guestTarget = targets.targetGuestCount;
-  const capacity = candidate.seatedCapacity;
+  // The lower of the seats and the most guests allowed (ADR-036 amendment, 2026-12-18).
+  const { limit: capacity, source } = guestLimit(candidate);
   const capacityShort =
     candidate.kind === "venue" &&
     guestTarget !== null &&
@@ -51,12 +53,14 @@ export function planningFit(candidate: FilterableCandidate, targets: PlanningFit
     capacity < guestTarget;
   if (candidate.kind === "venue" && guestTarget !== null && guestTarget > 0) {
     checks.push({
-      label: "Seating",
+      label: "Capacity",
       state: capacity === null ? "unknown" : capacityShort ? "miss" : "match",
       reason:
         capacity === null
-          ? "No seated capacity entered"
-          : `${capacity} seats against a target of ${guestTarget} guests`,
+          ? "No seated capacity or guest limit entered"
+          : source === "max"
+            ? `Allows up to ${capacity} guests against a target of ${guestTarget}`
+            : `${capacity} seats against a target of ${guestTarget} guests`,
     });
   }
   const airportLimit = targets.airportMinutes;
@@ -99,4 +103,22 @@ export function planningFit(candidate: FilterableCandidate, targets: PlanningFit
     capacityShort,
     score: known === 0 || capacityShort ? null : Math.round((100 * matches) / known),
   };
+}
+
+export type PlanningFit = ReturnType<typeof planningFit>;
+
+/**
+ * The fit in one line: how many checks it meets out of all of them, and how many aren't known yet.
+ * Never a percentage, which would read as certain while half the checks are unknown. Null when the
+ * wedding has no targets to check against.
+ */
+export function fitSummary(fit: PlanningFit): string | null {
+  const total = fit.checks.length;
+  if (total === 0) return null;
+  if (fit.capacityShort) return "Below guest target";
+  if (fit.known === 0) return "Fit not known yet";
+  const met = fit.checks.filter(({ state }) => state === "match").length;
+  const unknown = total - fit.known;
+  const line = `Meets ${met} of ${total} ${total === 1 ? "check" : "checks"}`;
+  return unknown > 0 ? `${line} · ${unknown} unknown` : line;
 }

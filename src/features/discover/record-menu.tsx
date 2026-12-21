@@ -102,7 +102,7 @@ function RemoveCandidateForm({
       <input type="hidden" name="version" value={version} />
       <p className="text-body-md">Remove {name} from your list?</p>
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" variant="emphasis" disabled={pending}>
+        <Button type="submit" variant="primary" disabled={pending}>
           Remove {noun}
         </Button>
         <Button type="button" variant="outline" onClick={close}>

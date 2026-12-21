@@ -1,6 +1,6 @@
 "use client";
 
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
 import {
   applyReschedule,
@@ -29,18 +29,23 @@ function Status({ state }: { state: PlanActionState }) {
 export function GenerateChecklistForm({
   workspaceId,
   label,
+  variant = "primary",
 }: {
   workspaceId: string;
   label: string;
+  /** "outline" where the page already has its one main action. */
+  variant?: "primary" | "outline";
 }) {
   const [state, action, pending] = useTrayActionState(generateChecklist, idle);
   return (
     <form action={action} className="space-y-2">
       <input type="hidden" name="workspaceId" value={workspaceId} />
-      <Button type="submit" variant="primary" disabled={pending}>
-        {pending ? "Adding…" : label}
-      </Button>
-      <Status state={state} />
+      <TrayFooter>
+        <Button type="submit" variant={variant} disabled={pending}>
+          {pending ? "Adding…" : label}
+        </Button>
+        <Status state={state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -91,10 +96,14 @@ export function ApplyRescheduleForm({
           value={`${m.id}:${m.version}:${m.to ?? ""}`}
         />
       ))}
-      <Button type="submit" variant="primary" disabled={pending || moves.length === 0}>
-        {pending ? "Updating…" : `Update ${moves.length} ${moves.length === 1 ? "date" : "dates"}`}
-      </Button>
-      <Status state={state} />
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending || moves.length === 0}>
+          {pending
+            ? "Updating…"
+            : `Update ${moves.length} ${moves.length === 1 ? "date" : "dates"}`}
+        </Button>
+        <Status state={state} />
+      </TrayFooter>
     </form>
   );
 }

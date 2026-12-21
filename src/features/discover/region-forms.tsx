@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import { MAX_REGION_NAME } from "@/domain/places/regions";
 import {
   addRegion,
@@ -53,9 +53,11 @@ export function RegionForm({
         error={state.status === "error" ? state.fieldError : undefined}
       />
       <Message state={state} />
-      <Button type="submit" variant="primary" disabled={pending} className="w-full sm:w-auto">
-        {pending ? "Saving…" : region ? "Save name" : "Add region"}
-      </Button>
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Saving…" : region ? "Save name" : "Add region"}
+        </Button>
+      </TrayFooter>
     </form>
   );
 }

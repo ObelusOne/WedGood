@@ -152,13 +152,28 @@ Use this standard for new UI and for the redesign in [the implementation plan](2
 
 Use a single page heading on the canvas. Keep introductory copy only when it clarifies scope, privacy, an unfamiliar term or a consequence. A card groups one decision, form or independent object. Prefer aligned rows and fine separators inside a section. Avoid cards within cards and separate boxes for a heading and its own content. Decorative hairlines never replace visible control boundaries.
 
+### Page templates and type (RF-02B)
+
+Every workspace page picks one template from `src/components/shell/page-template.tsx` and draws its heading with `PageHeader`. Loading skeletons use the same widths, so a page does not change shape when it arrives.
+
+| Template | Use | Width |
+|---|---|---|
+| Reading | A form or a detail page, such as a booking | One column of about 720px |
+| List | A collection or a record with a supporting column, such as Home, Guests or a venue | About 1120px, with an optional rail from 1024px that drops below the content on a phone |
+| Canvas | Seating, floor plans and comparison | The full width the shell allows |
+
+- **One header pattern:** the title, an optional line under it (a count or one line of context), optional status badges, one main action and a three-dot menu. A heading is never inside a card.
+- **Fewer boxes:** space and thin lines separate sections. Cards are for things you can open, move or select.
+- **Type:** at most five sizes on a page and none under 12px (`label-sm` is 12px). On the pilot screens the five are the title, 20px section headings, 15px body, 14px controls and 13px small text. Helper text is regular, not italic.
+- **Loading and errors (RF-01A):** each error boundary (the workspace, the RSVP, the public website and the root, plus `global-error`) shows a warm message with "Try again", a way home and a reference code. A server error's message is never shown, and a guest route's error says the same thing for every failure. A link to a slow page shows a small pending dot inside the link. Route-level skeletons (`PageSkeleton`) exist but are not wired to routes: see the ledger.
+
 ### Action hierarchy
 
 Default to one visible primary action and up to two secondary actions per active task area. Read-only views can have none. A dialog or selection mode takes priority while active. Navigation, search, scope, filters, checkboxes, save feedback and required safety information remain easy to reach.
 
 | Intent | Treatment | Examples |
 |---|---|---|
-| Frequent next action | Blush with charcoal text. Reserve the emphasis pair for one consequential action or selected navigation | Add guest, Record booking, Save draft |
+| Frequent next action | The one filled button: deep rose with white text (ADR-054). Every other action is an outline or a quiet link | Add guest, Record booking, Save draft |
 | Frequent alternative | Text link or quiet outline, with a clear verb | Preview, Compare selected venues, Review changes |
 | Infrequent command | Contextual three-dot button (⋮) for one page or record, labeled Actions for a selection | Rename, edit contact, export CSV, amend |
 | Destructive or hard to reverse | Separated last group with danger text and a specific verb. Open the existing confirmation or consequence review | Remove guest, Cancel booking, Unpublish |
@@ -172,6 +187,15 @@ Keep a single useful secondary action directly accessible when space permits. Us
 - On phones, open a bottom sheet titled with the record or page. Use ordinary labeled actions inside an accessible modal dialog, a close control, contained focus and inert background. On tablets choose the presentation that fits the available space and input. Keep command names and order consistent.
 - Close the menu before opening an edit or confirmation tray. Dismissing the menu must never activate the control underneath. Restore focus to the trigger on close or to the nearest surviving row or heading if a record disappears. Explain destructive impact before a separate confirmation. Enforce authorization on the server for every operation.
 - Keep short edits in the existing phone sheet or desktop side panel. Use a dedicated page for long, dependent work such as a booking or import. Keep Cancel and Save reachable with the keyboard open. Expose invalid fields even inside collapsed sections, preserve drafts after errors, warn before discarding unsaved changes and announce each result once.
+
+### Forms and sheets (RF-02E)
+
+- **Pinned footer.** In a tray the main action and Cancel sit in a footer pinned to the bottom of the sheet, above the safe area and the on-screen keyboard. `TrayFooter` sets it; for a form that does not use it, `TrayButton` pins the row that holds the submit button and adds a Cancel when the footer has none. A form that also appears on a page keeps its plain layout there.
+- **Required first.** Ask for what is required, then fold the rest under `MoreDetails` ("Add more details"). A closed group lists what has been filled in ("Filled in: Email, Phone"), and a field with an error opens it. One guest has no card to fold.
+- **Segmented field.** `SegmentedField` is a radio group for two to four short choices (pricing basis, adult or child, yes or no, shuttle direction, table shape). A longer list stays a select. It is the form version of `SegmentedControl`, which switches views with links. Give an optional question an empty "Not set" option so the choice can be put back.
+- **Units inside inputs.** `TextField` takes `prefix` and `suffix` ("$", "guests", "minutes"). The currency symbol comes from the wedding (`currencySymbol`). The unit is display only and is read as part of the field's description.
+- **Plain notes (D10).** `NoteField` is a plain textarea for short notes: dietary and accessibility needs, guest and household notes, cost notes, and seating, shuttle and lodging notes. A formatted note opens as its text and is saved without formatting. Long notes (vendors, tasks, quotes, comments) stay `RichNoteField`.
+- **Saving by itself.** A sheet says once, in its description, that changes save as they are made. Each field that saves itself shows `SavedMark` ("Saving…", then "Saved") beside its label and carries its own error.
 
 ### Collections, selection and detail
 
@@ -203,9 +227,9 @@ The visual style merges **Couture Editorial Minimalism** with tactile, heirloom-
 
 The palette draws inspiration from fine pressed floral paper, vintage silk ribbons, and formal garden architecture:
 
-- **Primary (`#D88C9A`)**: Soft dusty blush rose. Primary button fill, key celebrations and delicate interactive gestures. Text on blush is always warm charcoal `#1B1C1A` (6.63:1), never white (2.58:1).
-- **High-emphasis primary (`#8B4B58`)**: Deep dusty rose (the Stitch `primary` token) with white text (6.47:1). Reserved for high-emphasis actions and selected navigation states.
-- **Secondary (`#3D5A50`)**: Deep eucalyptus. Organizational controls, progress indicators, confirmed statuses and focus indicators. Filled buttons use white text (7.56:1); outlined buttons use eucalyptus text and border.
+- **Primary (`#D88C9A`)**: Soft dusty blush rose. Since ADR-054 it marks *selection*, not buttons: selected chips and toggles, highlighted rows and the navigation selection (in its pale tint). Text on solid blush is always warm charcoal `#1B1C1A` (6.63:1), never white (2.58:1).
+- **Deep rose (`#8B4B58`)**: Deep dusty rose (the Stitch `primary` token) with white text (6.47:1). The one filled main action on each screen (ADR-054), also the colour of text links and outlined buttons. In dark, the light rose `#EFBDC7` with a dark label.
+- **Secondary (`#3D5A50`)**: Deep eucalyptus. Progress indicators, confirmed statuses, focus indicators and checkboxes. Never a button fill or an outline (ADR-054).
 - **Tertiary (`#D4AF37`)**: Antique leaf gold. Decorative accent only: ornaments, ceremonial milestones and VIP markers. It is too light for text or for a component boundary (2.0:1 on ivory), so any gold-marked status also needs a text label in an accessible colour.
 - **Neutrals (`#FAF8F5` to `#2D2B2A`)**: The canvas is grounded in layered champagne and warm linen tints (`#FAF8F5`, `#F5F0EA`), complemented by warm alabaster hairlines (`#EAE3D9`) for decorative separation only. Text avoids pure black, using warm charcoal (`#1B1C1A` body, `#524345` secondary text).
 
@@ -218,8 +242,8 @@ The YAML tokens above are the original Google Stitch Vow & Bloom tokens. They ar
 | `canvas` / `surface` / `surface-sunken` | `#fbf9f6` / `#ffffff` / `#f5f3f0` | page, cards, inputs and quiet panels |
 | `ink` / `ink-muted` | `#1b1c1a` / `#524345` | body and secondary text |
 | `action-primary` / `on-action-primary` | `#d88c9a` / `#1b1c1a` | primary buttons (hover `#cc8090`, pressed `#c07080`) |
-| `action-emphasis` / `on-action-emphasis` | `#8b4b58` / `#ffffff` | high-emphasis actions, selected navigation (hover `#6f3441`) |
-| `action-secondary` / `on-action-secondary` | `#3d5a50` / `#ffffff` | filled organizational controls (hover `#304c43`) |
+| `action-emphasis` / `on-action-emphasis` | `#8b4b58` / `#ffffff` | rose ink for text links and underlines; always the same values as `action-primary` |
+| `action-secondary` / `on-action-secondary` | `#3d5a50` / `#ffffff` | eucalyptus for progress, confirmed state and checkboxes. Not buttons (hover `#304c43`) |
 | `focus` | `#3d5a50` | 2px focus outline, 2px offset (7.2:1 on canvas) |
 | `border-control` | `#847375` | functional boundaries such as inputs and checkboxes (≥4:1 on canvas, white and linen) |
 | `border-hairline` | `#eae3d9` | decorative card and section separation only |
@@ -235,9 +259,9 @@ The same room after the candles are lit: warm umber instead of black, ivory inst
 |---|---|---|
 | `canvas` / `surface` / `surface-sunken` / `surface-muted` | `#1c1917` / `#26211f` / `#161312` / `#2f2927` | cards lift lighter; inputs sink darker |
 | `ink` / `ink-muted` | `#f3ede6` / `#c4b6b1` | warm ivory, never pure white |
-| `action-primary` / `on-action-primary` | `#d88c9a` / `#1b1c1a` | blush unchanged; hover and pressed get lighter |
-| `action-emphasis` / `on-action-emphasis` | `#efbdc7` / `#3d1520` | rose lifted to a light tone, so it reads as link text |
-| `action-secondary` / `on-action-secondary` / `-subtle` | `#93c2b0` / `#0e231c` / `#203830` | eucalyptus lifted; selected choices sit on deep eucalyptus |
+| `action-primary` / `on-action-primary` | `#efbdc7` / `#3d1520` | the one main action: deep rose in light, light rose with a dark label in dark (ADR-054) |
+| `action-emphasis` / `on-action-emphasis` | `#efbdc7` / `#3d1520` | rose lifted to a light tone, so it reads as link text; same as `action-primary` |
+| `action-secondary` / `on-action-secondary` / `-subtle` | `#93c2b0` / `#0e231c` / `#203830` | eucalyptus lifted for progress and confirmed state |
 | `nav-selected` / `nav-selected-bg` | `#f2b6c2` / `#45262e` | |
 | `border-control` / `border-hairline` | `#958688` / `#3a3330` | |
 | `danger` / `danger-bg` | `#ffb4ab` / `#4a1f1c` | |
@@ -277,14 +301,14 @@ Visual hierarchy is crafted through soft physical layering rather than heavy syn
 The shape system honors refined stationery cuts. A base radius (`roundedness: 1`, giving `0.25rem` / `4px` default corners) produces crisp, tailored contours that evoke heavy deckle-edged paper and precision-cut cardstock. 
 
 - **Panels & Containers**: Micro-radii (`0.25rem` base, up to `0.5rem` on large master cards) maintain architectural structure and discipline.
-- **Status Markers & Filters**: Pill forms are reserved strictly for contextual status badges (e.g., "RSVP Confirmed", "Floral Deposit Paid") to yield a tactile ribbon feel.
+- **Status Markers & Filters**: A status is a coloured dot and one or two words in sentence case, not an uppercase pill (RF-02D, ADR-054). The dot is decorative, so the label alone carries the meaning. Selected filter chips are blush.
 
 ## Components
 
 ### Buttons & Interactive Controls
-- **Primary Buttons**: Background in soft blush rose (`#D88C9A`) with warm charcoal `#1B1C1A` text (never white), featuring `0.25rem` corner radius, `space-sm` vertical by `space-lg` horizontal padding, a minimum 44px target height (48px default), and an understated hover transition to a deeper rose tint that keeps charcoal text at ≥4.5:1.
-- **High-emphasis Buttons**: Deep dusty rose (`#8B4B58`) with white text, for the single most consequential action on a screen.
-- **Secondary Buttons**: Filled eucalyptus (`#3D5A50`) with white text for organizational controls, or outlined: a transparent linen surface with a `1px solid #3D5A50` border and eucalyptus text, as an understated, grounding alternative.
+- **Primary Buttons**: The one filled button on a screen: deep dusty rose (`#8B4B58`) with white text (a light rose with a dark label in dark theme), featuring `0.25rem` corner radius, `space-sm` vertical by `space-lg` horizontal padding, a minimum 44px target height (48px default), and a hover transition to a deeper rose.
+- **Selected chips and toggles**: Solid blush (`#D88C9A`) with warm charcoal text, set with `aria-pressed` on an outline button, or the segmented control for modes inside a canvas.
+- **Outline Buttons**: Every other action. A transparent surface with a `1px` deep-rose border and deep-rose text. Eucalyptus is no longer used for buttons.
 - **Focus**: Every interactive element shows a visible 2px eucalyptus outline with a 2px offset on keyboard focus; focus is never removed without a replacement.
 - **Tertiary / Text Actions**: Understated links set in Manrope semi-bold with a subtle baseline underline that expands on hover.
 
@@ -293,7 +317,8 @@ The shape system honors refined stationery cuts. A base radius (`roundedness: 1`
 - **Timeline & Schedule Cards**: Chronological milestone tracks utilize delicate vertical lines in deep eucalyptus sage (`#3D5A50`) with blush circular nodal checkpoints.
 
 ### Chips & Badges
-- **Status Tags**: Soft pill-shaped badges (`rounded-full`, padding `0.25rem 0.75rem`) using muted tonal pastels: sage mist for confirmed, blush rose for pending, and pale gold for VIP or ceremony focal points.
+- **Status Tags**: A 8px dot (rose for pending, eucalyptus for confirmed, gold for ceremony or VIP, grey for neutral, red for danger) followed by one or two words of ordinary ink text. Longer explanations go in a visible line beside it, never a tooltip.
+- **Sentence warnings** (`Badge sentence`, ADR-052): a warning worded as a sentence is a line of text with an icon, never a pill. An urgent warning is bold in the danger colour with a triangle. Anything else is ordinary ink with a muted circle or info icon. Urgent ones come first. This keeps a row of warnings ordered and stops it reading like a row of buttons, in both themes. A status that a member can change is its pill with a chevron, opening the controls in a tray.
 
 ### Form Inputs & Selectors
 - **Input Fields**: Restful linen-tinted inputs with a warm taupe boundary (`#847375`, which meets the 3:1 non-text contrast that the softer `#EAE3D9` does not), transitioning to a crisp eucalyptus outline (`#3D5A50`) on focus. Placeholder text uses `ink-muted` and is never the only label.

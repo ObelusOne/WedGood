@@ -235,6 +235,14 @@ test("quote-based entry: sections, summaries, earlier payments and a deposit rev
   await expect(figure(page, "Paid so far")).toHaveText("$1,000.00");
   await expect(figure(page, "Still to pay")).toHaveText("$9,500.00");
   expect(await bookings(f.wedding)).toBe(1);
+  // The record is celebrated once (RF-05D), the note the server left is cleared, and a reload
+  // does not repeat it. "Recorded" says nothing about money having moved.
+  await expect(page.getByTestId("celebration-status")).toHaveText(
+    "Booking recorded. A real step forward.",
+  );
+  expect((await page.context().cookies()).filter((c) => c.name === "wg-celebrate")).toEqual([]);
+  await page.reload();
+  await expect(page.getByTestId("celebration-status")).toHaveText("");
 });
 
 test("direct entry: mismatched split refused with input kept; a new cost with a deposit; a double tap records once", async ({
@@ -345,4 +353,36 @@ test("stale state: a booking recorded elsewhere is refused with the input kept; 
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "Already booked" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open the booking" })).toBeVisible();
+});
+
+test("without a quote, a saved whole-event price starts the total; a per-guest one never does", async ({
+  page,
+}) => {
+  const f = await fixture("book-price");
+  const priced = async (name: string, basis: "total" | "per_guest", minor: number) =>
+    rpc<string>(f.owner, "create_candidate", {
+      p_wedding: f.wedding,
+      p_kind: "venue",
+      p_category: "venue",
+      p_name: name,
+      p_price_minor: minor,
+      p_price_basis: basis,
+    });
+  const whole = await priced("Orchard Hall", "total", 1_200_000);
+  const perGuest = await priced("Hill House", "per_guest", 9_500);
+  await signInViaUi(page, f.owner);
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.goto(`/app/${f.wedding}/discover/${whole}/book`);
+  await expect(total(page)).toHaveValue("12000");
+  await expect(page.getByTestId("saved-price-note")).toHaveText(
+    "The total starts at $12,000.00, the whole-event price you saved for Orchard Hall. Check it against your contract.",
+  );
+  // Still nothing is recorded until the couple confirms they signed.
+  await expect(checks(page)).not.toContainText("Enter the total from your contract.");
+  await noOverflowAndAxe(page);
+
+  await page.goto(`/app/${f.wedding}/discover/${perGuest}/book`);
+  await expect(total(page)).toHaveValue("");
+  await expect(page.getByTestId("saved-price-note")).toHaveCount(0);
 });

@@ -97,12 +97,9 @@ test("Quick add sits in the masthead and no center tap on Filters, the last row 
     expect(f.y).toBeGreaterThanOrEqual(h.y);
     expect(f.y + f.height).toBeLessThanOrEqual(h.y + h.height);
     expect(f.x + f.width).toBeLessThanOrEqual(320);
-    // Everything in the masthead stays reachable: Home, Settings, theme and Quick add.
-    for (const name of ["Home", "Settings", "Quick add"]) {
-      const target = page.getByRole(name === "Quick add" ? "button" : "link", {
-        name,
-        exact: true,
-      });
+    // Everything in the masthead stays reachable: the account menu and Quick add.
+    for (const name of ["Account menu", "Quick add"]) {
+      const target = page.getByRole("button", { name, exact: true });
       expect(await centerHits(page, target.first())).toBe(true);
     }
     const filters = page.getByRole("button", { name: /^Filters/ }).first();

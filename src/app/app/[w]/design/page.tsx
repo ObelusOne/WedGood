@@ -6,7 +6,7 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { CollectionPhoto } from "@/components/ui/collection-photo";
 import { Palette } from "lucide-react";
 import { CollectionView, IconTile } from "@/components/ui/collection-view";
-import { ViewToggle } from "@/components/ui/view-toggle";
+import { ViewMenu } from "@/components/ui/view-menu";
 import { SelectFilter } from "@/components/ui/select-filter";
 import { TrayButton } from "@/components/ui/tray";
 import { categoryOptions } from "@/domain/collections/categories";
@@ -72,7 +72,15 @@ export default async function DesignIndexPage({
             <span />
           )}
           {boards.length > 0 && (
-            <ViewToggle label="Mood boards view" path={base} query={query} view={view} />
+            <div className="relative">
+              <ViewMenu
+                placement="auto"
+                label="Mood boards view"
+                path={base}
+                query={query}
+                view={view}
+              />
+            </div>
           )}
         </div>
       )}

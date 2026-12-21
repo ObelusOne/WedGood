@@ -5,9 +5,9 @@
  *   docs/03-DESIGN.md, preserved verbatim. Do not use these directly in UI code.
  * Layer 2, --vb-*: named brand references from the design prose.
  * Layer 2b, --vbn-*: "Vow & Bloom by candlelight", the dark palette (ADR-041).
- *   Warm umber surfaces, ivory ink, blush kept as the primary fill, and the
- *   deep rose, eucalyptus and error colours lifted to light tones so they read
- *   as text on dark and carry dark labels when filled.
+ *   Warm umber surfaces, ivory ink, blush kept for selection, and the deep rose,
+ *   eucalyptus and error colours lifted to light tones so they read as text on
+ *   dark and carry dark labels when filled (the primary button, ADR-054).
  * Layer 3, semantic aliases (--color-*, --shadow-*): declared once in
  *   @theme and the only values exposed to Tailwind and application code.
  *   Colours are light-dark(light, dark) pairs, resolved where they are used
@@ -126,11 +126,20 @@
   --color-ink: light-dark(var(--stitch-on-surface), var(--vbn-ink));
   --color-ink-muted: light-dark(var(--stitch-on-surface-variant), var(--vbn-ink-muted));
 
-  --color-action-primary: light-dark(var(--vb-blush), var(--vb-blush));
-  --color-action-primary-hover: light-dark(#cc8090, var(--vbn-blush-hover));
-  --color-action-primary-pressed: light-dark(#c07080, var(--vbn-blush-pressed));
-  --color-on-action-primary: light-dark(var(--vb-charcoal), var(--vb-charcoal));
+  /* The one main action per screen (RF-02A, ADR-054): deep rose with white text; in dark, the
+     light rose with a dark label. Blush marks selection instead (--color-selected). */
+  --color-action-primary: light-dark(var(--vb-deep-rose), var(--vbn-rose));
+  --color-action-primary-hover: light-dark(
+    var(--stitch-on-primary-fixed-variant),
+    var(--vbn-rose-hover)
+  );
+  --color-action-primary-pressed: light-dark(
+    var(--stitch-on-primary-container),
+    var(--vbn-rose-pressed)
+  );
+  --color-on-action-primary: light-dark(var(--stitch-on-primary), var(--vbn-on-rose));
 
+  /* Rose ink: text links and selected underlines. Always the same values as the primary fill. */
   --color-action-emphasis: light-dark(var(--vb-deep-rose), var(--vbn-rose));
   --color-action-emphasis-hover: light-dark(
     var(--stitch-on-primary-fixed-variant),
@@ -141,6 +150,13 @@
     var(--vbn-rose-pressed)
   );
   --color-on-action-emphasis: light-dark(var(--stitch-on-primary), var(--vbn-on-rose));
+
+  /* Selected and highlighted items (RF-02A): blush. A solid blush chip carries charcoal text;
+     the subtle tint is for a selected card or row and keeps ordinary ink. */
+  --color-selected: light-dark(var(--vb-blush), var(--vb-blush));
+  --color-selected-hover: light-dark(#cc8090, var(--vbn-blush-hover));
+  --color-on-selected: light-dark(var(--vb-charcoal), var(--vb-charcoal));
+  --color-selected-subtle: light-dark(var(--stitch-primary-fixed), var(--vbn-rose-container));
 
   --color-action-secondary: light-dark(var(--vb-eucalyptus), var(--vbn-eucalyptus));
   --color-action-secondary-hover: light-dark(
@@ -239,7 +255,7 @@
   --text-label-md: 0.75rem;
   --text-label-md--line-height: 1rem;
   --text-label-md--letter-spacing: 0.06em;
-  --text-label-sm: 0.6875rem;
+  --text-label-sm: 0.75rem; /* 12px: nothing is set smaller (RF-02B) */
   --text-label-sm--line-height: 0.875rem;
   --text-label-sm--letter-spacing: 0.08em;
 

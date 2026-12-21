@@ -85,6 +85,28 @@ export async function loadBudget(workspaceId: string): Promise<BudgetData> {
 }
 
 /**
+ * Costs a booking added that were removed (with its cancellation, or later), so the couple can bring
+ * them back. Only ids the caller passes are read: the booking's own allocations.
+ */
+export async function loadRemovedBookingCosts(
+  workspaceId: string,
+  itemIds: readonly string[],
+): Promise<{ id: string; name: string }[]> {
+  if (itemIds.length === 0) return [];
+  const supabase = await createUserClient();
+  const { data, error } = await supabase
+    .from("budget_items")
+    .select("id, name")
+    .eq("wedding_id", workspaceId)
+    .eq("origin", "booking")
+    .in("id", [...itemIds])
+    .not("archived_at", "is", null)
+    .order("created_at");
+  if (error) throw new Error("Could not load removed costs");
+  return data;
+}
+
+/**
  * Plan, actual and priced count for each reply-based item, by item id. Any member may call this. The
  * plan (the event's planned attendance) is the couple's own expectation and every member gets it. The
  * actual count comes from replies, so the database returns it only to owner and partner, or to everyone

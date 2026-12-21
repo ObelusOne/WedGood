@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BreadcrumbTrail } from "@/components/shell/breadcrumb-trail";
+import { NavRecord } from "@/components/shell/nav-record";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { todayInZone } from "@/domain/dates/date-only";
@@ -52,15 +53,18 @@ export default async function BookPage({
   const back = `${base}/discover/${candidate.id}`;
   const currency = settings.baseCurrency;
   const crumbs = (
-    <BreadcrumbTrail
-      basePath={base}
-      crumbs={[
-        { path: "", label: "Home" },
-        { path: "vendors", label: "Vendors" },
-        { path: `discover/${candidate.id}`, label: candidate.name },
-        { path: `discover/${candidate.id}/book`, label: "Record a booking" },
-      ]}
-    />
+    <>
+      <NavRecord item={candidate.kind === "venue" ? "discover/venues" : "discover/vendors"} />
+      <BreadcrumbTrail
+        basePath={base}
+        crumbs={[
+          { path: "", label: "Home" },
+          { path: "vendors", label: "Vendors" },
+          { path: `discover/${candidate.id}`, label: candidate.name },
+          { path: `discover/${candidate.id}/book`, label: "Record a booking" },
+        ]}
+      />
+    </>
   );
 
   if (!hasCapability(access, "budget.manage") || !hasCapability(access, "vendors.manage")) {
@@ -125,6 +129,22 @@ export default async function BookPage({
   const norm = selected ? normalizeProposal(selected.lines, settings.targetGuestCount) : null;
   const sameCurrency = selected?.currency === currency;
   const prefillAmount = norm?.complete === true && sameCurrency ? norm.requiredKnownMinor : null;
+  // Without a quote, a whole-event price saved on the record starts the total, so it isn't typed
+  // twice. It is what they told you, not the contract, so the note asks for a check. A per-guest
+  // price or one in another currency is not a contract total and never fills the field.
+  const savedPrice =
+    !selected &&
+    candidate.priceMinor !== null &&
+    candidate.priceBasis === "total" &&
+    candidate.priceCurrency === currency
+      ? candidate.priceMinor
+      : null;
+  const priceNote = savedPrice !== null && (
+    <p className="text-body-md" data-testid="saved-price-note">
+      The total starts at {formatMinor(savedPrice, currency)}, the whole-event price you saved for{" "}
+      {candidate.name}. Check it against your contract.
+    </p>
+  );
   const costs = freeCosts(budget.items, budget.categories, ledger, undefined, {
     includePaid: true,
   });
@@ -196,7 +216,12 @@ export default async function BookPage({
         costs={costs}
         defaults={{
           title: selected ? `${candidate.name} · ${selected.title}` : candidate.name,
-          amount: prefillAmount === null ? "" : minorToMajorInput(prefillAmount, currency),
+          amount:
+            prefillAmount !== null
+              ? minorToMajorInput(prefillAmount, currency)
+              : savedPrice !== null
+                ? minorToMajorInput(savedPrice, currency)
+                : "",
           allocItem0: matching?.id ?? "",
         }}
         hidden={{
@@ -215,7 +240,17 @@ export default async function BookPage({
           defaultMode: matching ? "existing" : "new",
         }}
         depositToday={today}
-        review={{ today, quoteMinor: prefillAmount, lead: quotePicker || undefined }}
+        review={{
+          today,
+          quoteMinor: prefillAmount,
+          lead:
+            quotePicker || priceNote ? (
+              <>
+                {quotePicker}
+                {priceNote}
+              </>
+            ) : undefined,
+        }}
       />
     </div>
   );

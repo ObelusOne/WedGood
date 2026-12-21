@@ -36,6 +36,7 @@ export function ViewMenu({
   query,
   view,
   spacing,
+  placement = "row",
 }: {
   /** Names the choices, such as "Guest list view". */
   label: string;
@@ -44,6 +45,12 @@ export function ViewMenu({
   view: ListView;
   /** The list's current spacing. Leave out where the page offers no spacing choice. */
   spacing?: RowSpacing | undefined;
+  /**
+   * "row" (default): the panel spans a toolbar row on phones and hangs from its end, so the control
+   * must sit in a `relative` row. "auto": the panel is a fixed width under the button, on whichever
+   * side keeps it on screen, for a control that sits alone or beside a title.
+   */
+  placement?: "row" | "auto";
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const layoutId = useId();
@@ -69,7 +76,15 @@ export function ViewMenu({
     };
     // On a phone the panel can open under the bottom bar; bring it into view (see scroll-mb).
     const onToggle = () => {
-      if (details.open) details.querySelector("nav")?.scrollIntoView({ block: "nearest" });
+      if (!details.open) return;
+      const panel = details.querySelector("nav");
+      if (!panel) return;
+      if (placement === "auto" && summary) {
+        // Hang from the button's end unless that would run off the left of the screen.
+        const room = summary.getBoundingClientRect().right;
+        panel.dataset.side = room >= panel.offsetWidth + 8 ? "end" : "start";
+      }
+      panel.scrollIntoView({ block: "nearest" });
     };
     document.addEventListener("pointerdown", onPointer);
     details.addEventListener("keydown", onKey);
@@ -79,7 +94,7 @@ export function ViewMenu({
       details.removeEventListener("keydown", onKey);
       details.removeEventListener("toggle", onToggle);
     };
-  }, []);
+  }, [placement]);
 
   // A choice navigates in place, so close the panel and leave focus on the control.
   const chosen = () => {
@@ -92,17 +107,15 @@ export function ViewMenu({
   const option = (on: boolean) =>
     cn(
       "flex min-h-11 items-center gap-3 rounded-control px-3 text-body-md",
-      on
-        ? "bg-action-secondary-subtle font-semibold text-action-secondary"
-        : "text-ink hover:bg-surface-sunken",
+      on ? "bg-selected-subtle font-semibold text-ink" : "text-ink hover:bg-surface-sunken",
     );
 
   return (
     <details ref={ref} className="group" data-testid="view-menu">
       <summary
         className={cn(
-          "inline-flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-control border border-border-control bg-surface px-3.5 text-label-lg font-semibold text-ink hover:border-action-secondary sm:px-4 [&::-webkit-details-marker]:hidden",
-          "group-open:border-action-secondary group-open:bg-action-secondary-subtle group-open:text-action-secondary",
+          "inline-flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-control border border-border-control bg-surface px-3.5 text-label-lg font-semibold text-ink hover:border-action-primary sm:px-4 [&::-webkit-details-marker]:hidden",
+          "group-open:border-action-primary group-open:bg-selected-subtle",
         )}
       >
         {(() => {
@@ -120,10 +133,15 @@ export function ViewMenu({
       </summary>
       <nav
         aria-label={label}
-        className="absolute inset-x-0 top-full z-30 mt-2 scroll-mb-28 space-y-3 rounded-card border border-border-hairline bg-surface p-3 shadow-ambient-md sm:right-0 sm:left-auto sm:w-64"
+        className={cn(
+          "absolute top-full z-30 mt-2 scroll-mb-28 space-y-3 rounded-card border border-border-hairline bg-surface p-3 shadow-ambient-md",
+          placement === "auto"
+            ? "w-64 max-w-[calc(100vw-2.5rem)] data-[side=end]:right-0 data-[side=start]:left-0"
+            : "inset-x-0 sm:right-0 sm:left-auto sm:w-64",
+        )}
       >
         <div className="space-y-1">
-          <p id={layoutId} className="px-3 text-label-sm font-semibold text-ink-muted uppercase">
+          <p id={layoutId} className="px-3 text-body-sm font-semibold text-ink-muted uppercase">
             Layout
           </p>
           <ul aria-labelledby={layoutId} className="space-y-0.5">
@@ -149,7 +167,7 @@ export function ViewMenu({
         </div>
         {spacing && view === "list" && (
           <div className="space-y-1 border-t border-border-hairline pt-3">
-            <p id={spacingId} className="px-3 text-label-sm font-semibold text-ink-muted uppercase">
+            <p id={spacingId} className="px-3 text-body-sm font-semibold text-ink-muted uppercase">
               Row spacing
             </p>
             <ul aria-labelledby={spacingId} className="space-y-0.5">

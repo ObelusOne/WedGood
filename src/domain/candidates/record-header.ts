@@ -5,6 +5,7 @@ import {
   type DateOnly,
 } from "@/domain/dates/date-only";
 import { canChoose, canHold, isActiveStage, type PipelineStage } from "@/domain/proposals/stages";
+import { guestLimit } from "@/domain/venues/capacity";
 
 /**
  * What the head of a venue or vendor record keeps in view on every section (RD-04A,
@@ -16,7 +17,7 @@ import { canChoose, canHold, isActiveStage, type PipelineStage } from "@/domain/
 const HOLD_SOON_DAYS = 7;
 
 export type RecordAlert = {
-  key: "hold" | "capacity" | "date" | "location";
+  key: "hold" | "capacity" | "limits" | "date" | "location";
   tone: "pending" | "danger";
   text: string;
 };
@@ -50,9 +51,11 @@ export function holdAlert(input: {
 
 /**
  * Warnings about this record, most urgent first. A courtesy hold is a date they keep for you, never
- * a booking. Capacity uses the wedding's guest target (the same number the lists' Seating check
- * uses) and says nothing when either side is unknown. Passed and cancelled records raise nothing
- * but a location to check.
+ * a booking. Capacity uses the wedding's guest target (the same number the lists' Capacity check
+ * uses) against the lower of the seats and the most guests allowed, and says nothing when either
+ * side is unknown. Seats above the guest limit are called out, inside the capacity warning when it
+ * falls short, so one figure gets checked. Urgent (danger) warnings come first.
+ * Passed and cancelled records raise nothing but a location to check.
  */
 export function recordAlerts(input: {
   kind: "venue" | "vendor";
@@ -73,24 +76,33 @@ export function recordAlerts(input: {
   const hold = holdAlert(input);
   if (hold) alerts.push(hold);
   const target = input.targetGuestCount;
-  if (active && input.kind === "venue" && target !== null && target > 0) {
-    if (input.seatedCapacity !== null && input.seatedCapacity < target) {
-      alerts.push({
-        key: "capacity",
-        tone: "danger",
-        text: `Seats ${input.seatedCapacity}, fewer than your ${target} guests`,
-      });
-    } else if (
-      input.seatedCapacity === null &&
-      input.maxGuests !== null &&
-      input.maxGuests < target
-    ) {
-      alerts.push({
-        key: "capacity",
-        tone: "danger",
-        text: `Holds up to ${input.maxGuests}, fewer than your ${target} guests`,
-      });
-    }
+  // The lower of the seats and the most guests allowed is the limit (ADR-036 amendment).
+  const { limit, source, conflict } = guestLimit(input);
+  const short =
+    active &&
+    input.kind === "venue" &&
+    target !== null &&
+    target > 0 &&
+    limit !== null &&
+    limit < target;
+  if (short) {
+    // One warning for one problem: when the seats exceed the guest limit too, it says so here.
+    alerts.push({
+      key: "capacity",
+      tone: "danger",
+      text:
+        source === "max"
+          ? conflict
+            ? `Holds up to ${limit} (seats ${input.seatedCapacity}), fewer than your ${target} guests`
+            : `Holds up to ${limit}, fewer than your ${target} guests`
+          : `Seats ${limit}, fewer than your ${target} guests`,
+    });
+  } else if (active && input.kind === "venue" && conflict) {
+    alerts.push({
+      key: "limits",
+      tone: "pending",
+      text: `Seats ${input.seatedCapacity} but allows up to ${input.maxGuests} guests`,
+    });
   }
   if (
     active &&
@@ -106,7 +118,11 @@ export function recordAlerts(input: {
   }
   if (input.checkLocation)
     alerts.push({ key: "location", tone: "pending", text: "Check location" });
-  return alerts;
+  // Most urgent first: anything in danger before the rest, each group in the order above.
+  return [
+    ...alerts.filter((a) => a.tone === "danger"),
+    ...alerts.filter((a) => a.tone !== "danger"),
+  ];
 }
 
 export type RecordNextAction =

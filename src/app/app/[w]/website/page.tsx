@@ -4,12 +4,18 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
 import { publicationState, publicPath, suggestSlug } from "@/domain/website/site";
 import { GUEST_THEME_LABELS } from "@/domain/display/theme";
-import { GuestThemeForm, PublishForm, UnpublishForm } from "@/features/website/website-forms";
+import {
+  GuestThemeForm,
+  GuestTitleForm,
+  PublishForm,
+  UnpublishForm,
+} from "@/features/website/website-forms";
 import { AudienceReviewView, ContentReviewView } from "@/features/website/publication-review";
 import { SiteEditor } from "@/features/website/site-editor";
 import { SiteWorkspace } from "@/features/website/site-workspace";
 import { isSectionId, reviewPublication } from "@/domain/website/review";
 import { loadGuestTheme } from "@/server/theme/guest-theme";
+import { loadGuestTitle } from "@/server/theme/guest-title";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadEventData } from "@/server/events/queries";
 import { loadSite } from "@/server/website/queries";
@@ -22,10 +28,10 @@ export const metadata: Metadata = { title: "Guest website" };
 const link = "font-semibold text-action-emphasis underline underline-offset-4";
 
 const STATE_LABEL = {
-  draft: ["Draft, not public", "pending"],
+  draft: ["Draft", "pending"],
   published: ["Published", "confirmed"],
-  "published-with-changes": ["Published, with unpublished changes", "pending"],
-  unpublished: ["Unpublished, not public", "neutral"],
+  "published-with-changes": ["Unpublished changes", "pending"],
+  unpublished: ["Unpublished", "neutral"],
 } as const;
 
 export default async function WebsitePage({
@@ -59,11 +65,12 @@ export default async function WebsitePage({
   }
 
   const withLodging = lodgingEnabled();
-  const [site, eventData, lodging, guestTheme] = await Promise.all([
+  const [site, eventData, lodging, guestTheme, guestTitle] = await Promise.all([
     loadSite(wid),
     loadEventData(wid),
     withLodging ? loadLodgingHotels(wid) : Promise.resolve(null),
     loadGuestTheme(wid),
+    loadGuestTitle(wid),
   ]);
   const shownHotels = lodging?.hotels.filter((h) => h.showToGuests && !h.archived).length ?? 0;
   // Hotels are copied when publishing; later edits in Lodging need a new publish to appear.
@@ -101,11 +108,15 @@ export default async function WebsitePage({
   const canPublish = hasCapability(access, "site.publish");
 
   const appearance = canPublish ? (
-    <GuestThemeForm workspaceId={wid} theme={guestTheme} />
+    <div className="space-y-8">
+      <GuestTitleForm workspaceId={wid} title={guestTitle.title} fallback={guestTitle.fallback} />
+      <GuestThemeForm workspaceId={wid} theme={guestTheme} />
+    </div>
   ) : (
     <p className="text-body-md" data-testid="guest-theme-reserved">
-      Guest pages are shown in: <strong>{GUEST_THEME_LABELS[guestTheme]}</strong>. Only the owner
-      and partner can change this.
+      Guest pages are shown in: <strong>{GUEST_THEME_LABELS[guestTheme]}</strong>, titled{" "}
+      <strong>{guestTitle.title ?? guestTitle.fallback}</strong>. Only the owner and partner can
+      change this.
     </p>
   );
 

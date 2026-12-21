@@ -136,7 +136,7 @@ test("compare two quotes: unknown costs stay visible, a small venue is flagged, 
   await expect(barn).toContainText("Seats only 80, which is 20 short of your 100 guests");
   await expect(barn).toContainText("Doesn't fit");
   // With an unknown fee we must not call anything the cheapest.
-  await expect(page.getByText("Lowest known cost")).toHaveCount(0);
+  await expect(page.getByText("Lowest known", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/can't say which option is cheapest/)).toBeVisible();
   await expect(page.getByText("Ranked #")).toHaveCount(0);
 });

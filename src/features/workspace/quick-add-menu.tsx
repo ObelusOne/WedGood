@@ -106,7 +106,7 @@ export function QuickAddMenu({
           aria-label={open ? "Close quick add" : "Quick add"}
           title={open ? "Close" : "Quick add"}
           onClick={() => setOpenOn(open ? null : pathname)}
-          className="grid size-11 place-items-center rounded-full bg-action-emphasis text-on-action-emphasis shadow-ambient-sm transition-colors hover:bg-action-emphasis-hover focus-visible:outline-offset-4"
+          className="grid size-11 place-items-center rounded-full border border-action-primary bg-surface text-action-primary shadow-ambient-sm transition-colors hover:bg-selected-subtle focus-visible:outline-offset-4"
         >
           <Plus
             aria-hidden="true"

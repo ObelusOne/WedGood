@@ -7,7 +7,7 @@ import { resolveTab, SectionTabs, type SectionTab } from "@/components/ui/sectio
 import { Card, CardTitle } from "@/components/ui/card";
 import { CollectionView } from "@/components/ui/collection-view";
 import { TrayButton } from "@/components/ui/tray";
-import { ViewToggle } from "@/components/ui/view-toggle";
+import { ViewMenu } from "@/components/ui/view-menu";
 import type { ListView } from "@/domain/display/view";
 import { EVENT_KIND_LABELS, effectiveEventZone, formatEventDate } from "@/domain/events/event";
 import { invitationState, type InvitationState } from "@/domain/events/invitation";
@@ -144,20 +144,27 @@ export default async function InvitationsPage({
         title="Events and invitations"
         description="Invite guests to each event, share their links and follow their replies."
         actions={
-          <TrayButton
-            label="Add an event"
-            // The event's Invite guests is the main action once there is an event.
-            variant={data.events.length > 0 ? "outline" : "primary"}
-            title="Add an event"
-            description="Such as your ceremony or reception. Guests are invited to each event separately."
-          >
-            <EventForm
-              workspaceId={wid}
-              submitLabel="Add event"
-              weddingZone={access.wedding.timezone}
-              timeZones={listTimeZones()}
-            />
-          </TrayButton>
+          <>
+            {data.events.length > 0 && (
+              <ButtonLink href={`${base}/guests/invitations/bulk`} variant="outline">
+                Create links for everyone
+              </ButtonLink>
+            )}
+            <TrayButton
+              label="Add an event"
+              // The event's Invite guests is the main action once there is an event.
+              variant={data.events.length > 0 ? "outline" : "primary"}
+              title="Add an event"
+              description="Such as your ceremony or reception. Guests are invited to each event separately."
+            >
+              <EventForm
+                workspaceId={wid}
+                submitLabel="Add event"
+                weddingZone={access.wedding.timezone}
+                timeZones={listTimeZones()}
+              />
+            </TrayButton>
+          </>
         }
       />
       {tabs.length > 1 && (
@@ -171,12 +178,15 @@ export default async function InvitationsPage({
       )}
       {tabs.length > 0 && (
         <div className="flex justify-end">
-          <ViewToggle
-            label="Invitations view"
-            path={`${base}/guests/invitations`}
-            query={query}
-            view={view}
-          />
+          <div className="relative">
+            <ViewMenu
+              placement="auto"
+              label="Invitations view"
+              path={`${base}/guests/invitations`}
+              query={query}
+              view={view}
+            />
+          </div>
         </div>
       )}
 

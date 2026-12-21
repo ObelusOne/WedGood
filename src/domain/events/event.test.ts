@@ -21,8 +21,20 @@ describe("validateEvent", () => {
         planOpenPlusOnes: false,
         invitationsFinal: false,
         timeZone: null,
+        startTime: null,
       },
     });
+  });
+  it("reads an optional start time as a clock time, never free text", () => {
+    const set = validateEvent({ name: "A", startTime: " 18:30 " });
+    expect(set.ok && set.event.startTime).toBe("18:30");
+    const blank = validateEvent({ name: "A", startTime: "" });
+    expect(blank.ok && blank.event.startTime).toBeNull();
+    for (const startTime of ["6pm", "24:00", "18:60", "18:30:00", "late"]) {
+      const r = validateEvent({ name: "A", startTime });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(Object.keys(r.errors)).toEqual(["startTime"]);
+    }
   });
   it("reads a time zone, and blank means follow the wedding", () => {
     const own = validateEvent({ name: "A", timeZone: " Europe/Rome " });

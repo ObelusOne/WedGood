@@ -26,12 +26,15 @@ Prefix `W = /api/v1/weddings/{weddingId}`. CRUD = GET list/detail, POST create, 
 | `W/comparisons/{id}/evaluate` | POST normalize + score, no mutation | compare read |
 | `W/comparisons/{id}/decide` | POST decision snapshot | compare write |
 | `W/vendors/{id}/book` | POST reviewed commitment creation | vendor + budget write |
+| `W/discover/import` preview / commit (server actions), `import_candidates` RPC | POST staged import of venues and vendors; request-hashed idempotency; the RPC returns the new ids in row order (ADR-053) | vendor write |
+| `W/discover/import` `findImportedPhoto` (server action) | POST one new record's photo search: the server reads the record's saved website, then its listing, through the link-lookup fetch checks (the browser sends only the record id); fills an empty photo only, at the version read; own per-member rate limit, answers `wait` with a delay (ADR-053 amendment) | vendor write |
 | `W/budget/summary` | GET forecast/known subtotal/incomplete | budget read |
 | `W/budget/categories`, `W/budget/items` | CRUD | budget read/write |
 | `W/commitments`, `W/installments`, `W/payments`, `W/contributions` | list/create/update via explicit commands; refund/amend | budget read/write |
 | `W/guests`, `W/households`, `W/meal-options` | CRUD | guest read/write; sensitive fields scoped |
 | `W/guests/import/preview`, `/commit` | POST staged import | guest write |
 | `W/invitations` | create/list/revoke, POST reminder draft/send | guest write + send permission |
+| `W/guests/invitations/bulk` (RF-03D) | a page: choose events and dates, check and tick, create. Preview (`preview_bulk_links`, read only; returns each row's key, status, people and whether it holds a plus-one a guest named) and create (`create_bulk_links` with the ticked keys `p_keys`: 1 to 200, each re-checked as eligible under the lock, else 40001 and nothing written; idempotent, hashes only); the links and the mail-merge CSV are returned once and never stored | owner and partner |
 | `W/invitations/{id}/responses` | POST owner response override | guest write |
 | `/api/v1/rsvp/redeem`, `/api/v1/rsvp/respond` | POST token redemption and scoped response | capability only; rate limited |
 | `W/layouts`, `W/layouts/{id}/tables` | CRUD | seating read/write |

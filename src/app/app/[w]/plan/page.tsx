@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { randomUUID } from "node:crypto";
 import { CalendarClock, CalendarX, Link2, Plus, UserRound } from "lucide-react";
 import Link from "next/link";
@@ -10,7 +11,7 @@ import {
   type CollectionItem,
   type CollectionSorting,
 } from "@/components/ui/collection-view";
-import { ViewToggle } from "@/components/ui/view-toggle";
+import { ViewMenu } from "@/components/ui/view-menu";
 import type { ListView } from "@/domain/display/view";
 import { TrayButton } from "@/components/ui/tray";
 import { formatDateOnly, parseDateOnly, todayInZone } from "@/domain/dates/date-only";
@@ -25,18 +26,27 @@ import {
   type TaskLink,
 } from "@/domain/tasks/links";
 import { checklistQuery, planBack, withBack } from "@/domain/tasks/return-path";
-import { groupTasks, progress } from "@/domain/tasks/summary";
+import {
+  groupByMonth,
+  groupTasks,
+  pastDateCount,
+  progress,
+  type SummaryTask,
+  type TaskBucket,
+} from "@/domain/tasks/summary";
 import { cn } from "@/lib/cn";
 import { GenerateChecklistForm } from "@/features/plan/plan-actions";
 import { TaskRowMenu } from "@/features/plan/task-row-menu";
 import { ReturnToRow } from "@/features/guests/return-to-row";
-import { dueLabel, isOverdue } from "@/features/plan/format";
+import { taskDateStanding } from "@/features/plan/format";
+import { InlineTaskAdd } from "@/features/plan/inline-task-add";
+import { SwipeToComplete } from "@/features/plan/swipe-to-complete";
 import { toScheduled, toSummary } from "@/features/plan/mappers";
 import { TaskForm } from "@/features/plan/task-form";
 import { TaskLinkFilter } from "@/features/plan/task-link-filter";
 import { TaskToggle } from "@/features/plan/task-toggle";
 import { TaskHint } from "@/features/plan/task-hint";
-import { taskHint, type ProgressFacts } from "@/domain/tasks/signals";
+import { looksDoneTasks, taskHint, type ProgressFacts } from "@/domain/tasks/signals";
 import { loadProgressFacts } from "@/server/plan/progress";
 import { createTask, updateTask } from "@/server/plan/actions";
 import {
@@ -94,20 +104,41 @@ export default async function PlanPage({
   const addLinks = linkOptions(targets);
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const names = new Map(assignees.map((a) => [a.userId, a.label]));
-  const groups = groupTasks(tasks.map(toSummary), today);
-  const { done, total } = progress(tasks.map(toSummary));
+  const summaries = tasks.map((t) => toSummary(t, settings.timezone));
+  const groups = groupTasks(summaries, today);
+  const { done, total } = progress(summaries);
+  // The same lists Home uses (RF-01C/D): a task that looks done isn't late, and "Catch up" tasks
+  // never count as past their date.
+  const looksDone = looksDoneTasks(allTasks, facts);
+  const past = pastDateCount(summaries, today, new Set(looksDone.keys()));
+  const pastDate = past.fixed + past.suggested;
+  const bucketOf = new Map<string, TaskBucket>();
+  for (const [bucket, list] of Object.entries(groups) as [TaskBucket, SummaryTask[]][])
+    for (const t of list) bucketOf.set(t.id, bucket);
   const drift = previewReschedule(settings.date, allTasks.map(toScheduled)).moves.length;
   const hasTemplate = allTasks.some((t) => t.templateKey !== null);
   // Links out of a row carry the way back to this view and row (RD-03C).
   const listQuery = checklistQuery(query);
 
-  const sections: { key: "overdue" | "upcoming" | "unscheduled"; title: string; empty?: string }[] =
-    [
-      // "Overdue", not "Needs attention": that name belongs to the Home list of issues.
-      { key: "overdue", title: "Overdue" },
-      { key: "upcoming", title: "Coming up" },
-      { key: "unscheduled", title: "No date yet" },
-    ];
+  // Past a fixed deadline first (the only red), then suggested dates that slipped, then Catch up
+  // (suggested dates that had passed before the tasks were added), then one group per month.
+  type Section = { key: string; title: string; note?: string; tasks: SummaryTask[] };
+  const sections: Section[] = [
+    { key: "overdue", title: "Overdue", tasks: groups.overdue },
+    { key: "pastSuggested", title: "Past suggested date", tasks: groups.pastSuggested },
+    {
+      key: "catchUp",
+      title: "Catch up",
+      note: "Suggested dates that had already passed when these were added. Nothing here is late.",
+      tasks: groups.catchUp,
+    },
+    ...groupByMonth(groups.upcoming).map((m): Section => ({
+      key: `month-${m.key}`,
+      title: m.label,
+      tasks: m.tasks,
+    })),
+    { key: "unscheduled", title: "No date yet", tasks: groups.unscheduled },
+  ].filter((section) => section.tasks.length > 0);
 
   return (
     // Tighter on phones so the first tasks reach the first screen (RD-03C).
@@ -120,7 +151,8 @@ export default async function PlanPage({
           total > 0 ? (
             <span data-testid="checklist-progress">
               {done} of {total} done
-              {groups.overdue.length > 0 && ` · ${groups.overdue.length} overdue`}
+              {pastDate > 0 && ` · ${pastDate} past their date`}
+              {groups.catchUp.length > 0 && ` · ${groups.catchUp.length} to catch up`}
             </span>
           ) : settings.date ? (
             "Suggested task dates follow your wedding date."
@@ -194,6 +226,10 @@ export default async function PlanPage({
           </>
         }
       />
+
+      {canEdit && total > 0 && (
+        <InlineTaskAdd workspaceId={access.wedding.id} link={about ? linkValue(about) : ""} />
+      )}
 
       {events.length > 0 && (
         <div
@@ -273,7 +309,15 @@ export default async function PlanPage({
             )}
           </div>
           {total > 0 && (
-            <ViewToggle label="Checklist view" path={`${base}/plan`} query={query} view={view} />
+            <div className="relative">
+              <ViewMenu
+                placement="auto"
+                label="Checklist view"
+                path={`${base}/plan`}
+                query={query}
+                view={view}
+              />
+            </div>
           )}
         </div>
       )}
@@ -311,48 +355,56 @@ export default async function PlanPage({
         </Card>
       ) : (
         <>
-          {view === "table" ? (
-            // The table is one sortable run of every task; its status says which section it is in.
-            <TaskCollection
-              view="table"
-              label="Checklist"
-              tasks={[
-                ...groups.overdue,
-                ...groups.upcoming,
-                ...groups.unscheduled,
-                ...groups.done,
-              ].map((t) => byId.get(t.id)!)}
-              section={
-                new Map(
-                  (
-                    [
-                      ...sections.map((x) => ({ key: x.key, title: x.title })),
-                      { key: "done" as const, title: "Done" },
-                    ] as const
-                  ).flatMap((x) => groups[x.key].map((t) => [t.id, x] as const)),
-                )
-              }
-              sorting={{ path: `${base}/plan`, query }}
-              workspaceId={access.wedding.id}
-              facts={facts}
-              today={today}
-              assignee={names}
-              assignees={assignees}
-              targets={targetMap}
-              canEdit={canEdit}
-              listQuery={listQuery}
-            />
-          ) : (
-            <>
-              {sections.map(({ key, title }) =>
-                groups[key].length === 0 ? null : (
+          {/* Touch screens can also swipe an open task right to complete it (RF-07B); the checkbox
+              stays the way to do it with a keyboard, mouse or screen reader. */}
+          <SwipeEnabled enabled={canEdit}>
+            {view === "table" ? (
+              // The table is one sortable run of every task; its status says which section it is in.
+              <TaskCollection
+                view="table"
+                label="Checklist"
+                tasks={[...sections.flatMap((x) => x.tasks), ...groups.done].map((t) =>
+                  byId.get(t.id)!,
+                )}
+                section={
+                  new Map([
+                    ...sections.flatMap((x) =>
+                      x.tasks.map(
+                        (t) =>
+                          [
+                            t.id,
+                            { key: bucketOf.get(t.id) ?? "upcoming", title: x.title },
+                          ] as const,
+                      ),
+                    ),
+                    ...groups.done.map(
+                      (t) => [t.id, { key: "done" as const, title: "Done" }] as const,
+                    ),
+                  ])
+                }
+                sorting={{ path: `${base}/plan`, query }}
+                workspaceId={access.wedding.id}
+                facts={facts}
+                today={today}
+                bucketOf={bucketOf}
+                looksDone={looksDone}
+                assignee={names}
+                assignees={assignees}
+                targets={targetMap}
+                canEdit={canEdit}
+                listQuery={listQuery}
+              />
+            ) : (
+              <>
+                {sections.map(({ key, title, note, tasks: list }) => (
                   <section key={key} aria-labelledby={`h-${key}`} className="space-y-3">
-                    <h2 id={`h-${key}`} className="font-serif text-headline-sm">
-                      {title}{" "}
-                      <span className="text-body-md text-ink-muted">({groups[key].length})</span>
-                    </h2>
+                    <div>
+                      <h2 id={`h-${key}`} className="font-serif text-headline-sm">
+                        {title} <span className="text-body-md text-ink-muted">({list.length})</span>
+                      </h2>
+                      {note && <p className="text-body-sm text-ink-muted">{note}</p>}
+                    </div>
                     {(() => {
-                      const list = groups[key];
                       // Overdue always shows in full; long groups show the first few and fold the rest.
                       const head = key === "overdue" ? list : list.slice(0, VISIBLE_PER_GROUP);
                       const rest = key === "overdue" ? [] : list.slice(VISIBLE_PER_GROUP);
@@ -364,6 +416,8 @@ export default async function PlanPage({
                           workspaceId={access.wedding.id}
                           facts={facts}
                           today={today}
+                          bucketOf={bucketOf}
+                          looksDone={looksDone}
                           assignee={names}
                           assignees={assignees}
                           targets={targetMap}
@@ -387,32 +441,34 @@ export default async function PlanPage({
                       );
                     })()}
                   </section>
-                ),
-              )}
-              {groups.done.length > 0 && (
-                <details className="space-y-3">
-                  <summary className="min-h-11 cursor-pointer py-2 font-serif text-headline-sm">
-                    Done ({groups.done.length})
-                  </summary>
-                  <div className="mt-2">
-                    <TaskCollection
-                      view={view}
-                      label="Done"
-                      tasks={groups.done.map((d) => byId.get(d.id)!)}
-                      workspaceId={access.wedding.id}
-                      facts={facts}
-                      today={today}
-                      assignee={names}
-                      assignees={assignees}
-                      targets={targetMap}
-                      canEdit={canEdit}
-                      listQuery={listQuery}
-                    />
-                  </div>
-                </details>
-              )}
-            </>
-          )}
+                ))}
+                {groups.done.length > 0 && (
+                  <details className="space-y-3">
+                    <summary className="min-h-11 cursor-pointer py-2 font-serif text-headline-sm">
+                      Done ({groups.done.length})
+                    </summary>
+                    <div className="mt-2">
+                      <TaskCollection
+                        view={view}
+                        label="Done"
+                        tasks={groups.done.map((d) => byId.get(d.id)!)}
+                        workspaceId={access.wedding.id}
+                        facts={facts}
+                        today={today}
+                        bucketOf={bucketOf}
+                        looksDone={looksDone}
+                        assignee={names}
+                        assignees={assignees}
+                        targets={targetMap}
+                        canEdit={canEdit}
+                        listQuery={listQuery}
+                      />
+                    </div>
+                  </details>
+                )}
+              </>
+            )}
+          </SwipeEnabled>
           {canEdit && hasTemplate && (
             <div className="space-y-2 border-t border-border-hairline pt-6">
               <p className="text-body-md text-ink-muted">
@@ -422,6 +478,7 @@ export default async function PlanPage({
               <GenerateChecklistForm
                 workspaceId={access.wedding.id}
                 label="Add any missing suggestions"
+                variant="outline"
               />
             </div>
           )}
@@ -433,12 +490,19 @@ export default async function PlanPage({
 
 const VISIBLE_PER_GROUP = 5;
 
+function SwipeEnabled({ enabled, children }: { enabled: boolean; children: ReactNode }) {
+  return enabled ? <SwipeToComplete>{children}</SwipeToComplete> : <>{children}</>;
+}
+
 type TaskProps = {
   task: TaskRecord;
   workspaceId: string;
   /** What the wedding's data says, for "looks done" suggestions (FLOW-5). */
   facts: ProgressFacts;
   today: ReturnType<typeof todayInZone>;
+  /** Where each task stands (RF-01D), and the open ones the data says look done (RF-01C). */
+  bucketOf: ReadonlyMap<string, TaskBucket>;
+  looksDone: ReadonlyMap<string, string>;
   assignee: Map<string, string>;
   assignees: readonly { userId: string; label: string }[];
   targets: ReadonlyMap<string, LinkTarget>;
@@ -453,6 +517,8 @@ function taskParts({
   workspaceId,
   facts,
   today,
+  bucketOf,
+  looksDone,
   assignee,
   assignees,
   targets,
@@ -480,7 +546,13 @@ function taskParts({
   const tool = hint.tool
     ? { label: hint.tool.label, href: withBack(`/app/${workspaceId}/${hint.tool.path}`, back) }
     : null;
-  const overdue = isOverdue(task.dueDate, today, done);
+  const standing = taskDateStanding(
+    bucketOf.get(task.id) ?? "upcoming",
+    task.dueDate,
+    today,
+    done,
+    looksDone.has(task.id),
+  );
   const who = task.assigneeUserId ? assignee.get(task.assigneeUserId) : undefined;
   const toggle = (
     <TaskToggle
@@ -538,13 +610,19 @@ function taskParts({
   const ownDate = task.dateKind !== "relative" && task.dueDate !== null && !done;
   const due = (
     <span
-      className={
-        overdue ? "inline-flex items-center gap-1.5 font-semibold text-danger" : "text-ink-muted"
-      }
+      className={cn(
+        "inline-flex items-center gap-1.5",
+        standing.tone === "danger" && "font-semibold text-danger",
+        standing.tone === "pending" && "font-semibold text-status-pending-fg",
+        standing.tone === "calm" && "text-ink-muted",
+      )}
     >
-      {overdue && <CalendarX aria-hidden="true" className="size-4 shrink-0" />}
+      {standing.tone === "danger" && <CalendarX aria-hidden="true" className="size-4 shrink-0" />}
+      {standing.tone === "pending" && (
+        <CalendarClock aria-hidden="true" className="size-4 shrink-0" />
+      )}
       <span>
-        {dueLabel(task.dueDate, today, done)}
+        {standing.label}
         {/* A date the couple chose doesn't follow the wedding date (fixed in date review). */}
         {ownDate && <span className="font-normal text-ink-muted"> · your date</span>}
       </span>
@@ -579,7 +657,6 @@ function taskParts({
   );
   return {
     done,
-    overdue,
     who,
     toggle,
     title,
@@ -593,6 +670,8 @@ function taskParts({
 
 const SECTION_TONE = {
   overdue: "pending",
+  pastSuggested: "pending",
+  catchUp: "neutral",
   upcoming: "neutral",
   unscheduled: "neutral",
   done: "confirmed",

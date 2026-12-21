@@ -34,6 +34,8 @@ export type EventPayload = {
   invitationsFinal: boolean;
   /** The event's own IANA zone, or null to follow the wedding's. */
   timeZone: string | null;
+  /** When the event starts ("18:00") on the clock of its zone, or null while it is not set. */
+  startTime: string | null;
 };
 
 export type EventErrors = Partial<Record<keyof EventPayload, string>>;
@@ -88,6 +90,12 @@ export function validateEvent(
     errors.timeZone = "Choose a time zone from the list.";
   }
 
+  // Optional. A guest sees it, so it has to be a real clock time, never guessed from free text.
+  const startRaw = clean(values.startTime);
+  if (startRaw !== "" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(startRaw)) {
+    errors.startTime = "Use a time such as 6:00 PM.";
+  }
+
   if (Object.keys(errors).length > 0 || !kind || !planningBasis) return { ok: false, errors };
   return {
     ok: true,
@@ -101,6 +109,7 @@ export function validateEvent(
       planOpenPlusOnes,
       invitationsFinal,
       timeZone: zoneRaw === "" ? null : zoneRaw,
+      startTime: startRaw === "" ? null : startRaw,
     },
   };
 }

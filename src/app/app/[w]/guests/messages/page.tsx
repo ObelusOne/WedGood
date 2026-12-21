@@ -43,7 +43,7 @@ const when = (iso: string) =>
 function statusOf(m: GuestMessageRecord, now: Date): { label: string; tone: BadgeTone } {
   switch (m.status) {
     case "draft":
-      return { label: "Waiting for approval", tone: "pending" };
+      return { label: "Needs approval", tone: "pending" };
     case "failed":
       return { label: "Not sent", tone: "pending" };
     case "sending":
@@ -53,7 +53,7 @@ function statusOf(m: GuestMessageRecord, now: Date): { label: string; tone: Badg
     case "sent":
       return m.provider === "dev-sink"
         ? { label: "Captured locally", tone: "neutral" }
-        : { label: "Handed to email service", tone: "confirmed" };
+        : { label: "Handed off", tone: "confirmed" };
     case "cancelled":
       return { label: "Discarded", tone: "neutral" };
   }

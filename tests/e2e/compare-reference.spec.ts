@@ -241,7 +241,7 @@ test("desktop matrix keeps scope, unknowns, exclusions, evidence, hard limits an
   );
   await expect(cell("Not known yet", 0)).toContainText("Service charge: not known yet");
   await expect(cell("Not known yet", 1)).toHaveText("Nothing missing");
-  await expect(page.getByText("Lowest known cost")).toHaveCount(0);
+  await expect(page.getByText("Lowest known", { exact: true })).toHaveCount(0);
   // Exclusions stay out of the total.
   await expect(cell("Not included", 0)).toHaveText("Late licence: $300.00");
   // Capacity is a hard limit beside the score, which stays the couple's own.

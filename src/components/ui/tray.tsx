@@ -1,6 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
+import { createPortal } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   createContext,
@@ -71,21 +72,46 @@ export function useTrayActionState<S extends ActionState>(
 const TRANSITION_MS = 220;
 
 /**
- * The bottom of a tray form: Save and Cancel stay in view while the fields scroll, and above the
- * on-screen keyboard (the tray lifts itself clear of it; see `--keyboard-inset`).
+ * The bottom of a tray form: the main action and Cancel stay in view while the fields scroll, above
+ * the safe area and the on-screen keyboard (the tray lifts itself clear of it; see
+ * `--keyboard-inset`). `TrayButton` adds Cancel when the footer has none. A form that does not use
+ * this still gets the same footer: the row that holds its submit button is pinned (`pinFooters`).
  */
 export function TrayFooter({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div
-      data-tray-footer=""
-      className={cn(
-        "sticky bottom-0 z-10 -mx-5 space-y-2 border-t border-border-hairline bg-surface px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6",
-        className,
-      )}
-    >
+    <div data-tray-footer="" className={className}>
       {children}
     </div>
   );
+}
+
+const SUBMITS = "button[type=submit], input[type=submit]";
+
+/**
+ * Marks, in each form of the tray, the row that holds its last submit button as the pinned footer,
+ * and returns every footer (marked here or by `TrayFooter`). Only a row that is a direct child of a
+ * form and is not the button itself counts, so a small one-button form (Remove, Clear) keeps its
+ * own place in the page.
+ */
+function pinFooters(root: HTMLElement): HTMLElement[] {
+  const footers: HTMLElement[] = [];
+  for (const form of root.querySelectorAll("form")) {
+    const marked = form.querySelector<HTMLElement>(":scope > [data-tray-footer]");
+    if (marked) {
+      footers.push(marked);
+      continue;
+    }
+    if (form.closest("[data-testid=discard-prompt]")) continue;
+    const rows = Array.from(form.children).filter(
+      (row): row is HTMLElement =>
+        row instanceof HTMLElement && !row.matches(SUBMITS) && row.querySelector(SUBMITS) !== null,
+    );
+    const row = rows.at(-1);
+    if (!row || row.closest("details") || row.closest("[hidden]")) continue;
+    row.setAttribute("data-tray-footer", "auto");
+    footers.push(row);
+  }
+  return footers;
 }
 
 /**
@@ -168,6 +194,8 @@ export function TrayButton({
   const [asking, setAsking] = useState(false);
   const askedFrom = useRef<HTMLElement | null>(null);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
+  // The pinned footers inside the open tray, which each get a Cancel if they have none.
+  const [footers, setFooters] = useState<HTMLElement[]>([]);
 
   const open = useCallback(() => {
     window.clearTimeout(closeTimer.current);
@@ -239,6 +267,35 @@ export function TrayButton({
       vv.removeEventListener("resize", update);
       vv.removeEventListener("scroll", update);
       dialog.style.removeProperty("--keyboard-inset");
+    };
+  }, [mounted]);
+
+  // Pin the foot of every form (see `pinFooters`) and keep doing so as the form changes shape.
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!mounted || !dialog) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const next = pinFooters(dialog).filter(
+        (footer) =>
+          !Array.from(footer.querySelectorAll("button")).some(
+            (b) => b.textContent?.trim() === "Cancel" && !b.hasAttribute("data-tray-cancel"),
+          ),
+      );
+      setFooters((current) =>
+        current.length === next.length && current.every((el, i) => el === next[i]) ? current : next,
+      );
+    };
+    update();
+    const observer = new MutationObserver(() => {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    });
+    observer.observe(dialog, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      if (frame) window.cancelAnimationFrame(frame);
+      setFooters([]);
     };
   }, [mounted]);
 
@@ -367,6 +424,19 @@ export function TrayButton({
                 </button>
               </div>
               {children}
+              {footers.map((footer) =>
+                createPortal(
+                  <Button
+                    type="button"
+                    variant="outline"
+                    data-tray-cancel=""
+                    onClick={requestClose}
+                  >
+                    Cancel
+                  </Button>,
+                  footer,
+                ),
+              )}
               {asking && (
                 <section
                   role="group"

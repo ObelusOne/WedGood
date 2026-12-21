@@ -5,6 +5,7 @@ export type VendorsTab = "team" | "venues" | "vendors" | "compare";
 /**
  * The tab row across the Vendors section: the team you've booked, the two lists you're still
  * deciding from, and quote comparisons. Each tab is its own page, so links and Back keep working.
+ * Under 1024px only: the desktop sidebar lists the same pages, so one control owns each level (RF-06B).
  */
 export function VendorsTabs({ base, active }: { base: string; active: VendorsTab }) {
   return (
@@ -12,6 +13,7 @@ export function VendorsTabs({ base, active }: { base: string; active: VendorsTab
       label="Vendors"
       basePath={`${base}/vendors`}
       active={active}
+      className="lg:hidden"
       scroll
       tabs={[
         { id: "team", label: "My team", href: `${base}/vendors` },

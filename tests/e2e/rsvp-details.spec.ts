@@ -25,7 +25,9 @@ test.skip(!stackUp, "Local Supabase stack is not running (pnpm db:start)");
 
 const password = "correct-horse-battery";
 const DIET = "SENTINEL-diet no peanuts";
-const ACCESS = "SENTINEL-access step-free route";
+// The access chip writes this standard phrase; the two notes are typed (RF-03B).
+const ACCESS = "Wheelchair access";
+const OTHER = "SENTINEL-other step-free route";
 
 async function appUser(label: string): Promise<TestUser> {
   const email = `${label}-${randomUUID()}@example.test`;
@@ -180,6 +182,32 @@ async function expectNoSentinel(page: Page) {
   expect(values.filter((v) => v.includes("SENTINEL"))).toEqual([]);
 }
 
+/**
+ * Says yes to "Any dietary or access needs?", picks chips for a person and types the two notes:
+ * food and allergies (stored with the food chips) and other notes (stored with the access need).
+ */
+async function addNeeds(
+  page: Page,
+  person: string,
+  chips: string[],
+  notes: { food?: string; other?: string } = {},
+) {
+  await page
+    .getByRole("group", { name: /dietary or access needs\?$/ })
+    .getByText("Yes", { exact: true })
+    .click();
+  const group = page.getByRole("group", { name: person, exact: true });
+  for (const chip of chips) await group.getByText(chip, { exact: true }).click();
+  if (notes.food !== undefined) {
+    await page
+      .getByRole("textbox", { name: `Food and allergy notes for ${person}` })
+      .fill(notes.food);
+  }
+  if (notes.other !== undefined) {
+    await page.getByRole("textbox", { name: `Other notes for ${person}` }).fill(notes.other);
+  }
+}
+
 test("a guest tells the couple about food and access; it is saved, never shown again, and the couple can read it", async ({
   page,
   browser,
@@ -196,25 +224,28 @@ test("a guest tells the couple about food and access; it is saved, never shown a
     .check();
   await guest.getByRole("group", { name: "Bo Example" }).getByLabel("Not attending").check();
   await guest.getByRole("button", { name: "Next" }).click();
-  await expect(
-    guest.getByRole("heading", { level: 2, name: /Step 2 of 4: Anything we should know/ }),
-  ).toBeFocused();
+  await expect(guest.getByRole("heading", { level: 2, name: /Dietary and access/ })).toBeFocused();
   await expect(guest.getByText(/Only the couple can read this/)).toBeVisible();
-  await expect(guest.getByRole("group", { name: "Bo Example" })).toHaveCount(0);
+  // One question first; nobody is asked for chips until the answer is yes.
+  await expect(guest.getByRole("group", { name: "Ada Example" })).toHaveCount(0);
   await checkPage(guest, "details-step@390");
-
-  await guest.getByRole("textbox", { name: "Food allergies or dietary needs" }).fill(DIET);
-  await guest.getByRole("textbox", { name: "Accessibility needs" }).fill(ACCESS);
+  await addNeeds(guest, "Ada Example", ["Vegetarian", ACCESS], { food: DIET, other: OTHER });
+  await expect(guest.getByRole("group", { name: "Bo Example" })).toHaveCount(0);
+  await checkPage(guest, "details-chips@390");
   await guest.getByRole("button", { name: "Next" }).click(); // plus-one step
   await guest.getByRole("button", { name: "Next" }).click(); // review
 
   // Review shows what is about to be sent, in the guest's own words.
-  await expect(guest.getByRole("heading", { level: 2, name: /Check your reply/ })).toBeFocused();
-  await expect(guest.getByText(`Food: ${DIET} · Access: ${ACCESS}`)).toBeVisible();
+  await expect(guest.getByRole("heading", { level: 2, name: /Check and send/ })).toBeFocused();
+  await expect(
+    guest.getByText(`Food: Vegetarian, ${DIET} · Access and notes: ${ACCESS}, ${OTHER}`),
+  ).toBeVisible();
   expect(await stored(ada)).toEqual([]);
   await guest.getByRole("button", { name: "Send my reply" }).dblclick();
   await expect(
-    guest.getByRole("heading", { name: "Thank you. Your reply is saved." }),
+    guest.getByRole("heading", {
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
   ).toBeVisible();
 
   // Saved, and from here on only the fact is shown.
@@ -222,7 +253,9 @@ test("a guest tells the couple about food and access; it is saved, never shown a
     guest.getByText("Notes for the couple are saved. Only they can read them."),
   ).toBeVisible();
   await expectNoSentinel(guest);
-  expect(await stored(ada)).toEqual([{ dietary: DIET, accessibility: ACCESS, by_guest: true }]);
+  expect(await stored(ada)).toEqual([
+    { dietary: `Vegetarian, ${DIET}`, accessibility: `${ACCESS}, ${OTHER}`, by_guest: true },
+  ]);
   // UX-08: the double-click was one send, recorded once, with counts and no text.
   const first = await sends(wedding);
   expect(first).toHaveLength(1);
@@ -241,22 +274,28 @@ test("a guest tells the couple about food and access; it is saved, never shown a
   await expectNoSentinel(guest);
   await guest.getByRole("button", { name: "Edit notes" }).click();
   await expect(guest.getByText(/saved and aren't shown here/)).toBeVisible();
-  await expect(guest.getByRole("textbox", { name: "Food allergies or dietary needs" })).toHaveText(
-    "",
-  );
+  // Nothing is read back: the answer starts at No with no chips ticked and no text.
+  await expect(
+    guest.getByRole("group", { name: /dietary or access needs\?$/ }).getByLabel("No"),
+  ).toBeChecked();
   await expectNoSentinel(guest);
-  await guest
-    .getByRole("textbox", { name: "Food allergies or dietary needs" })
-    .fill("SENTINEL-diet only vegan now");
+  await addNeeds(guest, "Ada Example", [], { food: "SENTINEL-diet only vegan now" });
+  await expect(guest.getByLabel("Vegetarian", { exact: true })).not.toBeChecked();
   await guest.getByRole("button", { name: "Next" }).click(); // plus-one
   await guest.getByRole("button", { name: "Next" }).click(); // review
   await guest.getByRole("button", { name: "Update my reply" }).click();
   await expect(
-    guest.getByRole("heading", { name: "Thank you. Your reply is saved." }),
+    guest.getByRole("heading", {
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
   ).toBeVisible();
   await expectNoSentinel(guest);
   expect(await stored(ada)).toEqual([
-    { dietary: "SENTINEL-diet only vegan now", accessibility: ACCESS, by_guest: true },
+    {
+      dietary: "SENTINEL-diet only vegan now",
+      accessibility: `${ACCESS}, ${OTHER}`,
+      by_guest: true,
+    },
   ]);
   // A notes-only change is a second send; the earlier one is untouched.
   const both = await sends(wedding);
@@ -285,8 +324,10 @@ test("a guest tells the couple about food and access; it is saved, never shown a
   // The guest's words are shown under their own labels, apart from the couple's notes.
   await expect(page.getByText("Dietary needs (from the guest)")).toBeVisible();
   await expect(page.getByText("SENTINEL-diet only vegan now")).toBeVisible();
-  await expect(page.getByText("Accessibility needs (from the guest)")).toBeVisible();
-  await expect(page.getByText(ACCESS)).toBeVisible();
+  await expect(
+    page.getByText("Accessibility needs and other notes (from the guest)"),
+  ).toBeVisible();
+  await expect(page.getByText(`${ACCESS}, ${OTHER}`)).toBeVisible();
   await expect(page.getByText(/The guest last added notes through their RSVP link/)).toBeVisible();
   await checkPage(page, "guest-notes-both@390");
   await ctx.close();
@@ -304,12 +345,12 @@ test("the notes step passes axe and reflows at 320 and 1280px, with the new gues
       .getByLabel("Attending", { exact: true })
       .check();
     await page.getByRole("button", { name: "Next" }).click();
-    await expect(page.getByRole("heading", { level: 2 })).toContainText("Anything we should know");
+    await expect(page.getByRole("heading", { level: 2 })).toContainText("Dietary and access");
     await checkPage(page, `details-step@${width}`);
     await page.getByRole("button", { name: "Next" }).click();
     await page.getByLabel("Yes, I'm bringing a guest").check();
     await page.getByLabel("Guest's full name").fill("Cy Example");
-    await expect(page.getByRole("textbox", { name: "Accessibility needs" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Any dietary or access needs?" })).toBeVisible();
     await checkPage(page, `details-plus-one@${width}`);
   }
 });
@@ -330,15 +371,15 @@ test("a party link asks each person once, saves for the person, and hides it fro
       .check();
   }
   await rec.getByRole("group", { name: "Bo Example" }).getByLabel("Not attending").check();
+  // Everyone answered, so the next person to open the link lands on Review and sees "saved".
+  await cer.getByRole("group", { name: "Bo Example" }).getByLabel("Not attending").check();
   await guest.getByRole("button", { name: "Next" }).click(); // no meals on either event
-  await expect(
-    guest.getByRole("heading", { level: 2, name: /Anything we should know/ }),
-  ).toBeFocused();
+  await expect(guest.getByRole("heading", { level: 2, name: /Dietary and access/ })).toBeFocused();
   // Ada is attending two events and is asked once.
+  await addNeeds(guest, "Ada Example", [], { food: DIET });
   await expect(guest.getByRole("group", { name: "Ada Example" })).toHaveCount(1);
   await expect(guest.getByRole("group", { name: "Bo Example" })).toHaveCount(0);
   await checkPage(guest, "party-details@390");
-  await guest.getByRole("textbox", { name: "Food allergies or dietary needs" }).fill(DIET);
   await guest.getByRole("button", { name: "Next" }).click(); // plus-one
   await guest.getByRole("button", { name: "Next" }).click(); // review
 
@@ -346,7 +387,9 @@ test("a party link asks each person once, saves for the person, and hides it fro
   await expect(guest.getByText(`Food: ${DIET}`)).toHaveCount(1);
   await guest.getByRole("button", { name: "Send my reply" }).click();
   await expect(
-    guest.getByRole("heading", { name: "Thank you. Your reply is saved." }),
+    guest.getByRole("heading", {
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
   ).toBeVisible();
   await expectNoSentinel(guest);
   expect(await stored(ada)).toEqual([{ dietary: DIET, accessibility: null, by_guest: true }]);

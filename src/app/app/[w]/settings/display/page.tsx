@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { SettingsScopeNote } from "@/features/workspace/settings-scope-note";
 import { AppearanceChoice } from "@/components/theme/appearance-choice";
+import { CelebrationsChoice } from "@/components/celebration/celebrations-choice";
 import { VIEW_DEFAULTS, VIEW_DEFAULT_LABELS, type ViewDefault } from "@/domain/display/view";
 import { requireWorkspace } from "@/server/auth/workspace-guard";
 import { setDefaultView } from "@/server/display/actions";
@@ -27,7 +28,7 @@ const HINTS: Record<ViewDefault, string> = {
 };
 
 const choice =
-  "flex min-h-12 cursor-pointer items-start gap-3 rounded-control border border-border-control bg-surface px-4 py-3 text-body-md text-ink has-[:checked]:border-action-secondary has-[:checked]:bg-action-secondary-subtle";
+  "flex min-h-12 cursor-pointer items-start gap-3 rounded-control border border-border-control bg-surface px-4 py-3 text-body-md text-ink has-[:checked]:border-action-primary has-[:checked]:bg-selected-subtle";
 
 /**
  * Display preferences for this person in this browser. Nothing here changes what anyone else sees,
@@ -48,19 +49,30 @@ export default async function DisplaySettingsPage({
     <div className="max-w-3xl space-y-6">
       <WorkspacePageHeading
         title="Display"
-        description="How the app looks to you. Both choices are kept in this browser and change nothing for anyone else."
+        description="How the app looks to you. These choices are kept in this browser and change nothing for anyone else."
       />
 
       <Card as="section" aria-labelledby="appearance-heading" className="space-y-4">
         <div className="space-y-1">
           <CardTitle id="appearance-heading">Appearance</CardTitle>
           <p className="text-body-md text-ink-muted">
-            Applies the moment you choose, with nothing to save. The moon and sun button at the top
-            of each page switches quickly. Guest pages use the look you choose on the Website page.
+            Applies the moment you choose, with nothing to save. The account menu switches it
+            quickly. Guest pages use the look you choose on the Website page.
           </p>
           <SettingsScopeNote scope="browser" />
         </div>
         <AppearanceChoice />
+      </Card>
+
+      <Card as="section" aria-labelledby="celebrations-heading" className="space-y-4">
+        <div className="space-y-1">
+          <CardTitle id="celebrations-heading">Celebrations</CardTitle>
+          <p className="text-body-md text-ink-muted">
+            Applies the moment you choose, with nothing to save.
+          </p>
+          <SettingsScopeNote scope="browser" />
+        </div>
+        <CelebrationsChoice />
       </Card>
 
       <Card as="section" aria-labelledby="default-view-heading" className="space-y-4">

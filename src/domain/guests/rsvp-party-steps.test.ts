@@ -5,6 +5,8 @@ import {
   partyCarryDraft,
   partyFirstUnfinishedStep,
   eventsForStep,
+  eventsUnansweredFirst,
+  hasUnanswered,
   partyApplicableSteps,
   partyDraftFromFacts,
   partyInitialStep,
@@ -130,17 +132,29 @@ describe("party stepper", () => {
     d = answer(d, "inv-r", "r-ada", "declined");
     expect(buildPartySubmission(f, d).map((r) => r.invitationId)).toEqual(["inv-r"]);
     const sections = partyReviewSections(f, d);
-    expect(sections[0]).toMatchObject({ name: "Ceremony", closed: true });
-    expect(sections[0]!.lines.map((l) => l.answer)).toEqual(["Attending", "Not attending"]);
+    const shown = sections.find((s) => s.name === "Ceremony");
+    expect(shown).toMatchObject({ name: "Ceremony", closed: true, unanswered: false });
+    expect(shown!.lines.map((l) => l.answer)).toEqual(["Attending", "Not attending"]);
   });
 
-  it("lands on review when an open event has answers, and on the summary when none is open", () => {
+  it("lands on the first question until everyone is answered, then on review (RF-03A)", () => {
     expect(partyInitialStep(facts)).toBe("attendance");
-    const answered = {
+    // A household that answered the reception only still has the ceremony to answer.
+    const oneEvent = {
       events: [
         ceremony,
-        { ...reception, members: [{ ...reception.members[0]!, status: "declined" as const }] },
+        {
+          ...reception,
+          members: reception.members.map((m) => ({ ...m, status: "declined" as const })),
+        },
       ],
+    };
+    expect(partyInitialStep(oneEvent)).toBe("attendance");
+    const answered = {
+      events: [ceremony, reception].map((e) => ({
+        ...e,
+        members: e.members.map((m) => ({ ...m, status: "accepted" as const })),
+      })),
     };
     expect(partyInitialStep(answered)).toBe("review");
     expect(
@@ -419,5 +433,50 @@ describe("keeping a party draft after a refused Send (RD-05D)", () => {
       step: "questions",
       problem: { invitationId: "inv-r", message: 'Reception: Answer "Need parking?" for Ada.' },
     });
+  });
+});
+
+describe("unanswered events (RF-03A)", () => {
+  const answeredCeremony: PartyEventFacts = {
+    ...ceremony,
+    members: ceremony.members.map((m) => ({ ...m, status: "accepted" as const })),
+  };
+  const f: PartyRsvpFacts = { events: [answeredCeremony, reception] };
+
+  it("knows which open events still have someone pending", () => {
+    expect(hasUnanswered(answeredCeremony)).toBe(false);
+    expect(hasUnanswered(reception)).toBe(true);
+  });
+
+  it("asks about events with someone unanswered first, keeping the rest in order", () => {
+    const d = partyDraftFromFacts(f);
+    expect(eventsUnansweredFirst(f, d).map((e) => e.name)).toEqual(["Reception", "Ceremony"]);
+    let answered = answer(d, "inv-r", "r-ada", "accepted");
+    answered = answer(answered, "inv-r", "r-bo", "declined");
+    expect(eventsUnansweredFirst(f, answered).map((e) => e.name)).toEqual([
+      "Ceremony",
+      "Reception",
+    ]);
+  });
+
+  it("lists unanswered events first in review, flagged, and keeps saved views in order", () => {
+    const d = partyDraftFromFacts(f);
+    expect(partyReviewSections(f, d).map((s) => [s.name, s.unanswered])).toEqual([
+      ["Reception", true],
+      ["Ceremony", false],
+    ]);
+    expect(partyReviewSections(f, d, "saved").map((s) => s.name)).toEqual([
+      "Ceremony",
+      "Reception",
+    ]);
+  });
+
+  it("never flags a closed event, even with no answers", () => {
+    const closed = { ...reception, closed: true };
+    const sections = partyReviewSections(
+      { events: [closed] },
+      partyDraftFromFacts({ events: [closed] }),
+    );
+    expect(sections[0]).toMatchObject({ closed: true, unanswered: false });
   });
 });

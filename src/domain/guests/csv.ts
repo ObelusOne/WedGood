@@ -32,8 +32,11 @@ function detectDelimiter(firstLine: string): string {
   return best;
 }
 
-/** Splits CSV text into a header row and data rows. Blank lines are dropped. */
-export function parseCsv(input: string): CsvParseResult {
+/**
+ * Splits CSV text into a header row and data rows. Blank lines are dropped. `rowNoun` names a row
+ * in the messages ("guests" by default; the venue and vendor import says "rows").
+ */
+export function parseCsv(input: string, rowNoun = "guests"): CsvParseResult {
   if (new TextEncoder().encode(input).length > MAX_CSV_BYTES) {
     return { ok: false, error: "That file is larger than 256 KB. Split it into smaller files." };
   }
@@ -86,9 +89,9 @@ export function parseCsv(input: string): CsvParseResult {
   const [header, ...rows] = records;
   if (!header) return { ok: false, error: "The file is empty." };
   if (header.length > MAX_COLUMNS) return { ok: false, error: "That file has too many columns." };
-  if (rows.length === 0) return { ok: false, error: "The file has a header but no guests." };
+  if (rows.length === 0) return { ok: false, error: `The file has a header but no ${rowNoun}.` };
   if (rows.length > MAX_CSV_ROWS) {
-    return { ok: false, error: `Import up to ${MAX_CSV_ROWS} guests at a time.` };
+    return { ok: false, error: `Import up to ${MAX_CSV_ROWS} ${rowNoun} at a time.` };
   }
   const headers = header.map((h) => h.trim());
   // Rows are normalized to the header width; extra cells beyond it are ignored.

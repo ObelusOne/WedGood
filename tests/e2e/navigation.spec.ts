@@ -65,7 +65,7 @@ async function signIn(page: Page, email: string) {
   await page.waitForURL((url) => !url.pathname.startsWith("/sign-in"));
 }
 
-test("the mobile section bar opens five sections at useful work and Home returns to the dashboard", async ({
+test("the mobile bar opens Home and four sections at useful work, and Share is in the account menu", async ({
   page,
 }) => {
   const { email, wedding } = await ownerWithWorkspace("nav");
@@ -80,9 +80,10 @@ test("the mobile section bar opens five sections at useful work and Home returns
     ["Plan", "plan", "Checklist"],
     ["Guests", "guests", "Guest list"],
     ["Money", "money", "Money"],
-    ["Share", "share", "Share"],
   ] as const;
-  await expect(nav.getByRole("link")).toHaveText(phases.map(([label]) => label));
+  // Home first (RF-06A); Share and Settings moved into the account menu.
+  await expect(nav.getByRole("link")).toHaveText(["Home", ...phases.map(([label]) => label)]);
+  await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   for (const [label, path, heading] of phases) {
     const phase = nav.getByRole("link", { name: label, exact: true });
     await expect(phase).toHaveAttribute("href", `/app/${wedding}/${path}`);
@@ -92,8 +93,15 @@ test("the mobile section bar opens five sections at useful work and Home returns
     await expect(nav.locator("[aria-current]")).toHaveCount(1);
     await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible();
   }
+  await page.getByRole("banner").getByRole("button", { name: "Account menu" }).click();
+  await page
+    .getByRole("dialog", { name: "Account" })
+    .getByRole("link", { name: "Share", exact: true })
+    .click();
+  await expect(page).toHaveURL(`/app/${wedding}/share`);
   await expect(page.getByRole("heading", { name: "Coordinator handoffs" })).toBeVisible();
-  await page.getByRole("banner").getByRole("link", { name: "Home" }).click();
+  await expect(nav.locator("[aria-current]")).toHaveCount(0);
+  await nav.getByRole("link", { name: "Home" }).click();
   await expect(page).toHaveURL(`/app/${wedding}`);
 });
 
@@ -173,9 +181,10 @@ test("the rail and mobile section menu show ordered subpages with breadcrumbs", 
     "aria-current",
     "page",
   );
-  // The Vendors tab row names this level, so no breadcrumb is stacked above it (RD-02A).
+  // On desktop the sidebar is the one control for this level: no tab row and no breadcrumb
+  // (RF-06B).
   const tabs = page.getByRole("navigation", { name: "Vendors", exact: true });
-  await expect(tabs.getByRole("link", { name: "Venues" })).toHaveAttribute("aria-current", "page");
+  await expect(tabs).toBeHidden();
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveCount(0);
 
   for (const [old, now] of [
@@ -194,7 +203,8 @@ test("the rail and mobile section menu show ordered subpages with breadcrumbs", 
   await expect(page).toHaveURL(`/app/${wedding}`);
   await page.goto(`/app/${wedding}/discover/venues`);
   await page.setViewportSize({ width: 390, height: 844 });
-  // On a phone the same tab row is the only control for this level.
+  // On a phone the tab row is the only control for this level.
+  await expect(tabs.getByRole("link", { name: "Venues" })).toHaveAttribute("aria-current", "page");
   await expect(page.locator("summary").filter({ hasText: "Vendors pages" })).toHaveCount(0);
   await tabs.getByRole("link", { name: "Vendors", exact: true }).click();
   await expect(page).toHaveURL(`/app/${wedding}/discover/vendors`);
@@ -245,8 +255,8 @@ test("Planning preferences save in Settings and saved venues explain fit using t
   await page.waitForURL(/\/discover\/[0-9a-f-]{36}$/);
   await page.goto(`/app/${wedding}/discover/venues`);
   // The region matches; the airport limit is set but this venue has no travel time yet.
-  await expect(page.getByText("100% match · 1 of 2 checks known")).toBeVisible();
-  await page.getByText("100% match · 1 of 2 checks known").click();
+  await expect(page.getByText("Meets 1 of 2 checks · 1 unknown")).toBeVisible();
+  await page.getByText("Meets 1 of 2 checks · 1 unknown").click();
   await expect(
     page.getByText("Saved location or region includes a preferred region"),
   ).toBeVisible();
@@ -282,7 +292,11 @@ test("checklist is in Plan, guest tools in Guests, and wedding details in Settin
       await expect(guestTools.getByRole("link", { name })).toBeVisible();
     }
     if (width < 1024) {
-      await page.getByRole("banner").getByRole("link", { name: "Settings" }).click();
+      await page.getByRole("banner").getByRole("button", { name: "Account menu" }).click();
+      await page
+        .getByRole("dialog", { name: "Account" })
+        .getByRole("link", { name: "Settings" })
+        .click();
     } else {
       await page
         .getByRole("navigation", { name: "Workspace" })
@@ -300,9 +314,8 @@ test("checklist is in Plan, guest tools in Guests, and wedding details in Settin
         "Plan pages: Checklist",
       );
     } else {
-      await expect(
-        page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("listitem"),
-      ).toHaveText(["Home", "Plan"]);
+      // The sidebar owns the section's pages on desktop; no trail at section level (RF-06B).
+      await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveCount(0);
     }
   }
 });
@@ -341,7 +354,8 @@ test.describe("RD-02A: each section opens at useful work", () => {
       "aria-current",
       "page",
     );
-    await expect(crumbs.getByRole("listitem")).toHaveText(["Home", "Plan"]);
+    // The sidebar owns a section's pages on desktop: no trail at section level (RF-06B).
+    await expect(crumbs).toHaveCount(0);
     const events = page.getByTestId("checklist-events");
     await expect(events).toContainText("Next event:");
     await expect(events.getByRole("link", { name: "Reception" })).toHaveAttribute(
@@ -368,12 +382,7 @@ test.describe("RD-02A: each section opens at useful work", () => {
 
     await events.getByRole("link", { name: "Reception" }).click();
     await expect(page).toHaveURL(`${base}/plan/events/${reception}`);
-    await expect(crumbs.getByRole("listitem")).toHaveText([
-      "Home",
-      "Plan",
-      "Events",
-      "Event details",
-    ]);
+    await expect(crumbs.getByRole("listitem")).toHaveText(["Home", "Plan", "Events", "Reception"]);
     await expect(crumbs.getByRole("link", { name: "Back to Events" })).toBeHidden();
 
     // The overviews keep their URLs, tools and calendar, under a link back to the section.
@@ -384,11 +393,8 @@ test.describe("RD-02A: each section opens at useful work", () => {
       await page.goto(`${base}/${path}`);
       await expect(page.getByRole("heading", { level: 1, name: section })).toBeVisible();
       await expect(page.getByRole("list", { name: tools })).toBeVisible();
-      await expect(crumbs.getByRole("listitem")).toHaveText(["Home", section, "Overview"]);
-      await expect(crumbs.getByRole("link", { name: section })).toHaveAttribute(
-        "href",
-        section === "Plan" ? `${base}/plan` : `${base}/guests`,
-      );
+      // An overview is a section-level page: the sidebar is the one control (RF-06B).
+      await expect(crumbs).toHaveCount(0);
       await expect(rail.getByRole("link", { name: section, exact: true })).toHaveAttribute(
         "aria-current",
         "location",
@@ -535,8 +541,11 @@ test.describe("RD-02A: each section opens at useful work", () => {
     await page.goto(`/app/${owner.wedding}/plan`);
     await expect(page.getByTestId("checklist-events")).toContainText("First reception");
 
-    await page.getByRole("banner").getByRole("link", { name: "Settings" }).click();
-    await page.getByRole("link", { name: "All workspaces" }).click();
+    await page.getByRole("banner").getByRole("button", { name: "Account menu" }).click();
+    await page
+      .getByRole("dialog", { name: "Account" })
+      .getByRole("link", { name: "All workspaces" })
+      .click();
     await page
       .getByRole("listitem")
       .filter({ hasText: "Second wedding" })
@@ -545,15 +554,15 @@ test.describe("RD-02A: each section opens at useful work", () => {
     await expect(page).toHaveURL(`/app/${second}`);
     const bar = page.getByRole("navigation", { name: "Workspace" });
     for (const [label, path] of [
+      ["Home", ""],
       ["Vendors", "vendors"],
       ["Plan", "plan"],
       ["Guests", "guests"],
       ["Money", "money"],
-      ["Share", "share"],
     ] as const) {
       await expect(bar.getByRole("link", { name: label, exact: true })).toHaveAttribute(
         "href",
-        `/app/${second}/${path}`,
+        path ? `/app/${second}/${path}` : `/app/${second}`,
       );
     }
     await bar.getByRole("link", { name: "Plan", exact: true }).click();

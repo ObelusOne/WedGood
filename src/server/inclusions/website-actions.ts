@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { pickFollowLinks, sameSite, visibleText } from "@/domain/links/crawl";
 import { parseLookupUrl } from "@/domain/links/url";
-import { findInclusions } from "@/domain/inclusions/website";
+import { findInclusions, looksLikeOwnSite } from "@/domain/inclusions/website";
 import { ForbiddenError, requireCapability } from "@/server/auth/workspace-guard";
 import { loadCandidate } from "@/server/candidates/queries";
 import { fetchPublicPage, fetchPublicPages } from "@/server/links/fetch-page";
@@ -60,15 +60,17 @@ export async function readInclusionsFromWebsite(
     console.warn("[website-inclusions] page failed", { reason: page.reason });
     return fail(COULD_NOT_READ);
   }
-  const extra = await fetchPublicPages(
-    pickFollowLinks(page.html, page.finalUrl),
-    Date.now() + EXTRA_PAGES_MS,
-  );
+  // On their own site, a few more pages (pricing, FAQ) are worth reading. On a listing site the
+  // other pages are about other businesses, so only the page about them is read (2026-12-18).
+  const ownSite = looksLikeOwnSite(page.finalUrl.hostname, record.name);
+  const extra = ownSite
+    ? await fetchPublicPages(pickFollowLinks(page.html, page.finalUrl), Date.now() + EXTRA_PAGES_MS)
+    : [];
   const texts = [visibleText(page.html)];
   for (const e of extra) {
     if (sameSite(e.finalUrl, page.finalUrl)) texts.push(visibleText(e.html));
   }
-  const found = findInclusions(texts.join("\n"));
+  const found = findInclusions(texts.join("\n"), { name: record.name });
   if (found.length === 0) {
     return {
       status: "ok",

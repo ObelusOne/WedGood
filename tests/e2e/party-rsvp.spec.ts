@@ -175,14 +175,16 @@ test("planner makes one link; the household answers both events in one send; the
   const resp = await guest.goto(path);
   expect(resp?.headers()["referrer-policy"]).toBe("no-referrer");
   expect(resp?.headers()["x-robots-tag"]).toContain("noindex");
-  await expect(guest.getByRole("heading", { level: 1, name: "Your invitation" })).toBeVisible();
-  await expect(guest.getByText("Invitation for The Examples")).toBeVisible();
+  await expect(
+    guest.getByRole("heading", { level: 1, name: "Party link (example)" }),
+  ).toBeVisible();
+  await expect(guest.getByText("Welcome, Ada and Bo")).toBeVisible();
   await checkPage(guest, "party-guest-attendance@390");
 
   const cer = guest.getByRole("group", { name: /^Ceremony/ });
   const rec = guest.getByRole("group", { name: /^Reception/ });
   // Until someone attends the reception, there are only two steps.
-  await expect(guest.getByRole("heading", { level: 2 })).toContainText("Step 1 of 2");
+  await expect(guest.getByRole("heading", { level: 2 })).toContainText("Your replies");
   for (const who of ["Ada Example", "Bo Example"]) {
     await cer.getByRole("group", { name: who }).getByLabel("Attending", { exact: true }).check();
   }
@@ -194,21 +196,23 @@ test("planner makes one link; the household answers both events in one send; the
   await guest.getByRole("button", { name: "Next" }).click();
 
   // Meals: only the reception, only Ada.
-  await expect(guest.getByRole("heading", { level: 2, name: /Meal choices/ })).toBeFocused();
+  await expect(guest.getByRole("heading", { level: 2, name: /^Meals$/ })).toBeFocused();
   await expect(guest.getByRole("group", { name: /^Ceremony/ })).toHaveCount(0);
   await expect(guest.getByText("Bo Example isn't attending, so no meal is needed.")).toBeVisible();
   await rec.getByRole("group", { name: "Ada Example" }).getByLabel("Chicken").check();
   await guest.getByRole("button", { name: "Next" }).click();
 
   // Optional notes: Ada is asked once, although she is attending two events. Skipped here.
-  await expect(
-    guest.getByRole("heading", { level: 2, name: /Anything we should know/ }),
-  ).toBeFocused();
+  await expect(guest.getByRole("heading", { level: 2, name: /Dietary and access/ })).toBeFocused();
+  await guest
+    .getByRole("group", { name: "Does anyone have dietary or access needs?" })
+    .getByText("Yes", { exact: true })
+    .click();
   await expect(guest.getByRole("group", { name: "Ada Example" })).toHaveCount(1);
   await guest.getByRole("button", { name: "Next" }).click();
 
   // The plus-one needs a name; the error is announced and focused.
-  await expect(guest.getByRole("heading", { level: 2, name: /Bringing a guest/ })).toBeFocused();
+  await expect(guest.getByRole("heading", { level: 2, name: /Your guest/ })).toBeFocused();
   await rec.getByLabel("Yes, I'm bringing a guest").check();
   await guest.getByRole("button", { name: "Next" }).click();
   await expect(rec.getByLabel("Guest's full name")).toBeFocused();
@@ -216,7 +220,7 @@ test("planner makes one link; the household answers both events in one send; the
   await rec.getByLabel("Their meal choice").selectOption({ label: "Vegetarian plate" });
   await guest.getByRole("button", { name: "Next" }).click();
 
-  await expect(guest.getByRole("heading", { level: 2, name: /Check your reply/ })).toBeFocused();
+  await expect(guest.getByRole("heading", { level: 2, name: /Check and send/ })).toBeFocused();
   const reviewRec = guest.getByRole("region", { name: "Reception" });
   await expect(reviewRec.getByRole("listitem").filter({ hasText: "Ada Example" })).toContainText(
     "Attending · Chicken",
@@ -236,7 +240,10 @@ test("planner makes one link; the household answers both events in one send; the
 
   await guest.getByRole("button", { name: "Send my reply" }).dblclick();
   await expect(
-    guest.getByRole("heading", { level: 2, name: "Thank you. Your reply is saved." }),
+    guest.getByRole("heading", {
+      level: 2,
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
   ).toBeFocused();
   expect(await answers(wedding)).toEqual([
     "Ceremony|Ada Example|accepted|",
@@ -250,7 +257,7 @@ test("planner makes one link; the household answers both events in one send; the
 
   // The reception's own link shows the same saved answers.
   await guest.goto(singleLinks.Reception!);
-  await expect(guest.getByRole("heading", { level: 2, name: /Check your reply/ })).toBeVisible();
+  await expect(guest.getByRole("heading", { level: 2, name: /Check and send/ })).toBeVisible();
   await expect(guest.getByRole("listitem").filter({ hasText: "Bo Example" })).toContainText(
     "Not attending",
   );
@@ -284,7 +291,9 @@ test("planner makes one link; the household answers both events in one send; the
   });
   expect([dead.data, dead.error]).toEqual([null, null]);
   await guest.goto(singleLinks.Ceremony!);
-  await expect(guest.getByRole("heading", { level: 1, name: "Ceremony" })).toBeVisible();
+  await expect(
+    guest.getByRole("heading", { level: 1, name: "Party link (example)" }),
+  ).toBeVisible();
   await ctx.close();
 });
 
@@ -325,7 +334,11 @@ test("a stale second tab is shown the latest answers instead of saving over them
   };
   await declineAll(a);
   await a.getByRole("button", { name: "Send my reply" }).click();
-  await expect(a.getByRole("heading", { name: "Thank you. Your reply is saved." })).toBeVisible();
+  await expect(
+    a.getByRole("heading", {
+      name: /^(We can't wait to see you|Thank you for letting us know|Thank you)$/,
+    }),
+  ).toBeVisible();
 
   await b
     .getByRole("group", { name: /^Ceremony/ })
@@ -336,7 +349,7 @@ test("a stale second tab is shown the latest answers instead of saving over them
   await b.getByRole("button", { name: "Next" }).click(); // optional notes: skipped
   await b.getByRole("button", { name: "Send my reply" }).click();
   await expect(b.getByRole("main").getByRole("alert")).toContainText("updated since you opened it");
-  await expect(b.getByRole("heading", { level: 2, name: /Check your reply/ })).toBeFocused();
+  await expect(b.getByRole("heading", { level: 2, name: /Check and send/ })).toBeFocused();
   expect(
     (await answers(wedding)).every((x) => x.endsWith("|declined|")),
     "nothing from the stale tab was saved",

@@ -52,7 +52,7 @@ export function AudienceReviewView({ review }: { review: AudienceReview }) {
 
       <div className="space-y-2">
         <p className="flex flex-wrap items-center gap-2">
-          <Badge tone="pending">Invited guests only</Badge>
+          <Badge tone="pending">Invited only</Badge>
           <span className={groupTitle}>Shown with an invitation link</span>
         </p>
         {a.invitedOnly.length > 0 ? (

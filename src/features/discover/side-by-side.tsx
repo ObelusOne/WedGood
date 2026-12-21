@@ -10,7 +10,7 @@ import { CollectionPhoto } from "@/components/ui/collection-photo";
 import { RichNoteContent } from "@/components/ui/rich-note-content";
 import { categoryLabel, type CandidateKind } from "@/domain/candidates/categories";
 import { availabilityLabel, displayHost } from "@/domain/candidates/input";
-import { planningFit } from "@/domain/candidates/planning-fit";
+import { fitSummary, planningFit } from "@/domain/candidates/planning-fit";
 import {
   allSame,
   bestIds,
@@ -23,6 +23,7 @@ import {
   SIDE_BY_SIDE_MIN,
 } from "@/domain/candidates/side-by-side";
 import { formatMinor } from "@/domain/money/money";
+import { guestLimit } from "@/domain/venues/capacity";
 import { plainNote } from "@/domain/notes/rich-notes";
 import { stageLabel, stageTone } from "@/domain/proposals/stages";
 import {
@@ -290,12 +291,8 @@ export async function SideBySide({
     hint: "Checks your preferred region, guest target, airport travel time and overall budget.",
     cells: picks.map((c) => {
       const fit = planningFit(c, targets);
-      if (fit.checks.length === 0) return muted("Set targets to check");
-      const headline = fit.capacityShort
-        ? "Below guest target"
-        : fit.score === null
-          ? "Unknown"
-          : `${fit.score}% match`;
+      const headline = fitSummary(fit);
+      if (headline === null) return muted("Set targets to check");
       return {
         node: (
           <>
@@ -497,35 +494,47 @@ export async function SideBySide({
 
   const count = (value: number | null, unit: string): Cell =>
     value === null ? muted("Not entered") : plain(`${value} ${unit}`);
+  const warning = (text: string) => (
+    <span className="mt-0.5 flex items-center gap-1 text-body-sm font-semibold text-status-danger-fg">
+      <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
+      {text}
+    </span>
+  );
+  /** A figure with its shortfall against the guest target, when it falls short. */
+  const capacityCell = (value: number | null, note?: string): Cell => {
+    if (value === null) return muted("Not entered");
+    const short = target !== null && target > 0 && value < target;
+    return {
+      node: (
+        <>
+          <span className="tabular-nums">{value} guests</span>
+          {short && warning(`${target - value} short of your target`)}
+          {note && warning(note)}
+        </>
+      ),
+      text: [String(value), short && `${target - value} short`, note].filter(Boolean).join(" "),
+    };
+  };
   const capacity: Row[] = [
     {
       key: "seated",
       label: "Seated dinner",
       ...(target !== null && target > 0 && { hint: `Your guest target is ${target}.` }),
       cells: picks.map((c) => {
-        if (c.seatedCapacity === null) return muted("Not entered");
-        const short = target !== null && target > 0 && c.seatedCapacity < target;
-        return {
-          node: (
-            <>
-              <span className="tabular-nums">{c.seatedCapacity} guests</span>
-              {short && (
-                <span className="mt-0.5 flex items-center gap-1 text-body-sm font-semibold text-status-danger-fg">
-                  <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
-                  {target - c.seatedCapacity} short of your target
-                </span>
-              )}
-            </>
-          ),
-          text: String(c.seatedCapacity),
-        };
+        // Seats above the venue's own guest limit can't all be used (ADR-036 amendment).
+        const { conflict } = guestLimit(c);
+        return capacityCell(
+          c.seatedCapacity,
+          conflict ? `Allows only ${c.maxGuests} guests` : undefined,
+        );
       }),
+      // Marked by what each venue can actually take: the lower of seats and guests allowed.
       best: {
         ids: bestIds(
-          picks.map((c) => ({ id: c.id, value: c.seatedCapacity })),
+          picks.map((c) => ({ id: c.id, value: guestLimit(c).limit })),
           "high",
         ),
-        label: "Most seats",
+        label: "Holds the most",
       },
     },
     {
@@ -536,7 +545,7 @@ export async function SideBySide({
     {
       key: "max",
       label: "Most guests allowed",
-      cells: picks.map((c) => count(c.maxGuests, "guests")),
+      cells: picks.map((c) => capacityCell(c.maxGuests)),
     },
   ];
 

@@ -3,7 +3,8 @@ import type { MemberGrants, MembershipRole } from "@/domain/permissions";
 
 vi.mock("server-only", () => ({}));
 const { workspaceNavigation } = await import("./navigation");
-const { sectionsFor } = await import("@/components/shell/nav-groups");
+const { sectionsFor, workspaceNavLocation, workspaceSections } =
+  await import("@/components/shell/nav-groups");
 
 type Access = Parameters<typeof workspaceNavigation>[0];
 const access = (role: MembershipRole, grants: MemberGrants = {}): Access => ({
@@ -78,5 +79,36 @@ describe("section entry points by role and feature (RD-02A)", () => {
     const editor = entry(access("editor", { guests: true }));
     expect(editor.open.guests).toBe("guests");
     expect(editor.guests[0]).toBe("Guest list");
+  });
+});
+
+describe("record pages and the account menu (RF-01B, RF-06A)", () => {
+  it("keeps saved records in the Vendors section for every role, selecting no page by path alone", () => {
+    for (const role of ["owner", "partner", "editor", "viewer"] as const) {
+      const items = workspaceNavigation(access(role));
+      const sections = sectionsFor(items);
+      for (const path of ["discover", "discover/abc", "discover/abc/book"]) {
+        const found = workspaceNavLocation(path, items, sections);
+        expect(found?.group.key, `${role} ${path}`).toBe("vendors");
+        expect(found?.item, `${role} ${path}`).toBeUndefined();
+      }
+      // A record that names its kind selects Venues or Vendors, which every role has.
+      for (const [item, label] of [
+        ["discover/venues", "Venues"],
+        ["discover/vendors", "Vendors"],
+      ] as const) {
+        const found = workspaceNavLocation("discover/abc", items, sections, { item });
+        expect(found?.item?.label, role).toBe(label);
+      }
+    }
+    expect(workspaceSections.map(({ key }) => key)).toContain("share");
+  });
+
+  it("lists Share for members who can create packages and Settings for those with a page", () => {
+    const share = (member: Access) => workspaceNavigation(member).share?.length ?? 0;
+    expect(share(access("owner"))).toBe(1);
+    expect(share(access("viewer"))).toBe(0);
+    expect(workspaceNavigation(access("viewer")).settings?.length).toBeGreaterThan(0);
+    expect(workspaceNavigation(access("viewer")).home?.map(({ path }) => path)).toContain("shared");
   });
 });

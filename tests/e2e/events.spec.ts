@@ -170,7 +170,7 @@ test("the event page has a header of key facts and tabs that swap the panel belo
   await expect(page.getByRole("heading", { name: "Reception", level: 1 })).toBeVisible();
   await expect(
     page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("listitem"),
-  ).toHaveText(["Home", "Plan", "Events", "Event details"]);
+  ).toHaveText(["Home", "Plan", "Events", "Reception"]);
 
   // The header card: key facts, always above the tabs.
   const header = page.getByTestId("event-header");
@@ -301,7 +301,7 @@ test("meals are set up on each event, and the Meals page gathers every event's m
   await expect(page).toHaveURL(new RegExp(`/plan/events/${f.reception}/meals$`));
   await expect(
     page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("listitem"),
-  ).toHaveText(["Home", "Plan", "Events", "Event details", "Meal plan"]);
+  ).toHaveText(["Home", "Plan", "Events", "Reception", "Meal plan"]);
   const plan = page.getByTestId("meal-plan");
   await expect(plan.getByRole("region", { name: "Chicken · 1" })).toContainText("Ada Example");
   await expect(plan.getByRole("region", { name: "No choice yet · 1" })).toContainText("Bo Example");

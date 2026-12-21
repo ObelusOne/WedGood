@@ -303,7 +303,7 @@ test("the section chooser keeps child routes and Back; the phone link returns to
     "Home",
     "Plan",
     "Events",
-    "Event details",
+    "Reception",
     "Meal plan",
   ]);
 });

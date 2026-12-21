@@ -162,7 +162,7 @@ export default async function GuestPage({
                           ...(details.guestAccessibility
                             ? [
                                 [
-                                  "Accessibility needs (from the guest)",
+                                  "Accessibility needs and other notes (from the guest)",
                                   details.guestAccessibility,
                                   true,
                                 ] as const,

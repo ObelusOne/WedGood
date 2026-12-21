@@ -261,7 +261,7 @@ export default async function ShuttlesPage({
                         <TrayButton
                           label="Add riders"
                           ariaLabel={`Add riders to ${run.label}`}
-                          variant="secondary"
+                          variant="primary"
                           size="sm"
                           title={`Add riders to ${run.label}`}
                           description={`${DIRECTION_LABELS[d.direction]} · departs ${timeLabel(run.departsAt, tz)}`}

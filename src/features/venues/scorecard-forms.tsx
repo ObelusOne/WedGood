@@ -4,7 +4,7 @@ import { CircleAlert } from "lucide-react";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import {
   DEFAULT_WEIGHTS,
   SCORE_CATEGORIES,
@@ -41,7 +41,7 @@ function RatingRow({
         <span>{category.label}</span>
         <span className="text-body-sm font-normal text-ink-muted">Counts {weight}%</span>
       </legend>
-      <p id={`${id}-consider`} className="text-body-sm text-ink-muted italic">
+      <p id={`${id}-consider`} className="text-body-sm text-ink-muted">
         {category.consider}
       </p>
       <div className="flex flex-wrap gap-2">
@@ -122,9 +122,11 @@ export function VenueScoresForm({
           </p>
         )}
       </div>
-      <Button type="submit" variant="primary" disabled={pending} className="w-full sm:w-auto">
-        {pending ? "Saving…" : "Save ratings"}
-      </Button>
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Saving…" : "Save ratings"}
+        </Button>
+      </TrayFooter>
     </form>
   );
 }

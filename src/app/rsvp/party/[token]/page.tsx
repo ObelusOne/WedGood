@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { GuestThemeScope } from "@/components/theme/guest-theme-scope";
 import { Card } from "@/components/ui/card";
-import { formatEventDate } from "@/domain/events/event";
 import { PartyRsvpForm } from "@/features/events/party-rsvp-form";
 import { partyLinksEnabled } from "@/server/rsvp/flags";
 import { lookupParty } from "@/server/rsvp/public";
@@ -52,29 +51,11 @@ export default async function PartyRsvpPage({ params }: { params: Promise<{ toke
       <Notice message="There's nothing to answer on this link right now. Please contact the couple." />
     );
   }
+  // The header (the couple's names, each event with its day, time and place) lives in the form, so
+  // it can shrink to a slim bar once the guest is past the first step.
   return (
     <GuestThemeScope theme={result.theme} page>
       <main id="main" className="mx-auto min-h-dvh max-w-xl space-y-6 px-4 py-10">
-        <header className="space-y-2">
-          <p className="text-label-lg text-ink-muted">{view.weddingName}</p>
-          <h1 className="font-serif text-headline-mobile md:text-headline-lg">Your invitation</h1>
-          <p className="text-body-md">
-            Invitation for {view.label}. You&apos;re invited to{" "}
-            {view.events.length === 1 ? "one event" : `${view.events.length} events`}. Answer them
-            all here and send once.
-          </p>
-          <ul className="space-y-1 text-body-md text-ink-muted">
-            {view.events.map((e) => {
-              const date = formatEventDate(e.event.localDate);
-              return (
-                <li key={e.invitationId}>
-                  {e.event.name}
-                  {date ? ` · ${date}` : ""}
-                </li>
-              );
-            })}
-          </ul>
-        </header>
         <PartyRsvpForm token={token} initial={view} />
       </main>
     </GuestThemeScope>

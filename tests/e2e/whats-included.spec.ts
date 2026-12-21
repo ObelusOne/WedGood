@@ -209,7 +209,7 @@ test("the tab and its tray fit a phone and pass axe", async ({ page }) => {
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/app/${w}/discover/${hall}?tab=included`);
-    await expect(page.getByTestId("need-food")).toContainText("Must use theirs");
+    await expect(page.getByTestId("need-food")).toContainText("Theirs only");
     const overflow = () =>
       page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

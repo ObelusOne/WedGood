@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, useTransition, type ReactNode } fro
 import { RemoveRecordButton } from "@/components/ui/remove-record-button";
 import { useTrayActionState } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
+import { SegmentedField } from "@/components/ui/segmented-field";
 import { SelectField } from "@/components/ui/select-field";
 import { RichNoteField, type RichNoteHandle } from "@/components/ui/rich-note-field";
 import { TextField } from "@/components/ui/text-field";
@@ -16,6 +17,7 @@ import {
   displayHost,
   type CandidateField,
 } from "@/domain/candidates/input";
+import { currencySymbol } from "@/domain/money/money";
 import { MAX_CATEGORY_LENGTH } from "@/domain/collections/categories";
 import { applyLookup, type LookupFormValues } from "@/domain/links/apply";
 import type { Region } from "@/domain/places/regions";
@@ -619,7 +621,7 @@ export function CandidateForm({
             {lookupWorkspaceId && (
               <Button
                 type="button"
-                variant="secondary"
+                variant="primary"
                 className="shrink-0"
                 disabled={looking || websiteText.trim() === ""}
                 onClick={() => runLookup()}
@@ -745,9 +747,10 @@ export function CandidateForm({
           />
           {kind === "venue" && (
             <TextField
-              label="Travel time from the nearest major airport (minutes)"
+              label="Travel time from the nearest major airport"
               hint="Optional. Checked against the longest trip you set in Planning preferences."
               name="airportMinutes"
+              suffix="minutes"
               inputMode="numeric"
               autoComplete="off"
               defaultValue={v("airportMinutes")}
@@ -771,6 +774,7 @@ export function CandidateForm({
               label="Max guests"
               hint="Optional. The most guests the venue says it can host."
               name="maxGuests"
+              suffix="guests"
               inputMode="numeric"
               autoComplete="off"
               defaultValue={v("maxGuests")}
@@ -781,6 +785,7 @@ export function CandidateForm({
                 label="Seated capacity"
                 hint="Optional. Used to check your guest count."
                 name="seatedCapacity"
+                suffix="guests"
                 inputMode="numeric"
                 autoComplete="off"
                 defaultValue={v("seatedCapacity")}
@@ -790,6 +795,7 @@ export function CandidateForm({
                 label="Ceremony capacity"
                 hint="Optional."
                 name="ceremonyCapacity"
+                suffix="guests"
                 inputMode="numeric"
                 autoComplete="off"
                 defaultValue={v("ceremonyCapacity")}
@@ -842,25 +848,23 @@ export function CandidateForm({
             <TextField
               label="Amount"
               name="price"
+              prefix={currencySymbol(currency)}
               inputMode="decimal"
               autoComplete="off"
               placeholder="e.g. 8500"
               defaultValue={v("price")}
               error={errors.price}
             />
-            <SelectField
+            <SegmentedField
               label="How is that priced?"
               name="priceBasis"
               defaultValue={v("priceBasis")}
               error={errors.priceBasis}
-            >
-              <option value="">Choose one</option>
-              {PRICE_BASES.map((b) => (
-                <option key={b.value} value={b.value}>
-                  {b.label}
-                </option>
-              ))}
-            </SelectField>
+              options={[
+                { value: "", label: "Not set" },
+                ...PRICE_BASES.map((b) => ({ value: b.value, label: b.label })),
+              ]}
+            />
           </div>
           <RichNoteField
             editorRef={pricingRef}
@@ -959,7 +963,7 @@ export function CandidateForm({
         )}
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" variant="primary" disabled={pending} className="w-full sm:w-auto">
+        <Button type="submit" variant="primary" disabled={pending}>
           {pending ? pendingLabel : submitLabel}
         </Button>
         {remove && (

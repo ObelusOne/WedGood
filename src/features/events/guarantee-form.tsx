@@ -5,7 +5,7 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { TextAreaField } from "@/components/ui/text-area-field";
 import { TextField } from "@/components/ui/text-field";
-import { useTrayActionState, useTrayClose } from "@/components/ui/tray";
+import { useTrayActionState, useTrayClose, TrayFooter } from "@/components/ui/tray";
 import { lockSentence, type GuaranteeMeal, type GuaranteePreview } from "@/domain/events/guarantee";
 import {
   lockGuarantee,
@@ -187,9 +187,11 @@ export function GuaranteeForm(p: GuaranteeFormProps) {
           </p>
         )}
       </div>
-      <Button type="submit" variant="emphasis" disabled={pending || !valid}>
-        {pending ? "Saving…" : revising ? "Save revised count" : "Lock count"}
-      </Button>
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending || !valid}>
+          {pending ? "Saving…" : revising ? "Save revised count" : "Lock count"}
+        </Button>
+      </TrayFooter>
     </form>
   );
 }

@@ -74,12 +74,15 @@ describe("Stitch tokens", () => {
   );
 });
 
-describe("approved ADR-014 roles", () => {
+describe("approved ADR-014 and ADR-054 roles", () => {
   it.each([
-    ["--color-action-primary", "#d88c9a"],
-    ["--color-on-action-primary", "#1b1c1a"],
+    // ADR-054 (RF-02A): deep rose with white text is the one main action; blush marks selection.
+    ["--color-action-primary", "#8b4b58"],
+    ["--color-on-action-primary", "#ffffff"],
     ["--color-action-emphasis", "#8b4b58"],
     ["--color-on-action-emphasis", "#ffffff"],
+    ["--color-selected", "#d88c9a"],
+    ["--color-on-selected", "#1b1c1a"],
     ["--color-action-secondary", "#3d5a50"],
     ["--color-on-action-secondary", "#ffffff"],
     ["--color-accent-gold", "#d4af37"],
@@ -111,9 +114,15 @@ const pairs: Array<[string, string, number, string]> = [
   ["--color-on-action-secondary", "--color-action-secondary", TEXT, "secondary button"],
   ["--color-on-action-secondary", "--color-action-secondary-hover", TEXT, "secondary hover"],
   ["--color-on-action-secondary", "--color-action-secondary-pressed", TEXT, "secondary pressed"],
-  ["--color-action-secondary", "--color-canvas", TEXT, "outline button text/border"],
-  ["--color-action-secondary", "--color-surface", TEXT, "outline button on card"],
-  ["--color-action-secondary", "--color-action-secondary-subtle", TEXT, "outline hover"],
+  ["--color-action-primary", "--color-canvas", TEXT, "outline button text/border"],
+  ["--color-action-primary", "--color-surface", TEXT, "outline button on card"],
+  ["--color-action-primary", "--color-selected-subtle", TEXT, "outline hover"],
+  ["--color-action-secondary", "--color-canvas", TEXT, "eucalyptus text (progress, confirmed)"],
+  ["--color-action-secondary", "--color-surface", TEXT, "eucalyptus text on card"],
+  ["--color-action-secondary", "--color-action-secondary-subtle", TEXT, "eucalyptus on tint"],
+  ["--color-on-selected", "--color-selected", TEXT, "selected chip or toggle"],
+  ["--color-on-selected", "--color-selected-hover", TEXT, "selected chip hover"],
+  ["--color-ink", "--color-selected-subtle", TEXT, "selected card or row"],
   ["--color-action-emphasis", "--color-canvas", TEXT, "text link"],
   ["--color-action-emphasis", "--color-surface", TEXT, "text link on card"],
   ["--color-nav-selected", "--color-nav-selected-bg", TEXT, "selected nav item"],
@@ -144,9 +153,9 @@ describe("WCAG 2.2 AA contrast for semantic pairs", () => {
     expect(contrastRatio(resolve(fg), resolve(bg))).toBeGreaterThanOrEqual(min);
   });
 
-  it("rejects white text on the light blush primary", () => {
-    expect(contrastRatio("#ffffff", resolve("--color-action-primary"))).toBeLessThan(TEXT);
-    expect(resolve("--color-on-action-primary")).not.toBe("#ffffff");
+  it("rejects white text on blush, so blush never fills a button", () => {
+    expect(contrastRatio("#ffffff", resolve("--color-selected"))).toBeLessThan(TEXT);
+    expect(resolve("--color-on-selected")).not.toBe("#ffffff");
   });
 });
 
@@ -168,9 +177,11 @@ describe("dark theme (ADR-041)", () => {
     expect(resolve("--color-ink", "light")).toBe("#1b1c1a");
   });
 
-  it("keeps blush as the primary fill with charcoal text, and gold as decoration", () => {
-    expect(resolve("--color-action-primary", "dark")).toBe("#d88c9a");
-    expect(resolve("--color-on-action-primary", "dark")).toBe("#1b1c1a");
+  it("fills the primary button with the light rose and a dark label, keeps blush for selection and gold as decoration", () => {
+    expect(resolve("--color-action-primary", "dark")).toBe("#efbdc7");
+    expect(resolve("--color-on-action-primary", "dark")).toBe("#3d1520");
+    expect(resolve("--color-selected", "dark")).toBe("#d88c9a");
+    expect(resolve("--color-on-selected", "dark")).toBe("#1b1c1a");
     expect(resolve("--color-accent-gold", "dark")).toBe("#d4af37");
   });
 
@@ -190,7 +201,8 @@ describe("dark theme (ADR-041)", () => {
   });
 
   it.each([
-    ["--color-ink", "--color-action-secondary-subtle", "text on a selected choice"],
+    ["--color-ink", "--color-action-secondary-subtle", "text on a confirmed tint"],
+    ["--color-ink", "--color-selected-subtle", "text on a selected choice"],
     ["--color-ink", "--color-nav-selected-bg", "text on a highlighted row"],
     ["--color-ink", "--color-surface-muted", "text on a muted panel"],
   ])("%s on %s ≥ 4.5:1 in both themes (%s)", (fg, bg) => {
@@ -208,5 +220,18 @@ describe("contrastRatio", () => {
 
   it("rejects malformed colours", () => {
     expect(() => contrastRatio("red", "#ffffff")).toThrow();
+  });
+});
+
+describe("rose ink matches the primary fill (ADR-054)", () => {
+  it.each(["light", "dark"] as const)("keeps link and button rose identical in %s", (mode) => {
+    for (const suffix of ["", "-hover", "-pressed"]) {
+      expect(resolve(`--color-action-emphasis${suffix}`, mode)).toBe(
+        resolve(`--color-action-primary${suffix}`, mode),
+      );
+    }
+    expect(resolve("--color-on-action-emphasis", mode)).toBe(
+      resolve("--color-on-action-primary", mode),
+    );
   });
 });

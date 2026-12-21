@@ -1135,6 +1135,133 @@ describe("FLOW-6: undo or cancel a booking", () => {
     expect(await activeAllocations(id)).toBe(1);
   });
 
+  describe("bringing back a cost removed with a cancellation", () => {
+    const restore = (user: TestUser, w: string, commitment: string, item: string) =>
+      user.client.rpc("restore_cancelled_cost", {
+        p_wedding: w,
+        p_commitment: commitment,
+        p_item: item,
+      });
+    const createdCost = async (w: string) =>
+      (
+        await q<{ id: string; archived: boolean }>(
+          "select id, archived_at is not null archived from public.budget_items where wedding_id=$1 and origin='booking'",
+          [w],
+        )
+      )[0]!;
+    /** A booking that created its own cost, cancelled with that cost removed. */
+    const cancelledWithCost = async () => {
+      const s = await setup();
+      const id = await booked(owner, s, {
+        p_allocations: [],
+        p_new_cost: { categoryName: "Venue", name: "Garden House" },
+      });
+      const cost = (await createdCost(s.w)).id;
+      const { version } = await commitmentRow(id);
+      expect((await cancelIt(owner, s, id, version, { p_archive_costs: [cost] })).error).toBeNull();
+      expect((await createdCost(s.w)).archived).toBe(true);
+      return { s, id, cost };
+    };
+
+    it("brings the cost back as a planned cost, not covered again, audited once; a repeat changes nothing", async () => {
+      const { s, id, cost } = await cancelledWithCost();
+      expect((await restore(owner, s.w, id, cost)).error).toBeNull();
+      expect((await createdCost(s.w)).archived).toBe(false);
+      expect(await activeAllocations(id)).toBe(0);
+      expect((await commitmentRow(id)).status).toBe("cancelled");
+      expect((await restore(owner, s.w, id, cost)).error).toBeNull();
+      const audits = await q<{ safe_changes: unknown }>(
+        "select safe_changes from public.audit_events where wedding_id=$1 and action='budget.item_restored'",
+        [s.w],
+      );
+      expect(audits).toEqual([{ safe_changes: { commitment: id } }]);
+      // Free for a replacement booking.
+      const other = await newCandidate(owner, s.w, "Second venue");
+      expect(
+        (
+          await book(
+            owner,
+            { ...s, candidate: other },
+            {
+              p_allocations: [{ itemId: cost, amountMinor: 1_000_000 }],
+            },
+          )
+        ).error,
+      ).toBeNull();
+    });
+
+    it("only for a cost this cancelled booking added", async () => {
+      const { s, id, cost } = await cancelledWithCost();
+      // A cost the couple added themselves, removed by hand.
+      const { data: v } = await owner.client
+        .from("budget_items")
+        .select("version")
+        .eq("id", s.item2)
+        .single();
+      await owner.client.rpc("archive_budget_item", {
+        p_wedding: s.w,
+        p_item: s.item2,
+        p_expected_version: v!.version,
+      });
+      expect((await restore(owner, s.w, id, s.item2)).error?.code).toBe("22023");
+      // Another booking's id, an active booking and a voided one.
+      const other = await setup();
+      const active = await booked(owner, other);
+      expect((await restore(owner, s.w, active, cost)).error?.code).toBe("22023");
+      expect((await restore(owner, other.w, active, cost)).error?.code).toBe("22023");
+      expect((await createdCost(s.w)).archived).toBe(true);
+      const voidedSetup = await setup();
+      const voided = await booked(owner, voidedSetup, {
+        p_allocations: [],
+        p_new_cost: { categoryName: "Venue", name: "Garden House" },
+      });
+      const voidedCost = (await createdCost(voidedSetup.w)).id;
+      const { version } = await commitmentRow(voided);
+      expect((await voidIt(owner, voidedSetup, voided, version)).error).toBeNull();
+      expect((await restore(owner, voidedSetup.w, voided, voidedCost)).error?.code).toBe("22023");
+    });
+
+    it("refuses when its category was removed, and members without the budget area", async () => {
+      const { s, id, cost } = await cancelledWithCost();
+      const viewer = await addMember(s.w, "viewer", "flow6-restore-viewer");
+      const editor = await addMember(s.w, "editor", "flow6-restore-editor");
+      for (const u of [viewer, editor, stranger]) {
+        expect((await restore(u, s.w, id, cost)).error?.code).toBe("42501");
+      }
+      expect(
+        (
+          await anonClient().rpc("restore_cancelled_cost", {
+            p_wedding: s.w,
+            p_commitment: id,
+            p_item: cost,
+          })
+        ).error,
+      ).not.toBeNull();
+      await withSuperuser((db) =>
+        db.query(
+          `update public.memberships set permissions = '{"budget":true}' where user_id=$1 and wedding_id=$2`,
+          [editor.id, s.w],
+        ),
+      );
+      await withSuperuser((db) =>
+        db.query(
+          "update public.budget_categories set archived_at = now() where id = (select category_id from public.budget_items where id=$1)",
+          [cost],
+        ),
+      );
+      const blocked = await restore(editor, s.w, id, cost);
+      expect(blocked.error?.code).toBe("22023");
+      expect(blocked.error?.message).toMatch(/category removed/);
+      await withSuperuser((db) =>
+        db.query(
+          "update public.budget_categories set archived_at = null where id = (select category_id from public.budget_items where id=$1)",
+          [cost],
+        ),
+      );
+      expect((await restore(editor, s.w, id, cost)).error).toBeNull();
+    });
+  });
+
   it("refuses viewers, outsiders and stale or closed bookings", async () => {
     const s = await setup();
     const id = await booked(owner, s);

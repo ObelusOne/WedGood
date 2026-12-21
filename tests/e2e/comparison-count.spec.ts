@@ -127,7 +127,7 @@ async function startComparison(page: Page, w: string, name: string) {
   await page.getByRole("checkbox", { name: /Tiny Barn/ }).check();
 }
 
-test("a comparison starts from the reception's planning number; replies later offer a copy, never a change", async ({
+test("a comparison can start from the reception's planning number; replies later offer a copy, never a change", async ({
   page,
 }) => {
   const f = await setup("cmp-count");
@@ -135,8 +135,16 @@ test("a comparison starts from the reception's planning number; replies later of
   await signInViaUi(page, f.owner);
 
   await startComparison(page, f.w, "Venues");
-  // The reception is the default and its number fills the field (3 invited, none answered).
-  await expect(page.getByLabel(/^Start the guest count from/)).toHaveValue(f.reception);
+  // The reception's replies (3 invited, none answered) are below the guest target of 100, so the
+  // count starts from the target and says why; the reception stays on offer.
+  await expect(page.getByLabel(/^Start the guest count from/)).toHaveValue("");
+  await expect(page.getByLabel(/^Guests to price for/)).toHaveValue("100");
+  await expect(
+    page.getByText("Replies to Reception count 3 so far, below your guest target"),
+  ).toBeVisible();
+  await page
+    .getByLabel(/^Start the guest count from/)
+    .selectOption({ label: "Reception: 3 guests" });
   await expect(page.getByLabel(/^Guests to price for/)).toHaveValue("3");
   await expect(page.getByText("Taken from replies to Reception today.")).toBeVisible();
   await page.getByRole("button", { name: "Start comparing" }).click();
@@ -175,6 +183,9 @@ test("a number typed over the event's is the couple's own and never nags", async
   await signInViaUi(page, f.owner);
 
   await startComparison(page, f.w, "Fixed headcount");
+  await page
+    .getByLabel(/^Start the guest count from/)
+    .selectOption({ label: "Reception: 3 guests" });
   await page.getByLabel(/^Guests to price for/).fill("150");
   await expect(page.getByText(/You changed the number/)).toBeVisible();
   await page.getByRole("button", { name: "Start comparing" }).click();
@@ -266,7 +277,12 @@ for (const width of [320, 1280]) {
     };
 
     await startComparison(page, f.w, "Venues");
+    // Replies are below the guest target, so the hint explains the target default; then follow
+    // the reception so a later reply can suggest repricing.
     await check("setup");
+    await page
+      .getByLabel(/^Start the guest count from/)
+      .selectOption({ label: "Reception: 3 guests" });
     await page.getByRole("button", { name: "Start comparing" }).click();
     await page.waitForURL(/\/discover\/compare\/[0-9a-f-]{36}$/);
     await f.reply(0, "declined");

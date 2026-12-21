@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { CollectionView, Initials } from "@/components/ui/collection-view";
 import { TrayButton } from "@/components/ui/tray";
-import { ViewToggle } from "@/components/ui/view-toggle";
+import { ViewMenu } from "@/components/ui/view-menu";
 import {
   MEMBERSHIP_ROLES,
   ROLE_DESCRIPTIONS,
@@ -78,12 +78,15 @@ export default async function MembersPage({
           <h2 id="members-heading" className="font-serif text-headline-sm">
             Members ({members.length})
           </h2>
-          <ViewToggle
-            label="Members view"
-            path={`/app/${workspaceId}/settings/members`}
-            query={query}
-            view={view}
-          />
+          <div className="relative">
+            <ViewMenu
+              placement="auto"
+              label="Members view"
+              path={`/app/${workspaceId}/settings/members`}
+              query={query}
+              view={view}
+            />
+          </div>
         </div>
         {(() => {
           const parts = members.map((m) => {

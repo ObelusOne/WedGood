@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseLineInput, parsePercentToBp, parseProposalInput } from "./input";
+import { parseLineInput, parsePercentToBp, parseProposalInput, parseQuoteTotal } from "./input";
 import { normalizeProposal, percentOf, type ProposalLine } from "./normalize";
 import {
   canChoose,
@@ -249,6 +249,39 @@ describe("parseProposalInput", () => {
     });
     expect(r).toMatchObject({ ok: false });
     if (!r.ok) expect(Object.keys(r.errors).sort()).toEqual(["sourceUrl", "validUntil"]);
+  });
+});
+
+describe("parseQuoteTotal", () => {
+  it("a blank total is no total, never zero", () => {
+    expect(parseQuoteTotal("USD", { total: " " })).toEqual({ ok: true, value: null });
+    expect(parseQuoteTotal("USD", {})).toEqual({ ok: true, value: null });
+  });
+  it("reads a whole-event or per-guest amount in minor units", () => {
+    expect(parseQuoteTotal("USD", { total: "18,500" })).toEqual({
+      ok: true,
+      value: { amountMinor: 1_850_000, costMode: "fixed" },
+    });
+    expect(parseQuoteTotal("USD", { total: "95.50", totalBasis: "per_guest" })).toEqual({
+      ok: true,
+      value: { amountMinor: 9_550, costMode: "per_guest" },
+    });
+    expect(parseQuoteTotal("USD", { total: "0" })).toMatchObject({
+      ok: true,
+      value: { amountMinor: 0 },
+    });
+  });
+  it("refuses a bad amount, a huge one and an unknown basis", () => {
+    expect(parseQuoteTotal("USD", { total: "lots" })).toMatchObject({
+      ok: false,
+      errors: { total: expect.any(String) },
+    });
+    expect(parseQuoteTotal("USD", { total: "-5" })).toMatchObject({ ok: false });
+    expect(parseQuoteTotal("USD", { total: "1000001" })).toMatchObject({ ok: false });
+    expect(parseQuoteTotal("USD", { total: "10", totalBasis: "percent" })).toMatchObject({
+      ok: false,
+      errors: { totalBasis: expect.any(String) },
+    });
   });
 });
 

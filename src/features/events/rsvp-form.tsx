@@ -20,10 +20,12 @@ import {
   questionPeople,
   removedPlusOnes,
   reviewLines,
+  RSVP_STEP_PROMPTS,
   RSVP_STEP_TITLES,
   SEND_FAILED,
   skippedNotes,
   staleMessage,
+  stepButtonLabel,
   validateStep,
   type RsvpAnswer,
   type DetailsDraft,
@@ -31,14 +33,16 @@ import {
   type RsvpStep,
   type StepProblem,
 } from "@/domain/guests/rsvp-steps";
+import { confirmationTone } from "@/domain/events/guest-event";
+import { greetingNames } from "@/domain/guests/rsvp-greeting";
 import { submitRsvp, type RsvpActionState } from "@/server/rsvp/actions";
 import type { RsvpView } from "@/server/rsvp/public";
 import {
   ATTENDANCE_ERROR_ID,
   choiceCard,
-  DetailsFields,
   DetailsPrivacyNote,
   ErrorMessage,
+  NeedsStep,
   QuestionFields,
   StayFields,
   StepButtons,
@@ -46,6 +50,8 @@ import {
   Summary,
 } from "./rsvp-parts";
 import { AddToCalendar } from "./add-to-calendar";
+import { RsvpConfirmation } from "./rsvp-confirmation";
+import { RsvpHeader } from "./rsvp-header";
 import { ZonedDate } from "./zoned-date";
 
 const idle: RsvpActionState = { status: "idle" };
@@ -72,6 +78,8 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
   const [draft, setDraft] = useState<RsvpDraft>(() => draftFromFacts(initial));
   const [screen, setScreen] = useState<Screen>(() => initialStep(initial));
   const [focusKey, setFocusKey] = useState(0);
+  // Once the guest has moved past where they landed, the header shrinks to a slim bar (RF-03A).
+  const [started, setStarted] = useState(false);
   const [problem, setProblem] = useState<StepProblem | null>(null);
   const [notice, setNotice] = useState("");
   // Why the last Send was refused. Cleared when the guest moves to another step.
@@ -125,7 +133,9 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
       problem.field === "plusOneName"
         ? document.querySelector<HTMLElement>("#main input[aria-invalid='true']")
         : problem.field === "details"
-          ? document.querySelector<HTMLElement>("#main [contenteditable][aria-invalid='true']")
+          ? document.querySelector<HTMLElement>(
+              "#main textarea[aria-invalid='true'], #main [contenteditable][aria-invalid='true']",
+            )
           : problem.field === "questions"
             ? document.querySelector<HTMLElement>(
                 `[data-question-target="${CSS.escape(problem.target ?? "")}"]`,
@@ -138,6 +148,7 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
 
   const steps = applicableSteps(view, draft);
   const go = (to: Screen, announce = "") => {
+    setStarted(true);
     setProblem(null);
     setAlert(null);
     setNotice(announce);
@@ -182,8 +193,17 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
       custom: { ...d.custom, [personId]: { ...d.custom[personId], [key]: value } },
     }));
 
-  const stepInfo = (s: RsvpStep) => ({ number: steps.indexOf(s) + 1, count: steps.length });
   const answeredBefore = view.members.some((m) => m.status !== "pending");
+
+  const eventFacts = {
+    key: "event",
+    name: view.event.name,
+    localDate: view.event.localDate,
+    startTime: view.event.startTime,
+    place: view.event.place,
+  };
+  const siteHref = view.siteSlug ? `/w/${encodeURIComponent(view.siteSlug)}` : null;
+  const showHeaderCompact = started && screen !== "closed" && screen !== "confirmation";
 
   let body: ReactNode;
   if (screen === "closed") {
@@ -199,9 +219,15 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
       </section>
     );
   } else if (screen === "confirmation") {
+    const attending = view.members.some((m) => m.status === "accepted");
     body = (
-      <section className="space-y-5">
-        <StepHeading title="Thank you. Your reply is saved." focusKey={focusKey} />
+      <RsvpConfirmation
+        tone={confirmationTone(view.members.map((m) => m.status))}
+        focusKey={focusKey}
+        attended={attending ? [eventFacts] : []}
+        missed={[]}
+        siteHref={siteHref}
+      >
         <Summary lines={reviewLines(view, draft, "saved")} />
         {removed.length > 0 && (
           <p className="text-body-md">
@@ -228,7 +254,10 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
               {
                 name: view.event.name,
                 localDate: view.event.localDate,
-                attending: view.members.some((m) => m.status === "accepted"),
+                attending,
+                startTime: view.event.startTime,
+                timeZone: view.event.timezone,
+                place: view.event.place,
               },
             ]}
           />
@@ -236,14 +265,14 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
         <Button variant="outline" onClick={() => go("review")}>
           Change my reply
         </Button>
-      </section>
+      </RsvpConfirmation>
     );
   } else if (screen === "attendance") {
     body = (
       <StepForm onSubmit={next}>
         <StepHeading
           title={RSVP_STEP_TITLES.attendance}
-          step={stepInfo("attendance")}
+          prompt={RSVP_STEP_PROMPTS.attendance}
           focusKey={focusKey}
         />
         <p className="text-body-md text-ink-muted">Choose an answer for each person.</p>
@@ -289,14 +318,14 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
             )}
           </fieldset>
         ))}
-        <StepButtons />
+        <StepButtons label={stepButtonLabel(steps, "attendance")} />
       </StepForm>
     );
   } else if (screen === "meals") {
     const notComing = view.members.filter((m) => draft.answers[m.id]?.status !== "accepted");
     body = (
       <StepForm onSubmit={next}>
-        <StepHeading title={RSVP_STEP_TITLES.meals} step={stepInfo("meals")} focusKey={focusKey} />
+        <StepHeading title={RSVP_STEP_TITLES.meals} focusKey={focusKey} />
         {view.members
           .filter((m) => draft.answers[m.id]?.status === "accepted")
           .map((m) => (
@@ -334,34 +363,28 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
             ))}
           </ul>
         )}
-        <StepButtons onBack={back} />
+        <StepButtons label={stepButtonLabel(steps, "meals")} onBack={back} />
       </StepForm>
     );
   } else if (screen === "details") {
     body = (
       <StepForm onSubmit={next}>
-        <StepHeading
-          title={RSVP_STEP_TITLES.details}
-          step={stepInfo("details")}
-          focusKey={focusKey}
-        />
+        <StepHeading title={RSVP_STEP_TITLES.details} focusKey={focusKey} />
         <DetailsPrivacyNote />
-        {view.members
-          .filter((m) => draft.answers[m.id]?.status === "accepted")
-          .map((m) => (
-            <fieldset key={m.id} className="space-y-3">
-              <legend className="mb-2 text-label-lg font-semibold">
-                {m.name}
-                {m.isPlusOne ? " (plus-one)" : ""}
-              </legend>
-              <DetailsFields
-                value={detailsOf(draft, m.id)}
-                saved={m.detailsSaved}
-                onChange={(patch) => setDetails(m.id, patch)}
-              />
-            </fieldset>
-          ))}
-        <StepButtons onBack={back} />
+        <NeedsStep
+          invalid={problem?.field === "details"}
+          people={view.members
+            .filter((m) => draft.answers[m.id]?.status === "accepted")
+            .map((m) => ({
+              key: m.id,
+              name: m.name,
+              isPlusOne: m.isPlusOne,
+              saved: m.detailsSaved ?? false,
+              value: detailsOf(draft, m.id),
+            }))}
+          onChange={(memberId, patch) => setDetails(memberId, patch)}
+        />
+        <StepButtons label={stepButtonLabel(steps, "details")} onBack={back} />
       </StepForm>
     );
   } else if (screen === "plusOne") {
@@ -370,7 +393,7 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
       <StepForm onSubmit={next}>
         <StepHeading
           title={RSVP_STEP_TITLES.plusOne}
-          step={stepInfo("plusOne")}
+          prompt={RSVP_STEP_PROMPTS.plusOne}
           focusKey={focusKey}
         />
         <fieldset className="space-y-2">
@@ -431,13 +454,20 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
             {view.askDetails && (
               <>
                 <DetailsPrivacyNote />
-                <DetailsFields
-                  value={{
-                    dietary: draft.plusOne.dietary,
-                    accessibility: draft.plusOne.accessibility,
-                  }}
-                  saved={false}
-                  onChange={(patch) =>
+                <NeedsStep
+                  invalid={problem?.field === "details"}
+                  people={[
+                    {
+                      key: "new-plus-one",
+                      name: draft.plusOne.name.trim() || "Your guest",
+                      saved: false,
+                      value: {
+                        dietary: draft.plusOne.dietary,
+                        accessibility: draft.plusOne.accessibility,
+                      },
+                    },
+                  ]}
+                  onChange={(_key, patch) =>
                     setDraft((d) => ({ ...d, plusOne: { ...d.plusOne, ...patch } }))
                   }
                 />
@@ -445,18 +475,14 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
             )}
           </div>
         )}
-        <StepButtons onBack={back} />
+        <StepButtons label={stepButtonLabel(steps, "plusOne")} onBack={back} />
       </StepForm>
     );
   } else if (screen === "questions") {
     const questions = view.form?.questions ?? [];
     body = (
       <StepForm onSubmit={next}>
-        <StepHeading
-          title={RSVP_STEP_TITLES.questions}
-          step={stepInfo("questions")}
-          focusKey={focusKey}
-        />
+        <StepHeading title={RSVP_STEP_TITLES.questions} focusKey={focusKey} />
         <p className="text-body-md text-ink-muted">
           From the couple. Only they see your answers. Once you send them, they aren&apos;t shown
           again on this page.
@@ -479,19 +505,19 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
             />
           </fieldset>
         ))}
-        <StepButtons onBack={back} />
+        <StepButtons label={stepButtonLabel(steps, "questions")} onBack={back} />
       </StepForm>
     );
   } else if (screen === "stay") {
     body = (
       <StepForm onSubmit={next}>
-        <StepHeading title={RSVP_STEP_TITLES.stay} step={stepInfo("stay")} focusKey={focusKey} />
+        <StepHeading title={RSVP_STEP_TITLES.stay} focusKey={focusKey} />
         <StayFields
           hotels={view.hotels}
           value={draft.stay}
           onChange={(stay) => setDraft((d) => ({ ...d, stay }))}
         />
-        <StepButtons onBack={back} />
+        <StepButtons label={stepButtonLabel(steps, "stay")} onBack={back} />
       </StepForm>
     );
   } else {
@@ -507,11 +533,7 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
         className="space-y-5"
         noValidate
       >
-        <StepHeading
-          title={RSVP_STEP_TITLES.review}
-          step={stepInfo("review")}
-          focusKey={focusKey}
-        />
+        <StepHeading title={RSVP_STEP_TITLES.review} focusKey={focusKey} />
         <ErrorMessage message={alert} />
         <Summary lines={reviewLines(view, draft)} />
         {notes.length > 0 && <p className="text-body-sm text-ink-muted">{notes.join(" ")}</p>}
@@ -587,25 +609,30 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
             ))}
           </>
         )}
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={pending}>
-            {pending ? "Sending…" : answeredBefore ? "Update my reply" : "Send my reply"}
-          </Button>
-          <Button variant="outline" disabled={pending} onClick={back}>
-            Back
-          </Button>
-        </div>
         {view.deadline && (
           <p className="text-body-sm text-ink-muted">
             Please reply by <ZonedDate iso={view.deadline} timeZone={view.event.timezone} />.
           </p>
         )}
+        <StepButtons
+          label={pending ? "Sending…" : stepButtonLabel(steps, "review", answeredBefore)}
+          onBack={back}
+          pending={pending}
+        />
       </form>
     );
   }
 
   return (
     <div className="space-y-6">
+      <RsvpHeader
+        title={view.guestTitle ?? view.weddingName}
+        welcome={
+          screen === "confirmation" ? null : `Welcome, ${greetingNames(view.members) ?? view.label}`
+        }
+        events={screen === "confirmation" ? [] : [eventFacts]}
+        compact={showHeaderCompact}
+      />
       <p aria-live="polite" className="sr-only">
         {notice}
       </p>

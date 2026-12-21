@@ -95,7 +95,7 @@ async function publishedWedding() {
 test.describe("in the app", () => {
   test.use({ colorScheme: "dark" });
 
-  test("follows the device, switches from the header, remembers it and offers all three choices", async ({
+  test("follows the device, switches from the account menu, remembers it and offers all three choices", async ({
     page,
   }) => {
     const owner = await appUser("theme-app");
@@ -107,12 +107,17 @@ test.describe("in the app", () => {
     expect(await htmlTheme(page)).toBe("system");
     await expect.poll(() => background(page.locator("body"))).toBe(DARK_CANVAS);
 
-    // The header button flips what is showing now, and survives a reload.
-    await page.getByRole("button", { name: "Switch to light mode" }).click();
+    // Appearance in the account menu applies at once, and survives a reload.
+    const account = page.getByRole("dialog", { name: "Account" });
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await account.getByText("Light", { exact: true }).click();
     await expect.poll(() => background(page.locator("body"))).toBe(LIGHT_CANVAS);
+    await account.getByRole("button", { name: "Close" }).click();
     await page.reload();
     expect(await htmlTheme(page)).toBe("light");
-    await expect(page.getByRole("button", { name: "Switch to dark mode" })).toBeVisible();
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await expect(account.getByRole("radio", { name: "Light" })).toBeChecked();
+    await account.getByRole("button", { name: "Close" }).click();
 
     // Display settings show the saved choice and apply a new one at once.
     await page.goto(`/app/${wedding}/settings/display`);
@@ -120,7 +125,6 @@ test.describe("in the app", () => {
     await page.getByRole("radio", { name: /^Dark/ }).check();
     await expect(page.getByRole("status").filter({ hasText: "Appearance: Dark." })).toBeVisible();
     await expect.poll(() => background(page.locator("body"))).toBe(DARK_CANVAS);
-    await expect(page.getByRole("button", { name: "Switch to light mode" })).toBeVisible();
 
     await page.getByRole("radio", { name: /^Match this device/ }).check();
     expect(await htmlTheme(page)).toBe("system");
@@ -143,7 +147,7 @@ test.describe("in the app", () => {
     await page.setViewportSize({ width: 320, height: 720 });
     await signInViaUi(page, owner);
     await page.goto(`/app/${wedding}`);
-    const toggle = page.getByRole("button", { name: "Switch to light mode" });
+    const toggle = page.getByRole("banner").getByRole("button", { name: "Account menu" });
     await expect(toggle).toBeVisible();
     const box = await toggle.boundingBox();
     expect(box?.width).toBeGreaterThanOrEqual(44);

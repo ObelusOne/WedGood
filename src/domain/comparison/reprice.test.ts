@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { followsEvent, repriceSuggestion, usableCount } from "./reprice";
+import { followsEvent, repriceSuggestion, startingCount, usableCount } from "./reprice";
 
 describe("repriceSuggestion", () => {
   it("offers nothing when the live number matches or is unknown", () => {
@@ -40,5 +40,36 @@ describe("usableCount and followsEvent", () => {
     expect(followsEvent(120, 110)).toBe(false);
     expect(followsEvent(110, null)).toBe(false);
     expect(followsEvent(110, 0)).toBe(false);
+  });
+});
+
+describe("startingCount", () => {
+  const reception = { eventId: "r", eventName: "Reception", planningNumber: 23 };
+  const empty = { eventId: "b", eventName: "Brunch", planningNumber: null };
+
+  it("starts from the guest target while replies are below it, and names the event", () => {
+    expect(startingCount([empty, reception], 150)).toEqual({
+      source: "",
+      count: 150,
+      belowTarget: reception,
+    });
+  });
+
+  it("follows the first event with replies once it reaches the target", () => {
+    expect(startingCount([{ ...reception, planningNumber: 150 }], 150)).toEqual({
+      source: "r",
+      count: 150,
+      belowTarget: null,
+    });
+    expect(startingCount([{ ...reception, planningNumber: 160 }], 150)).toMatchObject({
+      source: "r",
+      count: 160,
+    });
+  });
+
+  it("follows the event when there is no target, and the target when nothing has replies", () => {
+    expect(startingCount([reception], null)).toMatchObject({ source: "r", count: 23 });
+    expect(startingCount([empty], 150)).toEqual({ source: "", count: 150, belowTarget: null });
+    expect(startingCount([], null)).toEqual({ source: "", count: null, belowTarget: null });
   });
 });

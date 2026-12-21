@@ -5,12 +5,12 @@ import { z } from "zod";
 import { effectiveEventZone, validateEvent } from "@/domain/events/event";
 import { buildInvitationGroups } from "@/domain/events/invitation";
 import { endOfLocalDay } from "@/domain/timeline/zoned";
-import { parsePublicEnv } from "@/lib/env";
 import { ForbiddenError, requireCapability } from "@/server/auth/workspace-guard";
 import { generateInviteToken } from "@/server/members/invite-token";
 import { createUserClient } from "@/server/supabase/server";
 import { listActiveWeddingGuests, listEventInvitationMembers } from "./roster";
 import { friendlyEventError } from "./errors";
+import { eventLinkUrl } from "./link-urls";
 import { readOverridePreview, type OverridePreview } from "./override-preview-read";
 
 export type IssuedLink = { invitationId: string; label: string; url: string | null };
@@ -58,13 +58,7 @@ function readValues(form: FormData, fields: readonly string[]): Record<string, s
   return out;
 }
 
-function linkFor(raw: string): string | null {
-  try {
-    return new URL(`/rsvp/${raw}`, parsePublicEnv(process.env).appUrl).toString();
-  } catch {
-    return null;
-  }
-}
+const linkFor = eventLinkUrl;
 
 const EVENT_FIELDS = [
   "name",
@@ -76,6 +70,7 @@ const EVENT_FIELDS = [
   "planOpenPlusOnes",
   "invitationsFinal",
   "timeZone",
+  "startTime",
 ] as const;
 
 export async function saveEvent(_: EventActionState, form: FormData): Promise<EventActionState> {

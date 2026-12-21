@@ -1,8 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { CELEBRATE_COOKIE, bookingCelebration } from "@/domain/celebrations/celebrations";
 import { todayInZone } from "@/domain/dates/date-only";
 import { parseInvoiceInput } from "@/domain/ledger/invoices";
 import {
@@ -173,6 +175,14 @@ export async function bookCommitment(
   });
   if (error || typeof data !== "string") return fail(friendlyLedgerError(error ?? {}), {}, values);
   refresh(ids.data.workspaceId);
+  // A one-minute note for the next page to celebrate once (RF-05D). It names the booking and
+  // carries nothing else; the page clears it. Not a cookie anything reads for authorization.
+  (await cookies()).set(CELEBRATE_COOKIE, bookingCelebration(data), {
+    path: "/",
+    maxAge: 60,
+    sameSite: "lax",
+    httpOnly: false,
+  });
   redirect(`/app/${ids.data.workspaceId}/plan/budget/bookings/${data}`);
 }
 
@@ -430,7 +440,8 @@ export async function voidBooking(
   const denied = await authorize(ids.data.workspaceId);
   if (denied) return denied;
   const reason = parseVoidReason(values.reason);
-  if (!reason.ok) return fail("Please check the highlighted details.", { reason: reason.error }, values);
+  if (!reason.ok)
+    return fail("Please check the highlighted details.", { reason: reason.error }, values);
 
   const supabase = await createUserClient();
   const { error } = await supabase.rpc("void_commitment", {
@@ -484,6 +495,30 @@ export async function cancelBooking(
   if (error) return fail(friendlyLedgerError(error), {}, values);
   refresh(ids.data.workspaceId);
   return { status: "ok", message: "Booking cancelled. Nothing was sent to them." };
+}
+
+/** Brings back a cost that was removed when its booking was cancelled (undo for FLOW-6). */
+export async function restoreCancelledCost(
+  _: LedgerActionState,
+  form: FormData,
+): Promise<LedgerActionState> {
+  const parsed = z.object({ workspaceId: uuid, commitmentId: uuid, itemId: uuid }).safeParse({
+    workspaceId: form.get("workspaceId"),
+    commitmentId: form.get("commitmentId"),
+    itemId: form.get("itemId"),
+  });
+  if (!parsed.success) return fail("Reload the page and try again.");
+  const denied = await authorize(parsed.data.workspaceId);
+  if (denied) return denied;
+  const supabase = await createUserClient();
+  const { error } = await supabase.rpc("restore_cancelled_cost", {
+    p_wedding: parsed.data.workspaceId,
+    p_commitment: parsed.data.commitmentId,
+    p_item: parsed.data.itemId,
+  });
+  if (error) return fail(friendlyLedgerError(error));
+  refresh(parsed.data.workspaceId);
+  return { status: "ok", message: "Brought back to your budget as a planned cost." };
 }
 
 /** Records or corrects what a cancelled booking still owes, once the terms are known. */

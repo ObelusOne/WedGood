@@ -190,7 +190,7 @@ export function CollectionView({
         {sets.map((group) => (
           <div key={group.key} className="mt-6 first:mt-0">
             {group.heading && (
-              <GroupHeading className="mb-2 px-1 text-label-md font-semibold uppercase wrap-anywhere text-ink-muted">
+              <GroupHeading className="mb-2 px-1 text-body-sm font-semibold uppercase wrap-anywhere text-ink-muted">
                 {group.heading}
               </GroupHeading>
             )}
@@ -227,7 +227,7 @@ export function CollectionView({
                           "wrap-anywhere text-ink",
                           titleStyle === "serif"
                             ? "font-serif text-headline-sm"
-                            : "text-body-lg font-semibold",
+                            : "text-body-md font-semibold",
                         )}
                       >
                         {item.href ? (
@@ -280,7 +280,7 @@ export function CollectionView({
       {sets.map((group) => (
         <div key={group.key} className="mt-6 first:mt-0">
           {group.heading && (
-            <GroupHeading className="mb-2 px-1 text-label-md font-semibold uppercase wrap-anywhere text-ink-muted">
+            <GroupHeading className="mb-2 px-1 text-body-sm font-semibold uppercase wrap-anywhere text-ink-muted">
               {group.heading}
             </GroupHeading>
           )}
@@ -414,7 +414,7 @@ function CollectionTable({
   // Bands only make sense in the page's own order; sorted or flattened, the group is a column.
   const bands = !sort && !flatGroups && sets.some((g) => g.heading);
 
-  const head = "px-3 text-label-sm font-semibold uppercase text-ink-muted";
+  const head = "px-3 text-body-sm font-semibold uppercase text-ink-muted";
   // Above the row cells that lift their actions (z-10), so a scrolled row never shows through.
   const sticky = "lg:sticky lg:top-0 lg:z-20 bg-surface";
   const span =
@@ -530,7 +530,7 @@ function CollectionTable({
                       <th
                         scope="colgroup"
                         colSpan={span}
-                        className="bg-surface-sunken px-4 py-1.5 text-left text-label-md font-semibold wrap-anywhere text-ink-muted"
+                        className="bg-surface-sunken px-4 py-1.5 text-left text-body-sm font-semibold wrap-anywhere text-ink-muted"
                       >
                         {group.heading}
                       </th>
@@ -565,7 +565,7 @@ function CollectionTable({
                             )}
                           </div>
                           {item.subtitle && (
-                            <div className="-mt-1.5 pb-1 text-label-md text-ink-muted">
+                            <div className="-mt-1.5 pb-1 text-body-sm text-ink-muted">
                               {item.subtitle}
                             </div>
                           )}
@@ -767,15 +767,13 @@ export function DateTile({ localDate }: { localDate: string | null }) {
     >
       {m && month ? (
         <>
-          <span className="text-label-sm font-semibold text-action-emphasis uppercase">
-            {month}
-          </span>
+          <span className="text-body-sm font-semibold text-action-emphasis uppercase">{month}</span>
           <span className="mt-0.5 font-serif text-headline-sm leading-none text-ink">
             {Number(m[3])}
           </span>
         </>
       ) : (
-        <span className="text-label-sm font-semibold text-ink-muted">TBD</span>
+        <span className="text-body-sm font-semibold text-ink-muted">TBD</span>
       )}
     </span>
   );

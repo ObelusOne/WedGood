@@ -334,7 +334,7 @@ export default async function NewPackagePage({
       </fieldset>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <button type="submit" className={buttonClasses({ variant: "secondary" })}>
+        <button type="submit" className={buttonClasses({ variant: "primary" })}>
           {previewing ? "Update preview" : "Preview package"}
         </button>
         <Link href={`${base}/plan/packages/new`} className={link}>

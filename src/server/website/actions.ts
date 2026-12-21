@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { GUEST_THEMES, GUEST_THEME_LABELS } from "@/domain/display/theme";
+import { parseGuestTitle } from "@/domain/events/guest-event";
 import { LIMITS, parseSiteForm, validateSlug } from "@/domain/website/site";
 import { ForbiddenError, requireCapability } from "@/server/auth/workspace-guard";
 import { createUserClient } from "@/server/supabase/server";
@@ -160,6 +161,40 @@ export async function unpublishSite(
   if (error) return fail(friendlyWebsiteError(error));
   refresh(ids.data.workspaceId);
   return { status: "ok", message: "Unpublished. The public page is gone." };
+}
+
+/**
+ * The title at the top of the RSVP pages, its own field (ADR-057). Presentation only, like the theme:
+ * it applies at once and has the same permission. Blank goes back to the couple's names.
+ */
+export async function saveGuestTitle(
+  _: WebsiteActionState,
+  form: FormData,
+): Promise<WebsiteActionState> {
+  const ids = z.object({ workspaceId: uuid }).safeParse({ workspaceId: form.get("workspaceId") });
+  if (!ids.success) return fail("Reload the page and try again.");
+  const raw = form.get("title");
+  const title = parseGuestTitle(typeof raw === "string" ? raw : "");
+  if (!title.ok) return fail(title.message);
+  try {
+    await requireCapability(ids.data.workspaceId, "site.publish");
+  } catch (e) {
+    if (e instanceof ForbiddenError) return fail(friendlyWebsiteError({ code: "42501" }));
+    throw e;
+  }
+  const supabase = await createUserClient();
+  const { error } = await supabase.rpc("set_guest_title", {
+    p_wedding: ids.data.workspaceId,
+    p_title: title.value ?? "",
+  });
+  if (error) return fail(friendlyWebsiteError(error));
+  refresh(ids.data.workspaceId);
+  return {
+    status: "ok",
+    message: title.value
+      ? `Saved. Guest pages are titled "${title.value}".`
+      : "Saved. Guest pages use your names again.",
+  };
 }
 
 /**

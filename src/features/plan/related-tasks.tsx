@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { CalendarX } from "lucide-react";
+import { CalendarClock, CalendarX } from "lucide-react";
 import Link from "next/link";
 import { TrayButton } from "@/components/ui/tray";
 import { todayInZone } from "@/domain/dates/date-only";
 import { checklistPathFor, linkValue, type LinkGroup, type TaskLink } from "@/domain/tasks/links";
-import { groupTasks } from "@/domain/tasks/summary";
+import { groupTasks, type TaskBucket } from "@/domain/tasks/summary";
 import { cn } from "@/lib/cn";
 import { hasCapability, type WorkspaceAccess } from "@/server/auth/workspace-guard";
 import { createTask } from "@/server/plan/actions";
 import { loadAssigneeOptions, loadTasks, type TaskRecord } from "@/server/plan/queries";
-import { dueLabel, isOverdue } from "./format";
+import { taskDateStanding } from "./format";
 import { toSummary } from "./mappers";
 import { TaskForm } from "./task-form";
 import { TaskToggle } from "./task-toggle";
@@ -49,10 +49,21 @@ export async function RelatedTasks({
   ]);
   const today = todayInZone(access.wedding.timezone);
   const byId = new Map(tasks.map((t) => [t.id, t]));
-  const groups = groupTasks(tasks.map(toSummary), today);
-  const open = [...groups.overdue, ...groups.upcoming, ...groups.unscheduled].map((t) =>
-    byId.get(t.id)!,
+  const groups = groupTasks(
+    tasks.map((t) => toSummary(t, access.wedding.timezone)),
+    today,
   );
+  const bucketOf = new Map<string, TaskBucket>();
+  for (const [bucket, list] of Object.entries(groups) as [TaskBucket, { id: string }[]][])
+    for (const t of list) bucketOf.set(t.id, bucket);
+  // Past a deadline first, then slipped suggestions, dated, undated, and Catch up last (RF-01D).
+  const open = [
+    ...groups.overdue,
+    ...groups.pastSuggested,
+    ...groups.upcoming,
+    ...groups.unscheduled,
+    ...groups.catchUp,
+  ].map((t) => byId.get(t.id)!);
   const done = groups.done.length;
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const headingId = `related-tasks-${about.id}`;
@@ -113,7 +124,11 @@ export async function RelatedTasks({
       ) : (
         <ul className="divide-y divide-border-hairline rounded-control border border-border-hairline">
           {open.map((task) => {
-            const overdue = isOverdue(task.dueDate, today);
+            const standing = taskDateStanding(
+              bucketOf.get(task.id) ?? "upcoming",
+              task.dueDate,
+              today,
+            );
             return (
               <li
                 key={task.id}
@@ -133,11 +148,18 @@ export async function RelatedTasks({
                   <p
                     className={cn(
                       "flex items-center gap-1.5 text-body-sm",
-                      overdue ? "font-semibold text-danger" : "text-ink-muted",
+                      standing.tone === "danger" && "font-semibold text-danger",
+                      standing.tone === "pending" && "font-semibold text-status-pending-fg",
+                      standing.tone === "calm" && "text-ink-muted",
                     )}
                   >
-                    {overdue && <CalendarX aria-hidden="true" className="size-4 shrink-0" />}
-                    {dueLabel(task.dueDate, today)}
+                    {standing.tone === "danger" && (
+                      <CalendarX aria-hidden="true" className="size-4 shrink-0" />
+                    )}
+                    {standing.tone === "pending" && (
+                      <CalendarClock aria-hidden="true" className="size-4 shrink-0" />
+                    )}
+                    {standing.label}
                   </p>
                 </div>
               </li>

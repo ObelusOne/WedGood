@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { useTrayActionState, useTrayComplete } from "@/components/ui/tray";
+import { useTrayActionState, useTrayComplete, TrayFooter } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
@@ -138,10 +138,12 @@ export function UploadForm({
           <LinkOptions options={options ?? []} />
         </SelectField>
       )}
-      <Button type="submit" disabled={pending}>
-        {pending ? "Uploading…" : "Upload document"}
-      </Button>
-      <Feedback state={complete ? (state.status === "ok" ? idle : state) : state} />
+      <TrayFooter>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Uploading…" : "Upload document"}
+        </Button>
+        <Feedback state={complete ? (state.status === "ok" ? idle : state) : state} />
+      </TrayFooter>
     </form>
   );
 }
@@ -187,7 +189,7 @@ export function EditDocumentForm({
           </option>
         ))}
       </SelectField>
-      <Button type="submit" variant="secondary" size="sm" disabled={pending}>
+      <Button type="submit" variant="primary" size="sm" disabled={pending}>
         {pending ? "Saving…" : "Save changes"}
       </Button>
       <Feedback state={state} />
@@ -244,7 +246,7 @@ export function AttachDocumentForm({
         <option value="">Choose…</option>
         <LinkOptions options={options} />
       </SelectField>
-      <Button type="submit" variant="secondary" size="sm" disabled={pending}>
+      <Button type="submit" variant="primary" size="sm" disabled={pending}>
         {pending ? "Attaching…" : "Attach"}
       </Button>
       <Feedback state={state} />
@@ -306,10 +308,12 @@ export function AttachExistingDocumentForm({
           </option>
         ))}
       </SelectField>
-      <Button type="submit" disabled={pending}>
-        {pending ? "Attaching…" : "Attach file"}
-      </Button>
-      <Feedback state={state} />
+      <TrayFooter>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Attaching…" : "Attach file"}
+        </Button>
+        <Feedback state={state} />
+      </TrayFooter>
     </form>
   );
 }

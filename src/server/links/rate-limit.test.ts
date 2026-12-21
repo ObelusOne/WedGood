@@ -23,4 +23,21 @@ describe("createRateLimiter", () => {
     t = 1001;
     expect(limiter.take("a")).toBe(true);
   });
+
+  it("says how long until the next attempt is allowed", () => {
+    let t = 0;
+    const limiter = createRateLimiter(2, 1000, () => t);
+    expect(limiter.waitMs("a")).toBe(0);
+    limiter.take("a");
+    t = 300;
+    limiter.take("a");
+    expect(limiter.take("a")).toBe(false);
+    t = 400;
+    // The first attempt (t = 0) leaves the window at t = 1000.
+    expect(limiter.waitMs("a")).toBe(600);
+    expect(limiter.waitMs("b")).toBe(0);
+    t = 1000;
+    expect(limiter.waitMs("a")).toBe(0);
+    expect(limiter.take("a")).toBe(true);
+  });
 });

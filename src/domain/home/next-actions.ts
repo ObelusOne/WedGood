@@ -9,6 +9,7 @@ export type HomeFacts = {
   hasBudgetTarget: boolean;
   hasGuestTarget: boolean;
   checklistTotal: number;
+  /** Open tasks past their date; "Catch up" tasks and ones that look done are not counted. */
   overdueCount: number;
   venueCount: number;
   guestCount: number;

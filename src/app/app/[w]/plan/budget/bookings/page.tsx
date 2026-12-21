@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Card, CardTitle } from "@/components/ui/card";
 import { CalendarClock, Receipt, Store } from "lucide-react";
 import { CollectionView, IconTile } from "@/components/ui/collection-view";
-import { ViewToggle } from "@/components/ui/view-toggle";
+import { ViewMenu } from "@/components/ui/view-menu";
 import { formatDateOnly, todayInZone } from "@/domain/dates/date-only";
 import { formatMinor } from "@/domain/money/money";
 import { PaymentForm } from "@/features/ledger/ledger-forms";
@@ -112,12 +112,15 @@ export default async function BookingsPage({
             Your bookings
           </h2>
           {views.length > 0 && (
-            <ViewToggle
-              label="Bookings view"
-              path={`${base}/plan/budget/bookings`}
-              query={query}
-              view={view}
-            />
+            <div className="relative">
+              <ViewMenu
+                placement="auto"
+                label="Bookings view"
+                path={`${base}/plan/budget/bookings`}
+                query={query}
+                view={view}
+              />
+            </div>
           )}
         </div>
         {views.length === 0 ? (

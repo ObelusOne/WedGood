@@ -619,14 +619,14 @@ isOneToOne: false
                   ]
                 },"events": {
                   Row: {
-                    "capacity": number | null,"created_at": string,"id": string,"invitations_final": boolean,"kind": string,"local_date": string | null,"location_seq": number,"name": string,"plan_open_plus_ones": boolean,"planning_basis": string,"target_attendance": number | null,"time_zone": string | null,"updated_at": string,"version": number,"wedding_id": string
+                    "capacity": number | null,"created_at": string,"id": string,"invitations_final": boolean,"kind": string,"local_date": string | null,"location_seq": number,"name": string,"plan_open_plus_ones": boolean,"planning_basis": string,"start_time": string | null,"target_attendance": number | null,"time_zone": string | null,"updated_at": string,"version": number,"wedding_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "capacity"?: number | null,"created_at"?: string,"id"?: string,"invitations_final"?: boolean,"kind"?: string,"local_date"?: string | null,"location_seq"?: number,"name": string,"plan_open_plus_ones"?: boolean,"planning_basis"?: string,"target_attendance"?: number | null,"time_zone"?: string | null,"updated_at"?: string,"version"?: number,"wedding_id": string
+                    "capacity"?: number | null,"created_at"?: string,"id"?: string,"invitations_final"?: boolean,"kind"?: string,"local_date"?: string | null,"location_seq"?: number,"name": string,"plan_open_plus_ones"?: boolean,"planning_basis"?: string,"start_time"?: string | null,"target_attendance"?: number | null,"time_zone"?: string | null,"updated_at"?: string,"version"?: number,"wedding_id": string
                   }
                   Update: {
-                    "capacity"?: number | null,"created_at"?: string,"id"?: string,"invitations_final"?: boolean,"kind"?: string,"local_date"?: string | null,"location_seq"?: number,"name"?: string,"plan_open_plus_ones"?: boolean,"planning_basis"?: string,"target_attendance"?: number | null,"time_zone"?: string | null,"updated_at"?: string,"version"?: number,"wedding_id"?: string
+                    "capacity"?: number | null,"created_at"?: string,"id"?: string,"invitations_final"?: boolean,"kind"?: string,"local_date"?: string | null,"location_seq"?: number,"name"?: string,"plan_open_plus_ones"?: boolean,"planning_basis"?: string,"start_time"?: string | null,"target_attendance"?: number | null,"time_zone"?: string | null,"updated_at"?: string,"version"?: number,"wedding_id"?: string
                   }
                   Relationships: [
                     {
@@ -1787,14 +1787,14 @@ isOneToOne: true
                   ]
                 },"weddings": {
                   Row: {
-                    "airport_distance_miles": number | null,"airport_travel_minutes": number | null,"base_currency": string,"created_at": string,"created_by": string,"date": string | null,"guest_theme": string,"id": string,"location": string | null,"name": string,"nearest_airport": string | null,"partner_one_name": string | null,"partner_two_name": string | null,"preferences": NonNullable<Json>,"revision": number,"share_guest_totals": boolean,"target_budget_minor": number | null,"target_guest_count": number | null,"timezone": string,"updated_at": string,"venue_weight_cost_value": number,"venue_weight_flexibility": number,"venue_weight_guest_experience": number,"venue_weight_layout": number,"venue_weight_location": number,"venue_weight_service": number,"venue_weight_vibe": number,"version": number
+                    "airport_distance_miles": number | null,"airport_travel_minutes": number | null,"base_currency": string,"created_at": string,"created_by": string,"date": string | null,"guest_theme": string,"guest_title": string | null,"id": string,"location": string | null,"name": string,"nearest_airport": string | null,"partner_one_name": string | null,"partner_two_name": string | null,"preferences": NonNullable<Json>,"revision": number,"share_guest_totals": boolean,"target_budget_minor": number | null,"target_guest_count": number | null,"timezone": string,"updated_at": string,"venue_weight_cost_value": number,"venue_weight_flexibility": number,"venue_weight_guest_experience": number,"venue_weight_layout": number,"venue_weight_location": number,"venue_weight_service": number,"venue_weight_vibe": number,"version": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "airport_distance_miles"?: number | null,"airport_travel_minutes"?: number | null,"base_currency": string,"created_at"?: string,"created_by": string,"date"?: string | null,"guest_theme"?: string,"id"?: string,"location"?: string | null,"name": string,"nearest_airport"?: string | null,"partner_one_name"?: string | null,"partner_two_name"?: string | null,"preferences"?: NonNullable<Json>,"revision"?: number,"share_guest_totals"?: boolean,"target_budget_minor"?: number | null,"target_guest_count"?: number | null,"timezone": string,"updated_at"?: string,"venue_weight_cost_value"?: number,"venue_weight_flexibility"?: number,"venue_weight_guest_experience"?: number,"venue_weight_layout"?: number,"venue_weight_location"?: number,"venue_weight_service"?: number,"venue_weight_vibe"?: number,"version"?: number
+                    "airport_distance_miles"?: number | null,"airport_travel_minutes"?: number | null,"base_currency": string,"created_at"?: string,"created_by": string,"date"?: string | null,"guest_theme"?: string,"guest_title"?: string | null,"id"?: string,"location"?: string | null,"name": string,"nearest_airport"?: string | null,"partner_one_name"?: string | null,"partner_two_name"?: string | null,"preferences"?: NonNullable<Json>,"revision"?: number,"share_guest_totals"?: boolean,"target_budget_minor"?: number | null,"target_guest_count"?: number | null,"timezone": string,"updated_at"?: string,"venue_weight_cost_value"?: number,"venue_weight_flexibility"?: number,"venue_weight_guest_experience"?: number,"venue_weight_layout"?: number,"venue_weight_location"?: number,"venue_weight_service"?: number,"venue_weight_vibe"?: number,"version"?: number
                   }
                   Update: {
-                    "airport_distance_miles"?: number | null,"airport_travel_minutes"?: number | null,"base_currency"?: string,"created_at"?: string,"created_by"?: string,"date"?: string | null,"guest_theme"?: string,"id"?: string,"location"?: string | null,"name"?: string,"nearest_airport"?: string | null,"partner_one_name"?: string | null,"partner_two_name"?: string | null,"preferences"?: NonNullable<Json>,"revision"?: number,"share_guest_totals"?: boolean,"target_budget_minor"?: number | null,"target_guest_count"?: number | null,"timezone"?: string,"updated_at"?: string,"venue_weight_cost_value"?: number,"venue_weight_flexibility"?: number,"venue_weight_guest_experience"?: number,"venue_weight_layout"?: number,"venue_weight_location"?: number,"venue_weight_service"?: number,"venue_weight_vibe"?: number,"version"?: number
+                    "airport_distance_miles"?: number | null,"airport_travel_minutes"?: number | null,"base_currency"?: string,"created_at"?: string,"created_by"?: string,"date"?: string | null,"guest_theme"?: string,"guest_title"?: string | null,"id"?: string,"location"?: string | null,"name"?: string,"nearest_airport"?: string | null,"partner_one_name"?: string | null,"partner_two_name"?: string | null,"preferences"?: NonNullable<Json>,"revision"?: number,"share_guest_totals"?: boolean,"target_budget_minor"?: number | null,"target_guest_count"?: number | null,"timezone"?: string,"updated_at"?: string,"venue_weight_cost_value"?: number,"venue_weight_flexibility"?: number,"venue_weight_guest_experience"?: number,"venue_weight_layout"?: number,"venue_weight_location"?: number,"venue_weight_service"?: number,"venue_weight_vibe"?: number,"version"?: number
                   }
                   Relationships: [
                     
@@ -1930,6 +1930,11 @@ isOneToOne: true
 "create_budget_item":
 { Args: { "p_amount_minor"?: number,"p_category": string,"p_cost_mode"?: string,"p_count_event"?: string,"p_count_source"?: string,"p_count_typed"?: number,"p_idempotency_key"?: string,"p_min_qty"?: number,"p_name": string,"p_need"?: string,"p_notes"?: string,"p_quantity"?: number,"p_wedding": string }; Returns: string
                            },
+"create_bulk_links":
+{ Args: { "p_deadline"?: string,"p_event_ids": (string)[],"p_expires_at": string,"p_idempotency_key": string,"p_keys": (string)[],"p_plus_one_quota": number,"p_token_hashes": (string)[],"p_wedding": string }; Returns: {
+              "o_event_ids": (string)[],"o_guest_names": (string)[],"o_hash_position": number,"o_household_id": string,"o_key": string,"o_kind": string,"o_label": string,"o_replayed": boolean
+            }[]
+                           },
 "create_candidate":
 { Args: { "p_category": string,"p_ceremony_capacity"?: number,"p_idempotency_key"?: string,"p_kind": string,"p_location"?: string,"p_name": string,"p_notes"?: string,"p_price_basis"?: string,"p_price_minor"?: number,"p_pricing_display"?: string,"p_seated_capacity"?: number,"p_source_checked_on"?: string,"p_source_url"?: string,"p_wedding": string }; Returns: string
                            },
@@ -1981,6 +1986,9 @@ isOneToOne: true
                            },
 "create_proposal_with_documents":
 { Args: { "p_candidate": string,"p_documents": (string)[],"p_idempotency_key"?: string,"p_notes"?: string,"p_received_on"?: string,"p_source_url"?: string,"p_title": string,"p_valid_until"?: string,"p_wedding": string }; Returns: string
+                           },
+"create_proposal_with_total":
+{ Args: { "p_candidate": string,"p_documents"?: (string)[],"p_idempotency_key"?: string,"p_notes"?: string,"p_received_on"?: string,"p_source_url"?: string,"p_title": string,"p_total_description": string,"p_total_minor": number,"p_total_mode": string,"p_valid_until"?: string,"p_wedding": string }; Returns: string
                            },
 "create_region":
 { Args: { "p_id": string,"p_name": string,"p_wedding": string }; Returns: string
@@ -2041,6 +2049,9 @@ isOneToOne: true
 "handle_attention_item":
 { Args: { "p_item": string,"p_wedding": string }; Returns: undefined
                            },
+"import_candidates":
+{ Args: { "p_idempotency_key": string,"p_request_hash": string,"p_rows": Json,"p_wedding": string }; Returns: Json
+                           },
 "link_document":
 { Args: { "p_document": string,"p_target": string,"p_target_type": string,"p_wedding": string }; Returns: undefined
                            },
@@ -2084,6 +2095,11 @@ isOneToOne: true
                            },
 "prepare_guest_messages":
 { Args: { "p_items": Json,"p_wedding": string }; Returns: Json
+                           },
+"preview_bulk_links":
+{ Args: { "p_event_ids": (string)[],"p_wedding": string }; Returns: {
+              "o_guests": number,"o_household_id": string,"o_key": string,"o_label": string,"o_plus_one": boolean,"o_status": string
+            }[]
                            },
 "public_guest_theme":
 { Args: { "p_wedding": string }; Returns: string
@@ -2174,6 +2190,9 @@ isOneToOne: true
 "restore_attention":
 { Args: { "p_kind": string,"p_subject": string,"p_wedding": string }; Returns: undefined
                            },
+"restore_cancelled_cost":
+{ Args: { "p_commitment": string,"p_item": string,"p_wedding": string }; Returns: undefined
+                           },
 "revise_guarantee":
 { Args: { "p_candidate"?: string,"p_count": number,"p_due"?: string,"p_guarantee": string,"p_idempotency_key"?: string,"p_reason": string,"p_seen": Json,"p_wedding": string }; Returns: string
                            },
@@ -2248,6 +2267,9 @@ isOneToOne: true
                            },
 "set_guest_theme":
 { Args: { "p_theme": string,"p_wedding": string }; Returns: string
+                           },
+"set_guest_title":
+{ Args: { "p_title": string,"p_wedding": string }; Returns: string
                            },
 "set_invitation_delivery":
 { Args: { "p_expected_version": number,"p_invitation_id": string,"p_shared": boolean,"p_wedding": string }; Returns: undefined

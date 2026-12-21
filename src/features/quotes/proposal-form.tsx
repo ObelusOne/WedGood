@@ -2,9 +2,10 @@
 
 import { useRef, useState } from "react";
 import { ALLOWED_MIME_TYPES, quoteFileLimitError } from "@/domain/documents/validate";
-import { useTrayActionState } from "@/components/ui/tray";
+import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
 import { RichNoteField } from "@/components/ui/rich-note-field";
+import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import type { ProposalField } from "@/domain/proposals/input";
 import type { ProposalActionState } from "@/server/proposals/actions";
@@ -20,6 +21,7 @@ export function ProposalForm({
   submitLabel,
   pendingLabel,
   acceptFiles = false,
+  quickTotal,
 }: {
   action: Action;
   defaults: ProposalFormDefaults;
@@ -27,6 +29,8 @@ export function ProposalForm({
   submitLabel: string;
   pendingLabel: string;
   acceptFiles?: boolean;
+  /** A new quote may start with one total, in the wedding's currency, broken down later. */
+  quickTotal?: { currency: string } | undefined;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [state, formAction, pending] = useTrayActionState(
@@ -56,6 +60,32 @@ export function ProposalForm({
         defaultValue={v("title")}
         error={errors.title}
       />
+      {quickTotal && (
+        <fieldset className="space-y-3">
+          <legend className="text-label-lg font-semibold">What they quoted</legend>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <TextField
+              label={`Total (${quickTotal.currency})`}
+              name="total"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="e.g. 18500"
+              hint="Optional. Saved as one cost. If you list the costs one by one later, remove this one so nothing counts twice."
+              defaultValue={echoed?.total ?? ""}
+              error={errors.total}
+            />
+            <SelectField
+              label="Priced"
+              name="totalBasis"
+              defaultValue={echoed?.totalBasis ?? "fixed"}
+              error={errors.totalBasis}
+            >
+              <option value="fixed">For the whole event</option>
+              <option value="per_guest">Per guest</option>
+            </SelectField>
+          </div>
+        </fieldset>
+      )}
       <div className="grid gap-5 sm:grid-cols-2">
         <TextField
           label="Date you received it"
@@ -118,14 +148,11 @@ export function ProposalForm({
           <p className="text-body-md text-action-secondary">{state.message}</p>
         )}
       </div>
-      <Button
-        type="submit"
-        variant="primary"
-        disabled={pending || fileLimitError !== null}
-        className="w-full sm:w-auto"
-      >
-        {pending ? pendingLabel : submitLabel}
-      </Button>
+      <TrayFooter>
+        <Button type="submit" variant="primary" disabled={pending || fileLimitError !== null}>
+          {pending ? pendingLabel : submitLabel}
+        </Button>
+      </TrayFooter>
     </form>
   );
 }

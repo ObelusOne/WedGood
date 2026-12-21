@@ -58,7 +58,8 @@ const isoDays = (days: number) => daysFromToday(days);
 
 /**
  * A populated synthetic wedding: date, targets, a booked venue with an overdue $2,500 deposit, a
- * checklist with one overdue task and one far-off task, and a dated event.
+ * checklist with one task whose suggested date slipped after the couple began (it was added 400
+ * days ago) and one far-off task, and a dated event.
  */
 async function populated(label: string) {
   const owner = await appUser(label);
@@ -115,6 +116,15 @@ async function populated(label: string) {
       },
     ],
   });
+  // Added long ago, so its date (30 days back) is one that slipped, not one that was already past
+  // when the checklist was added (that would be Catch up, RF-01D).
+  await withSuperuser(async (db) => {
+    await db.query(
+      `update public.tasks set created_at = now() - interval '400 days'
+       where wedding_id = $1 and template_key = 'shortlist-photographer'`,
+      [wedding],
+    );
+  });
   await rpc(owner, "create_event", {
     p_wedding: wedding,
     p_event: { name: "Reception", kind: "reception", localDate: isoDays(200) },
@@ -167,7 +177,7 @@ test("first screen: progress and one lead action; the overdue deposit leads once
     const follow = nextUp(page).getByTestId("next-up-follow-up");
     await expect(follow).toHaveCount(2);
     await expect(follow.nth(0)).toContainText("Shortlist photographers");
-    await expect(follow.nth(0)).toContainText("Overdue since");
+    await expect(follow.nth(0)).toContainText("Past its suggested date");
     await expect(follow.nth(1)).toContainText("Garden House is booked but no event uses it");
     await expect(nextUp(page)).not.toContainText("Past due");
     await expect(page.getByText("Deposit for Garden House is 10 days overdue")).toHaveCount(1);

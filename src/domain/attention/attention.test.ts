@@ -2,8 +2,13 @@ import { describe, expect, it } from "vitest";
 import { buildDemand } from "@/domain/events/demand";
 import { addDays, parseDateOnly } from "@/domain/dates/date-only";
 import {
+  ATTENTION_CAPABILITY,
+  ATTENTION_KINDS,
+  GUEST_KINDS,
+  actableKinds,
   applyDismissals,
   attentionSummary,
+  pastDateSentence,
   computeAttention,
   forEvent,
   isDismissibleKind,
@@ -515,5 +520,38 @@ describe("computeAttention: scheduled payments (FLOW-3)", () => {
       input({ scheduledPayments: [pay({ outstandingMinor: 100_000 })] }),
     );
     expect(changed[0]?.fingerprint).not.toBe(item?.fingerprint);
+  });
+});
+
+describe("who may act on an item", () => {
+  it("maps every kind to the area it is about", () => {
+    expect(Object.keys(ATTENTION_CAPABILITY).sort()).toEqual([...ATTENTION_KINDS].sort());
+    for (const kind of GUEST_KINDS) expect(ATTENTION_CAPABILITY[kind]).toBe("guests.manage");
+    expect(ATTENTION_CAPABILITY.invoice_due).toBe("budget.manage");
+    expect(ATTENTION_CAPABILITY.payment_due).toBe("budget.manage");
+    expect(ATTENTION_CAPABILITY.venue_unused).toBe("vendors.manage");
+    expect(ATTENTION_CAPABILITY.chosen_unbooked).toBe("vendors.manage");
+  });
+
+  it("lists only the kinds the person's capabilities cover", () => {
+    expect(actableKinds((c) => c === "budget.manage")).toEqual(["invoice_due", "payment_due"]);
+    expect(actableKinds(() => false)).toEqual([]);
+    expect(actableKinds(() => true)).toEqual([...ATTENTION_KINDS]);
+  });
+});
+
+describe("attentionSummary with tasks past their date (RF-01C)", () => {
+  it("never says nothing needs you beside late tasks", () => {
+    expect(attentionSummary(0, 0)).toBe("Nothing needs you right now.");
+    expect(attentionSummary(0, 1)).toBe("Nothing urgent. 1 task is past its date.");
+    expect(attentionSummary(0, 2)).toBe("Nothing urgent. 2 tasks are past their date.");
+  });
+
+  it("leaves the reminder count alone, for the caller to add the tasks after it", () => {
+    expect(attentionSummary(1, 2)).toBe("1 thing needs you.");
+    expect(attentionSummary(4, 1)).toBe("4 things need you.");
+    expect(pastDateSentence(2)).toBe("2 tasks are past their date.");
+    expect(pastDateSentence(1)).toBe("1 task is past its date.");
+    expect(pastDateSentence(0)).toBe("");
   });
 });

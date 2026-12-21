@@ -119,7 +119,10 @@ test("a new per-guest cost counts the reception and follows replies; the guest t
   const add = page.getByRole("dialog", { name: "Add a cost" });
   await add.getByLabel(/^What is this cost/).fill("Dinner");
   await add.getByLabel(/^Category/).selectOption({ label: "Catering and bar" });
-  await add.getByLabel(/^How is it priced/).selectOption("per_guest");
+  await add
+    .getByRole("radiogroup", { name: "How is it priced?" })
+    .getByText("Per guest", { exact: true })
+    .click();
   await add.getByLabel(/^Price per guest/).fill("95");
   // New per-guest costs start on the reception's planning number (ADR-031 D1).
   await expect(add.getByLabel(/^Which guest count/)).toHaveValue("event_plan");

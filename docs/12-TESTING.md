@@ -34,6 +34,7 @@ Unit (Vitest): pure money arithmetic, normalization, scoring, RSVP and seating e
 | T22 | R2 document contains malicious prompt | no unrestricted tool call, evidence checked, review required |
 | T23 | Revoke scoped share/invite | future redemption/access denied |
 | T24 | Offline packet R3 stale/reconnect | stale label, read-only/controlled replay, logout clears cache |
+| T25 | Venue/vendor import: one bad row, a retried commit, a viewer, the photo search (ADR-053) | whole batch refused; retry returns the first result and the same new ids without new records; viewer refused server-side; template imports cleanly; the import has no photo column; the search tries the saved website, then the listing, within one time limit; it fills only an empty photo, says how many it added and lists the records still without one; Stop ends it after the requests in flight; Look again retries only those; unticked, nothing is visited until the person asks |
 
 ## Redesign acceptance checks
 
@@ -75,3 +76,7 @@ Create wedding and partner, add two venue candidates and proposals, compare true
 - Provider functionality accurately labeled; manual fallback verified; no credentials on client. Accessibility AA target with known gaps documented; do not claim certification.
 - Performance baseline measured; proposed p75 LCP/INP/CLS targets tracked with real traffic when available; test slow network, loading/error states.
 - Update status ledger: commands, pass/fail/not run, migrations, feature flags, open defects and release decision. Do not deploy production automatically without explicit approval.
+
+### RF-03D bulk links
+
+Integration `bulk-links.test.ts` (real RLS): one link per household and per solo guest with a link for all events, for the ticked households only (a household added after the check gets none; any ticked key no longer eligible, unknown or from another wedding refuses the whole call with nothing written; empty, over-200, repeated and malformed ticks refused; ticks in any order are one request); a person a guest named as a plus-one is flagged in the preview, by tag or by an earlier invitation, and not once already invited; only hashes stored and an audit row of counts; one-event batches make no party; allowance and dates applied; same-key retry and a concurrent pair create one batch and show no links the second time; key reuse with different details refused; existing, revoked, individually invited, archived and over-12 cases; a short token pool changes nothing; bad input changes nothing; another wedding's events refused; the 200 cap; owner and partner only. Unit `bulk-links.test.ts` (counts, wording, dates, CSV formula neutralizing). E2E `bulk-links.spec.ts` (the page flow: choose, check with ticks, a household unticked and left without a link, creation, the downloaded CSV, the link opening the guest page, nothing but hashes stored, coming back for the household left out; a plus-one row starting unticked, Tick all and Untick all and the disabled button; a household with its own link under its own filter and untouched; a refused first step keeping what was typed; a viewer; axe, 44px targets and no overflow at 320, 390 and 1280).

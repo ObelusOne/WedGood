@@ -103,7 +103,10 @@ test("empty state, then add a venue and a vendor by hand", async ({ page }) => {
   await openSections(page.getByRole("dialog", { name: "Add a venue" }));
   await page.getByLabel(/^Seated capacity/).fill("120");
   await page.getByLabel(/^Amount/).fill("6,500");
-  await page.getByLabel(/^How is that priced/).selectOption("total");
+  await page
+    .getByRole("radiogroup", { name: "How is that priced?" })
+    .getByText("For the whole event", { exact: true })
+    .click();
   await page.getByLabel("Page to read", { exact: true }).fill("https://example.com/garden");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Add a venue" })).toBeHidden();

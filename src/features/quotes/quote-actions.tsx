@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useTrayActionState } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
+import { SavedMark } from "@/components/ui/saved-mark";
 import { SelectField } from "@/components/ui/select-field";
 import { MOVABLE_STAGES, PIPELINE_STAGES, type PipelineStage } from "@/domain/proposals/stages";
 import {
@@ -60,7 +61,9 @@ export function StageSelect({
         name="stage"
         defaultValue={stage}
         key={`${stage}-${version}`}
-        hint="Saves when you pick one. Booking is recorded separately, with its costs."
+        labelAction={<SavedMark pending={pending} saved={state.status === "ok"} />}
+        hint="Booking is recorded separately, with its costs."
+        error={state.status === "error" ? state.message : undefined}
         onChange={() => {
           window.clearTimeout(timer.current);
           timer.current = window.setTimeout(() => formRef.current?.requestSubmit(), 600);
@@ -74,17 +77,6 @@ export function StageSelect({
           ),
         )}
       </SelectField>
-      <div aria-live="polite" className="min-h-6 text-body-md">
-        {pending ? (
-          <p className="text-ink-muted">Saving…</p>
-        ) : state.status === "error" ? (
-          <p role="alert" className="text-danger">
-            {state.message}
-          </p>
-        ) : state.status === "ok" ? (
-          <p className="text-action-secondary">{state.message}</p>
-        ) : null}
-      </div>
     </form>
   );
 }
