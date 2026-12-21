@@ -114,3 +114,24 @@ describe("timed entries (RF-03C)", () => {
     expect(timed?.uid).toBe(allDay?.uid);
   });
 });
+
+describe("guest calendar identity", () => {
+  const base = { name: "Dinner", localDate: "2027-06-12", attending: true };
+
+  it("keeps two weddings' same-named events on one day apart", () => {
+    const [a] = guestCalendarEntries([base], "Ada & Bo");
+    const [b] = guestCalendarEntries([base], "Cy & Dee");
+    expect(a?.uid).not.toBe(b?.uid);
+    expect(a?.uid).toBe(guestCalendarEntries([base], "Ada & Bo")[0]?.uid);
+  });
+
+  it("numbers a timed entry above the all-day one it replaces, under the same id", () => {
+    const [allDay] = guestCalendarEntries([base], "Ada & Bo");
+    const [timed] = guestCalendarEntries(
+      [{ ...base, startTime: "18:00", timeZone: "America/Chicago" }],
+      "Ada & Bo",
+    );
+    expect(timed?.uid).toBe(allDay?.uid);
+    expect(timed?.sequence).toBeGreaterThan(allDay?.sequence ?? 0);
+  });
+});

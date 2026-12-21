@@ -39,7 +39,11 @@ function slug(value: string): string {
  * the date and name so that downloading again after another reply updates the same entry in most
  * calendar apps; it carries nothing a guest couldn't read on the invitation.
  */
-export function guestCalendarEntries(events: readonly GuestCalendarEvent[]): IcsEntry[] {
+export function guestCalendarEntries(
+  events: readonly GuestCalendarEvent[],
+  /** The wedding's name. It keeps two weddings' same-named events on one day apart in a calendar. */
+  scope?: string,
+): IcsEntry[] {
   const seen = new Set<string>();
   const out: IcsEntry[] = [];
   const dated = events
@@ -48,7 +52,7 @@ export function guestCalendarEntries(events: readonly GuestCalendarEvent[]): Ics
     )
     .sort((a, b) => a.localDate.localeCompare(b.localDate) || a.name.localeCompare(b.name));
   for (const e of dated) {
-    const uid = `guest-${e.localDate}-${slug(e.name)}@wedding-workspace`;
+    const uid = `guest-${scope ? `${slug(scope)}-` : ""}${e.localDate}-${slug(e.name)}@wedding-workspace`;
     if (seen.has(uid)) continue;
     seen.add(uid);
     const start =
@@ -66,7 +70,9 @@ export function guestCalendarEntries(events: readonly GuestCalendarEvent[]): Ics
         endsAt: null,
         location: placeLine(e.place),
         description: "Details are in your invitation.",
-        sequence: 0,
+        // Higher than the all-day entry (0) the same event had before the couple set a time, so a
+        // calendar that already holds it treats the timed file as the newer version.
+        sequence: 1,
       });
       continue;
     }
@@ -88,7 +94,7 @@ export function guestCalendarFile(
   events: readonly GuestCalendarEvent[],
   now: Date,
 ): string | null {
-  const entries = guestCalendarEntries(events);
+  const entries = guestCalendarEntries(events, weddingName);
   if (entries.length === 0) return null;
   return buildIcs(entries, {
     calendarName: weddingName,

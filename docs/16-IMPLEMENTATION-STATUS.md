@@ -2,6 +2,12 @@
 
 For redesign work, use the [RD implementation plan and next-session brief](20-UX-IMPLEMENTATION-PLAN.md#start-the-next-conversation). The dated entries below describe work actually performed and any outstanding reviews.
 
+### 2026-12-21 · Claude Code · Guest calendar file: event IDs and update numbering (review item 5) · branch `day-of-checkin-and-e2e-speed`
+
+- **Changed** (`domain/calendar/guest.ts`): the event ID now includes the wedding's name, so two weddings' same-named events on one day no longer collide in a guest's calendar; a timed entry carries SEQUENCE 1 against the all-day entry's 0, so a calendar already holding the all-day version treats the timed file as the update. The ID stays the same across downloads of one wedding. Timed entries still have no end time (a length would be a guess).
+- **Verification:** tsc, eslint clean; unit `calendar` 21 pass (2 added); e2e `rsvp-refresh`, `rsvp-reference`, `guest-emails` 23 pass. Real calendar apps not tried.
+- **Still open:** independent review before any merge to a real `main`; QR dependency decision.
+
 ### 2026-12-21 · Claude Code · RF-03D: a check step with ticks, on its own page (ADR-058 amended) · branch `day-of-checkin-and-e2e-speed`
 
 - **Scope:** the owner's decisions after the review: bulk links get a check step like the venue import, households with a plus-one start **unticked**, and it is **its own page**. No commit. The tree still holds earlier uncommitted work, so the diff is mixed.
