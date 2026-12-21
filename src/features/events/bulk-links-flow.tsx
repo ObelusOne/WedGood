@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +31,12 @@ import { createBulkLinks, previewBulkLinks } from "@/server/events/bulk-link-act
 import { Hidden } from "./event-forms";
 
 const idle: BulkLinksState = { status: "idle" };
+
+// The QR encoder loads only when the couple asks for the printable sheet.
+const QrSheet = dynamic(() => import("./qr-sheet"), {
+  ssr: false,
+  loading: () => <p className="text-body-md text-ink-muted">Making QR codes…</p>,
+});
 /** Rows drawn at once; "Show more" adds this many. A long guest list stays quick on a phone. */
 const PAGE = 100;
 
@@ -222,7 +229,7 @@ export function BulkLinksFlow({
   const filterCounts: Record<BulkFilter, number> = {
     new: counts.eligible,
     has_link: counts.hasLink,
-    blocked: counts.revokedBefore + counts.tooLarge,
+    blocked: counts.expired + counts.revokedBefore + counts.tooLarge,
   };
   const visible = rows.filter((r) => bulkFilterOf(r.status) === filter);
   const eligibleRows = rows.filter((r) => r.status === "new");
@@ -402,6 +409,7 @@ function BulkLinksResult({
 }) {
   const [copied, setCopied] = useState<number | null>(null);
   const [copyFailed, setCopyFailed] = useState<number | null>(null);
+  const [qr, setQr] = useState(false);
   const shown = state.links.some((l) => l.url !== null);
   const copy = async (i: number, link: BulkLinkResult) => {
     try {
@@ -413,74 +421,85 @@ function BulkLinksResult({
     }
   };
   return (
-    <div className="space-y-4">
-      <p role="status" className="text-body-md font-semibold text-action-secondary">
-        {state.message}
-      </p>
-      {shown && (
-        <div
-          role="note"
-          className="space-y-1 rounded-card border border-border-strong bg-surface-raised p-3 text-body-md"
-        >
-          <p className="font-semibold">Keep these links private</p>
-          <p>
-            Anyone who has a link, in the file or on a printed sheet, can answer for those guests.
-            For privacy the links are shown only now. Leaving this page forgets them, and the file
-            is not kept anywhere else. Delete it once you have used it.
-          </p>
-        </div>
-      )}
-      {state.leftOut > 0 && (
-        <p className="text-body-md">
-          {state.leftOut}{" "}
-          {state.leftOut === 1 ? "household or guest was" : "households and guests were"} not ticked
-          and still {state.leftOut === 1 ? "has" : "have"} no link. Come back to this page when you
-          are ready for them.
+    <div className="space-y-8">
+      <div className="space-y-4 print:hidden">
+        <p role="status" className="text-body-md font-semibold text-action-secondary">
+          {state.message}
         </p>
-      )}
-      {state.csv !== null && (
-        <div className="flex flex-wrap gap-3">
-          <Button
-            type="button"
-            variant="primary"
-            onClick={() => saveText(state.csv ?? "", BULK_CSV_FILENAME, "text/csv;charset=utf-8")}
+        {shown && (
+          <div
+            role="note"
+            className="space-y-1 rounded-card border border-border-strong bg-surface-raised p-3 text-body-md"
           >
-            Download spreadsheet (CSV)
-          </Button>
-        </div>
-      )}
-      <ul className="space-y-2">
-        {state.links.map((l, i) => (
-          <li
-            key={`${l.label}-${i}`}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border-hairline p-3"
-          >
-            <div className="min-w-0">
-              <p className="text-label-lg font-semibold wrap-anywhere">{l.label}</p>
-              <p className="text-body-sm text-ink-muted wrap-anywhere">
-                {l.household ? `${l.guests.join(", ")} · ` : ""}
-                {l.events.join(", ")}
-              </p>
-            </div>
-            {l.url !== null && (
-              <div className="text-right">
-                <Button type="button" variant="outline" onClick={() => void copy(i, l)}>
-                  {copied === i ? "Copied" : "Copy link"}
-                  <span className="sr-only"> for {l.label}</span>
-                </Button>
-                {copyFailed === i && (
-                  <p role="status" className="mt-1 text-body-sm text-danger">
-                    Your browser wouldn&apos;t copy it. Use the spreadsheet instead.
-                  </p>
-                )}
+            <p className="font-semibold">Keep these links private</p>
+            <p>
+              Anyone who has a link, in the file or on a printed sheet, can answer for those guests.
+              For privacy the links are shown only now. Leaving this page forgets them, and the file
+              is not kept anywhere else. Delete it once you have used it.
+            </p>
+          </div>
+        )}
+        {state.leftOut > 0 && (
+          <p className="text-body-md">
+            {state.leftOut}{" "}
+            {state.leftOut === 1 ? "household or guest was" : "households and guests were"} not
+            ticked and still {state.leftOut === 1 ? "has" : "have"} no link. Come back to this page
+            when you are ready for them.
+          </p>
+        )}
+        {state.csv !== null && (
+          <div className="flex flex-wrap gap-3">
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => saveText(state.csv ?? "", BULK_CSV_FILENAME, "text/csv;charset=utf-8")}
+            >
+              Download spreadsheet (CSV)
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              aria-pressed={qr}
+              onClick={() => setQr((v) => !v)}
+            >
+              QR codes to print
+            </Button>
+          </div>
+        )}
+        <ul className="space-y-2">
+          {state.links.map((l, i) => (
+            <li
+              key={`${l.label}-${i}`}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border-hairline p-3"
+            >
+              <div className="min-w-0">
+                <p className="text-label-lg font-semibold wrap-anywhere">{l.label}</p>
+                <p className="text-body-sm text-ink-muted wrap-anywhere">
+                  {l.household ? `${l.guests.join(", ")} · ` : ""}
+                  {l.events.join(", ")}
+                </p>
               </div>
-            )}
-          </li>
-        ))}
-      </ul>
-      <Link href={backHref} className={buttonClasses({ variant: "outline" })}>
-        Back to events and invitations
-      </Link>
+              {l.url !== null && (
+                <div className="text-right">
+                  <Button type="button" variant="outline" onClick={() => void copy(i, l)}>
+                    {copied === i ? "Copied" : "Copy link"}
+                    <span className="sr-only"> for {l.label}</span>
+                  </Button>
+                  {copyFailed === i && (
+                    <p role="status" className="mt-1 text-body-sm text-danger">
+                      Your browser wouldn&apos;t copy it. Use the spreadsheet instead.
+                    </p>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        <Link href={backHref} className={buttonClasses({ variant: "outline" })}>
+          Back to events and invitations
+        </Link>
+      </div>
+      {qr && shown && <QrSheet links={state.links} />}
     </div>
   );
 }

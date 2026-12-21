@@ -36,6 +36,7 @@ describe("bulkCounts", () => {
       people: 4,
       withPlusOne: 1,
       hasLink: 2,
+      expired: 0,
       revokedBefore: 1,
       tooLarge: 1,
     });
@@ -47,6 +48,7 @@ describe("bulkCounts", () => {
       people: 0,
       withPlusOne: 0,
       hasLink: 0,
+      expired: 0,
       revokedBefore: 0,
       tooLarge: 0,
     });
@@ -105,6 +107,7 @@ describe("bulkFilterOf", () => {
     expect(bulkFilterOf("new")).toBe("new");
     expect(bulkFilterOf("has_link")).toBe("has_link");
     expect(bulkFilterOf("revoked_before")).toBe("blocked");
+    expect(bulkFilterOf("expired")).toBe("blocked");
     expect(bulkFilterOf("too_large")).toBe("blocked");
   });
 });
@@ -169,6 +172,15 @@ describe("bulkPreviewLines", () => {
     const text = bulkPreviewLines(bulkCounts(rows), 2).join("\n");
     expect(text).toMatch(/revoked\. It is left out on purpose/);
     expect(text).toMatch(/more than 12 people to invite/);
+  });
+
+  it("says that links past their end date are left alone, and why", () => {
+    const one = bulkPreviewLines(bulkCounts([row("a", "new", 1), row("x", "expired")]), 1);
+    expect(one[1]).toBe(
+      "1 household or guest has a link that stopped working on its end date. It is left alone: a new link here would drop the replies already made.",
+    );
+    const two = bulkPreviewLines(bulkCounts([row("x", "expired"), row("y", "expired")]), 1);
+    expect(two[1]).toMatch(/^2 households and guests have links that stopped working/);
   });
 
   it("says plainly when nobody is left", () => {

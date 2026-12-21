@@ -11,7 +11,7 @@ import { endOfLocalDay } from "@/domain/timeline/zoned";
 /** Households (or guests on their own) one call can cover. Tick the rest and run it again. */
 export const BULK_LINK_LIMIT = 200;
 
-export type BulkStatus = "new" | "has_link" | "revoked_before" | "too_large";
+export type BulkStatus = "new" | "has_link" | "expired" | "revoked_before" | "too_large";
 
 export type BulkPreviewRow = {
   key: string;
@@ -31,6 +31,8 @@ export type BulkCounts = {
   /** Eligible rows with a person a guest named as their plus-one. */
   withPlusOne: number;
   hasLink: number;
+  /** Their link passed its end date. Left alone: replacing it here would drop their replies. */
+  expired: number;
   revokedBefore: number;
   tooLarge: number;
 };
@@ -42,6 +44,7 @@ export function bulkCounts(rows: readonly BulkPreviewRow[]): BulkCounts {
     people: fresh.reduce((n, r) => n + r.guests, 0),
     withPlusOne: fresh.filter((r) => r.plusOne).length,
     hasLink: rows.filter((r) => r.status === "has_link").length,
+    expired: rows.filter((r) => r.status === "expired").length,
     revokedBefore: rows.filter((r) => r.status === "revoked_before").length,
     tooLarge: rows.filter((r) => r.status === "too_large").length,
   };
@@ -117,6 +120,11 @@ export function bulkPreviewLines(counts: BulkCounts, events: number): string[] {
       `${plural(counts.hasLink, "household or guest already has", "households and guests already have")} a link. ${counts.hasLink === 1 ? "It is" : "They are"} left alone. To replace a link, use New link on its row.`,
     );
   }
+  if (counts.expired > 0) {
+    lines.push(
+      `${plural(counts.expired, "household or guest has a link that", "households and guests have links that")} stopped working on ${counts.expired === 1 ? "its" : "their"} end date. ${counts.expired === 1 ? "It is" : "They are"} left alone: a new link here would drop the replies already made.`,
+    );
+  }
   if (counts.revokedBefore > 0) {
     lines.push(
       `${plural(counts.revokedBefore, "household or guest had", "households and guests had")} a link that was revoked. ${counts.revokedBefore === 1 ? "It is" : "They are"} left out on purpose. Use Invite guests on an event to invite them again.`,
@@ -138,6 +146,7 @@ export function bulkCreateLabel(households: number, people: number): string {
 export const BULK_STATUS_LABEL: Record<BulkStatus, string> = {
   new: "Can get a link",
   has_link: "Already has a link",
+  expired: "Link expired",
   revoked_before: "Link was revoked",
   too_large: "More than 12 people",
 };

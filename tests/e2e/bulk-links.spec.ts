@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import {
   adminClient,
@@ -374,3 +374,62 @@ for (const width of [320, 390, 1280]) {
     await checkPage(page, `bulk-links-result@${width}`);
   });
 }
+
+test("the QR sheet has a card per household with its code and link, a paper choice, and prints alone", async ({
+  page,
+}) => {
+  const { owner, wedding } = await seed("bulk-qr");
+  await signInViaUi(page, owner);
+  await openCheck(page, wedding);
+  await page.getByRole("button", { name: /^Create links for/ }).click();
+  await expect(page.getByText(/Created links for 3 households and guests/)).toBeVisible();
+
+  // The encoder is not loaded until asked for.
+  await expect(page.getByRole("heading", { name: "QR codes to print" })).toHaveCount(0);
+  await page.getByRole("button", { name: "QR codes to print" }).click();
+  await expect(page.getByRole("heading", { name: "QR codes to print" })).toBeVisible();
+  const cards = page.getByTestId("qr-card");
+  await expect(cards).toHaveCount(3);
+  await expect(page.getByLabel("Paper size")).toHaveValue("a4");
+  const pageRule = () =>
+    page.evaluate(
+      () =>
+        [...document.querySelectorAll("style")]
+          .map((el) => el.textContent ?? "")
+          .find((t) => t.includes("@page")) ?? "",
+    );
+  await expect.poll(pageRule).toMatch(/size: A4/);
+  await page.getByLabel("Paper size").selectOption("letter");
+  await expect.poll(pageRule).toMatch(/size: letter/);
+
+  // Each card's code is a real SVG drawing and its link is printed under it. (Whether the codes
+  // scan was checked with a separate decoder; Chromium here has no barcode reader.)
+  for (const card of await cards.all()) {
+    await expect(card.getByRole("img", { name: /^QR code to reply for / })).toBeVisible();
+    await expect(card.locator("svg path")).toHaveAttribute("d", /^M4 4h1v1h-1z/);
+    await expect(card.locator(".font-mono")).toHaveText(
+      /^http:\/\/localhost:3200\/rsvp\/party\/[A-Za-z0-9_-]{43}$/,
+    );
+  }
+  await mkdir("test-results/qr", { recursive: true });
+  for (const [i, card] of (await cards.all()).entries()) {
+    await card.locator("svg").screenshot({ path: `test-results/qr/card-${i}.png` });
+    await writeFile(
+      `test-results/qr/card-${i}.txt`,
+      (await card.locator(".font-mono").textContent()) ?? "",
+    );
+  }
+
+  await checkPage(page, "bulk-links-qr@1280");
+
+  // Printed, only the cards remain: no links list, buttons or page heading.
+  await page.emulateMedia({ media: "print" });
+  await expect(cards.first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Print QR codes" })).toBeHidden();
+  await expect(page.getByRole("button", { name: /Copy link for/ }).first()).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Create links for everyone" })).toBeHidden();
+  await page.screenshot({
+    path: "test-results/screenshots/print/bulk-links-qr.png",
+    fullPage: true,
+  });
+});

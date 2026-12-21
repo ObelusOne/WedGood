@@ -55,7 +55,7 @@ export default async function BulkLinksPage({ params }: { params: Promise<{ w: s
   const defaultExpires = new Date(now.getTime() + 120 * 86_400_000).toISOString().slice(0, 10);
   return (
     <div className="max-w-3xl space-y-8">
-      <header className="workspace-page-summary space-y-2">
+      <header className="workspace-page-summary space-y-2 print:hidden">
         {heading}
         <p className="max-w-2xl text-body-lg text-ink-muted">
           Give everyone you haven&apos;t invited yet a link to reply with. You choose exactly who

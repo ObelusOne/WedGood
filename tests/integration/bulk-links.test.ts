@@ -754,3 +754,41 @@ describe("a person a guest named as their plus-one", () => {
     expect(quinn).toBeTruthy();
   });
 });
+
+describe("a link that has passed its end date", () => {
+  it("is named expired, for a household and for a guest on their own, and is never re-linked", async () => {
+    const s = await setup();
+    const made = await owner.client.rpc("create_invitations", {
+      p_wedding: s.w,
+      p_event_id: s.ceremony,
+      p_groups: [
+        { guestIds: [s.ada, s.bo], householdId: s.hhA },
+        { guestIds: [s.dee], householdId: null },
+        { guestIds: [s.cy], householdId: s.hhB },
+      ],
+      p_plus_one_quota: 0,
+      p_expires_at: future(30),
+      p_token_hashes: [newToken().hash, newToken().hash, newToken().hash],
+      p_idempotency_key: key(),
+    });
+    expect(made.error).toBeNull();
+    // The Examples' and Dee's links end; the Samples' still works.
+    await q(
+      `update public.invitations set expires_at = now() - interval '1 day'
+        where wedding_id = $1 and (household_id = $2 or (household_id is null))`,
+      [s.w, s.hhA],
+    );
+    const seen = await preview(owner, s.w, [s.ceremony]);
+    expect(statusOf(seen.rows, "The Examples")).toBe("expired");
+    expect(statusOf(seen.rows, "Dee Alone")).toBe("expired");
+    expect(statusOf(seen.rows, "The Samples")).toBe("has_link");
+    // An expired row cannot be ticked into a call.
+    const r = await bulk(owner, s.w, [s.ceremony], {
+      keys: [seen.rows.find((x) => x.o_label === "The Examples")!.o_key],
+    });
+    expect(r.error?.code).toBe("40001");
+    expect(await n("select count(*) n from public.invitations where wedding_id = $1", [s.w])).toBe(
+      3,
+    );
+  });
+});
