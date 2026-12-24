@@ -20,14 +20,14 @@ import {
   FAQ_SLOTS,
   LIMITS,
   REGISTRY_SLOTS,
-  TEMPLATES,
-  TEMPLATE_LABELS,
   VISIBILITIES,
   VISIBILITY_LABELS,
   eventField,
+  isTemplate,
   type SiteDraft,
 } from "@/domain/website/site";
 import { saveSite, type WebsiteActionState } from "@/server/website/actions";
+import { TemplatePicker } from "./template-picker";
 import { useSiteWorkspace } from "./site-workspace";
 
 const idle: WebsiteActionState = { status: "idle" };
@@ -88,6 +88,7 @@ export function SiteEditor({
   dateNotice = null,
   initialSection = "basics",
   appearance,
+  photos,
 }: {
   workspaceId: string;
   version: number;
@@ -103,6 +104,8 @@ export function SiteEditor({
   dateNotice?: { href: string } | null;
   initialSection?: SiteSectionId;
   appearance: ReactNode;
+  /** The Photos section (RF-04B). It saves on its own, so it sits outside the draft's form. */
+  photos: ReactNode;
 }) {
   const { request, dirty, setDirty } = useSiteWorkspace();
   const [active, setActive] = useState<SiteSectionId>(initialSection);
@@ -303,18 +306,11 @@ export function SiteEditor({
             defaultValue={val("location", draft.location)}
             error={errors.location}
           />
-          <SelectField
-            label="Template"
-            name="template"
-            defaultValue={val("template", draft.template)}
+          <TemplatePicker
+            defaultValue={isTemplate(echoed?.template) ? echoed.template : draft.template}
+            title={val("title", draft.title)}
             error={errors.template}
-          >
-            {TEMPLATES.map((t) => (
-              <option key={t} value={t}>
-                {TEMPLATE_LABELS[t]}
-              </option>
-            ))}
-          </SelectField>
+          />
         </Panel>
 
         <Panel
@@ -494,6 +490,7 @@ export function SiteEditor({
         role="region"
         aria-label="Draft actions"
         data-testid="draft-bar"
+        data-sticky-bar
         className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 rounded-card border border-border-hairline bg-surface p-3 shadow-ambient-sm sm:p-4 lg:bottom-4"
       >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -530,6 +527,28 @@ export function SiteEditor({
           </div>
         </div>
       </div>
+
+      <section
+        id="site-panel-photos"
+        aria-labelledby="site-panel-photos-title"
+        hidden={active !== "photos"}
+        className="space-y-4"
+      >
+        <div className="space-y-1">
+          <h3
+            id="site-panel-photos-title"
+            tabIndex={-1}
+            className="font-serif text-headline-sm focus-visible:outline-offset-4"
+          >
+            Photos
+          </h3>
+          <p className="text-body-md text-ink-muted">
+            A cover photo and, if you like, one for your story. Each saves on its own, stays private
+            until you publish, and needs a description and your word that you can use it.
+          </p>
+        </div>
+        {photos}
+      </section>
 
       <section
         id="site-panel-appearance"

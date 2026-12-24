@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { memberPhotoSource, toPublicPhoto } from "@/domain/website/photo";
 import type { PublicSite } from "@/domain/website/site";
 import { GuestThemeScope } from "@/components/theme/guest-theme-scope";
 import { SiteView } from "@/features/website/site-view";
@@ -65,6 +66,12 @@ export default async function WebsitePreviewPage({ params }: { params: Promise<{
       ];
     }),
     ...(hotels.length > 0 && { hotels }),
+    ...(Object.keys(site.photos).length > 0 && {
+      photos: {
+        ...(site.photos.cover && { cover: toPublicPhoto(site.photos.cover) }),
+        ...(site.photos.story && { story: toPublicPhoto(site.photos.story) }),
+      },
+    }),
   };
   return (
     <div>
@@ -80,6 +87,8 @@ export default async function WebsitePreviewPage({ params }: { params: Promise<{
       <GuestThemeScope theme={guestTheme} className="min-h-0 rounded-card">
         <SiteView
           site={preview}
+          stickyMenu={false}
+          photoSource={memberPhotoSource(wid)}
           banner="Draft preview. Only you can see this page. Nothing here is public until you publish."
         />
       </GuestThemeScope>

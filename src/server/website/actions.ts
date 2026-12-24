@@ -1,13 +1,30 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { GUEST_THEMES, GUEST_THEME_LABELS } from "@/domain/display/theme";
 import { parseGuestTitle } from "@/domain/events/guest-event";
+import {
+  isPhotoRights,
+  parseAlt,
+  PHOTO_SLOTS,
+  PHOTO_SLOT_LABELS,
+  readDraftPhotos,
+} from "@/domain/website/photo";
 import { LIMITS, parseSiteForm, validateSlug } from "@/domain/website/site";
+import { createRateLimiter } from "@/server/links/rate-limit";
 import { ForbiddenError, requireCapability } from "@/server/auth/workspace-guard";
 import { createUserClient } from "@/server/supabase/server";
 import { friendlyWebsiteError } from "./errors";
+import { processSitePhoto } from "./photo-process";
+import {
+  copyPhotosToPublished,
+  removeDraftPhoto,
+  sitePhotoStorageAvailable,
+  storeDraftPhoto,
+  sweepPublishedPhotos,
+} from "./photo-storage";
 
 export type WebsiteActionState =
   | { status: "idle" }
@@ -123,6 +140,19 @@ export async function publishSite(
   if (!slug.ok) return fail("Please check the web address.", { slug: slug.error }, values);
 
   const supabase = await createUserClient();
+  // Photos go to the published area first; the database refuses to publish until all three sizes are
+  // there, and serves them only once the snapshot names them (ADR-060).
+  const draftPhotos = await supabase
+    .from("wedding_sites")
+    .select("photos")
+    .eq("wedding_id", ids.data.workspaceId)
+    .maybeSingle();
+  if (draftPhotos.error) return fail(friendlyWebsiteError(draftPhotos.error), {}, values);
+  const photoIds = Object.values(readDraftPhotos(draftPhotos.data?.photos)).map((p) => p.id);
+  if (photoIds.length > 0) {
+    const copied = await copyPhotosToPublished(ids.data.workspaceId, photoIds);
+    if (copied) return fail(copied, {}, values);
+  }
   const { error } = await supabase.rpc("publish_site", {
     p_wedding: ids.data.workspaceId,
     p_expected_version: ids.data.version,
@@ -134,6 +164,8 @@ export async function publishSite(
       ? fail(message, { slug: "That address is taken." }, values)
       : fail(message, {}, values);
   }
+  // A replaced or removed photo's published copy is no longer named by the page: delete it.
+  await sweepPublishedPhotos(ids.data.workspaceId, photoIds);
   refresh(ids.data.workspaceId);
   return { status: "ok", message: "Published. Your website is now public." };
 }
@@ -159,6 +191,8 @@ export async function unpublishSite(
     p_expected_version: ids.data.version,
   });
   if (error) return fail(friendlyWebsiteError(error));
+  // The page already refuses these (the snapshot is gone); this removes the files too.
+  await sweepPublishedPhotos(ids.data.workspaceId, []);
   refresh(ids.data.workspaceId);
   return { status: "ok", message: "Unpublished. The public page is gone." };
 }
@@ -227,4 +261,154 @@ export async function saveGuestTheme(
     status: "ok",
     message: `Saved. Guest pages now use: ${GUEST_THEME_LABELS[parsed.data.theme]}.`,
   };
+}
+
+// ---------------------------------------------------------------- photos (RF-04B, ADR-060)
+const photoLimiter = createRateLimiter(12, 10 * 60_000);
+// Errors that prove nothing was committed, so the files just stored can be deleted.
+const NOT_COMMITTED = ["22023", "28000", "42501", "55000"];
+
+const photoFields = z.object({
+  workspaceId: uuid,
+  version,
+  slot: z.enum(PHOTO_SLOTS),
+});
+
+/**
+ * Adds, replaces, or changes the alt text of one of the website's photos. The upload is decoded and
+ * re-encoded (metadata dropped) and only the three resulting sizes are kept, privately. Alt text
+ * and a rights answer are required for a new photo; changing only the alt text needs no new file.
+ */
+export async function saveSitePhoto(
+  _: WebsiteActionState,
+  form: FormData,
+): Promise<WebsiteActionState> {
+  const values = readValues(form);
+  const ids = photoFields.safeParse({
+    workspaceId: form.get("workspaceId"),
+    version: form.get("version"),
+    slot: form.get("slot"),
+  });
+  if (!ids.success) return fail(RELOAD, {}, values);
+  const { workspaceId, slot } = ids.data;
+  const denied = await authorize(workspaceId);
+  if (denied) return denied;
+  const access = await requireCapability(workspaceId, "plan.edit");
+
+  const alt = parseAlt(values.alt ?? "");
+  if (!alt.ok) return fail("Please check the highlighted details.", { alt: alt.error }, values);
+  if (!sitePhotoStorageAvailable()) {
+    return fail(
+      "Photo uploads aren't set up on this server yet, so nothing was saved. The owner needs to configure private storage.",
+      {},
+      values,
+    );
+  }
+
+  const supabase = await createUserClient();
+  const site = await supabase
+    .from("wedding_sites")
+    .select("photos")
+    .eq("wedding_id", workspaceId)
+    .maybeSingle();
+  if (site.error) return fail(friendlyWebsiteError(site.error), {}, values);
+  if (!site.data) {
+    return fail("Save the draft once, then add photos.", {}, values);
+  }
+  const current = readDraftPhotos(site.data.photos)[slot];
+
+  const file = form.get("photo");
+  const hasFile = file instanceof File && file.size > 0;
+
+  // Only the words changed: keep the stored photo and its rights answer.
+  if (!hasFile) {
+    if (!current) {
+      return fail(
+        "Please check the highlighted details.",
+        { photo: "Choose a photo to upload." },
+        values,
+      );
+    }
+    const { error } = await supabase.rpc("set_site_photo", {
+      p_wedding: workspaceId,
+      p_expected_version: ids.data.version,
+      p_slot: slot,
+      p_photo: current.id,
+      p_alt: alt.alt,
+      p_rights: current.rights,
+      p_width: current.width,
+      p_height: current.height,
+    });
+    if (error) return fail(friendlyWebsiteError(error), {}, values);
+    refresh(workspaceId);
+    return { status: "ok", message: `${PHOTO_SLOT_LABELS[slot]} description saved.` };
+  }
+
+  const rights = values.rights ?? "";
+  if (!isPhotoRights(rights)) {
+    return fail(
+      "Please check the highlighted details.",
+      { rights: "Tell us you may use this photo." },
+      values,
+    );
+  }
+  if (!photoLimiter.take(access.user.id)) {
+    return fail("Please wait a few minutes before uploading more photos.", {}, values);
+  }
+
+  const processed = await processSitePhoto(new Uint8Array(await file.arrayBuffer()), file.type);
+  if (!processed.ok) {
+    return fail("This photo can't be used.", { photo: processed.reason }, values);
+  }
+  const photoId = randomUUID();
+  const stored = await storeDraftPhoto(workspaceId, photoId, processed.photo.files);
+  if (stored) return fail(stored, {}, values);
+
+  const { data: retired, error } = await supabase.rpc("set_site_photo", {
+    p_wedding: workspaceId,
+    p_expected_version: ids.data.version,
+    p_slot: slot,
+    p_photo: photoId,
+    p_alt: alt.alt,
+    p_rights: rights,
+    p_width: processed.photo.width,
+    p_height: processed.photo.height,
+  });
+  if (error) {
+    // An interrupted response can hide a commit, so delete only when the database refused.
+    if (NOT_COMMITTED.includes(error.code)) await removeDraftPhoto(workspaceId, photoId);
+    return fail(friendlyWebsiteError(error), {}, values);
+  }
+  if (retired) await removeDraftPhoto(workspaceId, retired);
+  refresh(workspaceId);
+  return {
+    status: "ok",
+    message: `${PHOTO_SLOT_LABELS[slot]} saved. It goes public when you publish.`,
+  };
+}
+
+/** Takes a photo off the draft and deletes its private copies. A live page keeps showing it until you publish again. */
+export async function removeSitePhoto(
+  _: WebsiteActionState,
+  form: FormData,
+): Promise<WebsiteActionState> {
+  const ids = photoFields.safeParse({
+    workspaceId: form.get("workspaceId"),
+    version: form.get("version"),
+    slot: form.get("slot"),
+  });
+  if (!ids.success) return fail(RELOAD);
+  const { workspaceId, slot } = ids.data;
+  const denied = await authorize(workspaceId);
+  if (denied) return denied;
+  const supabase = await createUserClient();
+  const { data: removed, error } = await supabase.rpc("remove_site_photo", {
+    p_wedding: workspaceId,
+    p_expected_version: ids.data.version,
+    p_slot: slot,
+  });
+  if (error) return fail(friendlyWebsiteError(error));
+  if (removed) await removeDraftPhoto(workspaceId, removed);
+  refresh(workspaceId);
+  return { status: "ok", message: `${PHOTO_SLOT_LABELS[slot]} removed.` };
 }

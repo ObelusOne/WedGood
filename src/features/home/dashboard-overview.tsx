@@ -3,6 +3,7 @@ import { CalendarDays, ChevronRight, MapPin, type LucideIcon } from "lucide-reac
 import Link from "next/link";
 import { Ornament } from "@/components/ui/ornament";
 import { heroCountdown } from "@/domain/home/hero";
+import { photoAttributes, publicPhotoSource, type PublicPhoto } from "@/domain/website/photo";
 
 export function DashboardHero({
   name,
@@ -11,6 +12,7 @@ export function DashboardHero({
   location,
   days,
   settings,
+  photo,
 }: {
   name: string;
   /** "Alex & Sam", when the wedding's name doesn't already say it (RF-05B). */
@@ -19,13 +21,37 @@ export function DashboardHero({
   location?: string | null;
   days: number | null;
   settings?: { href: string; label: string };
+  /** The website's published cover photo, with the site's address (RF-04B). */
+  photo?: { slug: string; photo: PublicPhoto } | null;
 }) {
   const countdown = heroCountdown(days);
+  const picture = photo
+    ? photoAttributes(
+        publicPhotoSource(photo.slug),
+        photo.photo,
+        "(min-width: 1024px) 720px, 100vw",
+      )
+    : null;
   return (
     // Not a card (RF-02B): the wedding's name is the page heading. Phones: name and facts, then the
     // countdown and the details link share one row (RD-03A). Wider: the countdown sits to the right,
     // set off by a thin line.
     <header className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-8">
+      {picture && (
+        // The couple's own photo, a fixed-height band so the page never jumps as it loads. It
+        // carries their description; it is not decoration.
+        <figure className="col-span-2 mb-3 h-36 overflow-hidden rounded-card border border-border-hairline sm:h-48">
+          {/* A plain img: the files are already sized and served by the website's public photo route. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            {...picture}
+            alt={picture.alt}
+            loading="eager"
+            decoding="async"
+            className="size-full object-cover object-[50%_35%]"
+          />
+        </figure>
+      )}
       <div className="col-span-2 min-w-0 sm:col-span-1 sm:row-start-1">
         {partners && (
           <p className="text-label-lg font-semibold tracking-wide text-ink-muted wrap-anywhere">

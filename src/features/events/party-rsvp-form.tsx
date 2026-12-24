@@ -7,6 +7,7 @@ import { StepHeading } from "@/components/ui/stepper";
 import { TextField } from "@/components/ui/text-field";
 import { formatEventDate } from "@/domain/events/event";
 import { confirmationTone } from "@/domain/events/guest-event";
+import { confirmationPhoto } from "@/domain/website/photo";
 import { greetingNames } from "@/domain/guests/rsvp-greeting";
 import {
   buildPartySubmission,
@@ -253,6 +254,7 @@ export function PartyRsvpForm({ token, initial }: { token: string; initial: Rsvp
         attended={view.events.filter(attendingIn).map(confirmedEvent)}
         missed={missedAt.map((e) => e.event.name)}
         siteHref={siteHref}
+        photo={confirmationPhoto(view.siteSlug, view.coverPhoto)}
       >
         <ReviewSections facts={facts} draft={draft} byId={byId} mode="saved" />
         {removed.length > 0 && (

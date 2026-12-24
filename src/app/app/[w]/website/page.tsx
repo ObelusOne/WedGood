@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardTitle } from "@/components/ui/card";
 import { publicationState, publicPath, suggestSlug } from "@/domain/website/site";
 import { GUEST_THEME_LABELS } from "@/domain/display/theme";
 import {
@@ -12,6 +11,8 @@ import {
 } from "@/features/website/website-forms";
 import { AudienceReviewView, ContentReviewView } from "@/features/website/publication-review";
 import { SiteEditor } from "@/features/website/site-editor";
+import { SitePhotos } from "@/features/website/site-photos";
+import { sitePhotoStorageAvailable } from "@/server/website/photo-storage";
 import { SiteWorkspace } from "@/features/website/site-workspace";
 import { isSectionId, reviewPublication } from "@/domain/website/review";
 import { loadGuestTheme } from "@/server/theme/guest-theme";
@@ -22,6 +23,7 @@ import { loadSite } from "@/server/website/queries";
 import { lodgingEnabled } from "@/server/lodging/flag";
 import { loadLodgingHotels } from "@/server/lodging/queries";
 import { emptyDraft } from "@/domain/website/site";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 
 export const metadata: Metadata = { title: "Guest website" };
 
@@ -49,18 +51,13 @@ export default async function WebsitePage({
 
   if (!hasCapability(access, "plan.edit") || !hasCapability(access, "guests.manage")) {
     return (
-      <div className="max-w-3xl space-y-4">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Guest website
-        </h1>
-        <Card>
-          <p className="text-body-md">
-            The guest website is managed by the workspace owner and partner, and by planners they
-            have given both Guests and Plan access. You can ask them to share the link once it is
-            published.
-          </p>
-        </Card>
-      </div>
+      <PageTemplate kind="reading" header={<PageHeader title="Guest website" />}>
+        <p className="text-body-md">
+          The guest website is managed by the workspace owner and partner, and by planners they have
+          given both Guests and Plan access. You can ask them to share the link once it is
+          published.
+        </p>
+      </PageTemplate>
     );
   }
 
@@ -121,30 +118,33 @@ export default async function WebsitePage({
   );
 
   return (
-    <div className="max-w-3xl space-y-8">
-      <header className="workspace-page-summary space-y-2">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Guest website
-        </h1>
-        <p className="text-body-lg text-ink-muted">
-          Private until you publish. Guests only see what you write here.
-        </p>
-        <p className="flex flex-wrap items-center gap-3" aria-live="polite">
-          <Badge tone={tone}>{label}</Badge>
-          {site?.published && site.slug && (
-            <Link
-              href={publicPath(site.slug)}
-              className={`${link} inline-flex min-h-11 items-center`}
-            >
-              Open public page
-            </Link>
-          )}
-        </p>
-      </header>
-
+    <PageTemplate
+      kind="reading"
+      header={
+        <PageHeader
+          title="Guest website"
+          detail="Private until you publish. Guests only see what you write here."
+          meta={
+            <p className="flex flex-wrap items-center gap-3" aria-live="polite">
+              <Badge tone={tone}>{label}</Badge>
+              {site?.published && site.slug && (
+                <Link
+                  href={publicPath(site.slug)}
+                  className={`${link} inline-flex min-h-11 items-center`}
+                >
+                  Open public page
+                </Link>
+              )}
+            </p>
+          }
+        />
+      }
+    >
       <SiteWorkspace>
-        <Card as="section" aria-labelledby="site-edit" className="space-y-4">
-          <CardTitle id="site-edit">Write the page</CardTitle>
+        <section aria-labelledby="site-edit" className="space-y-4">
+          <h2 id="site-edit" className="font-serif text-headline-sm">
+            Write the page
+          </h2>
           <SiteEditor
             workspaceId={wid}
             version={version}
@@ -156,16 +156,25 @@ export default async function WebsitePage({
             dateNotice={dateDiffers ? { href: `${base}/settings/event` } : null}
             initialSection={initialSection}
             appearance={appearance}
+            photos={
+              <SitePhotos
+                workspaceId={wid}
+                version={version}
+                photos={site?.photos ?? {}}
+                saved={site !== null}
+                storageReady={sitePhotoStorageAvailable()}
+              />
+            }
           />
-        </Card>
+        </section>
 
         {site ? (
           <>
-            <Card as="section" aria-labelledby="site-publish" className="space-y-5">
+            <section aria-labelledby="site-publish" className="space-y-5">
               <div className="space-y-1">
-                <CardTitle id="site-publish">
+                <h2 id="site-publish" className="font-serif text-headline-sm">
                   {site.published ? "Publication" : "Publish"}
-                </CardTitle>
+                </h2>
                 <p className="text-body-md text-ink-muted">
                   Publishing copies the saved draft to the public page. Review who will see what,
                   then what it says.
@@ -203,23 +212,23 @@ export default async function WebsitePage({
                   </p>
                 </>
               )}
-            </Card>
+            </section>
 
             {site.published && (
-              <Card as="section" aria-labelledby="site-unpublish" className="space-y-3">
-                <CardTitle id="site-unpublish">Take the website down</CardTitle>
+              <section aria-labelledby="site-unpublish" className="space-y-3">
+                <h2 id="site-unpublish" className="font-serif text-headline-sm">
+                  Take the website down
+                </h2>
                 <UnpublishForm workspaceId={wid} version={version} />
-              </Card>
+              </section>
             )}
           </>
         ) : (
-          <Card>
-            <p className="text-body-md">
-              Save your first draft to unlock the preview and publishing.
-            </p>
-          </Card>
+          <p className="text-body-md text-ink-muted">
+            Save your first draft to unlock the preview and publishing.
+          </p>
         )}
       </SiteWorkspace>
-    </div>
+    </PageTemplate>
   );
 }

@@ -1767,14 +1767,14 @@ isOneToOne: false
                   ]
                 },"wedding_sites": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"draft": NonNullable<Json>,"draft_rev": number,"id": string,"published": Json | null,"published_at": string | null,"published_draft_rev": number | null,"slug": string | null,"updated_at": string,"version": number,"wedding_id": string
+                    "created_at": string,"created_by": string | null,"draft": NonNullable<Json>,"draft_rev": number,"id": string,"photos": NonNullable<Json>,"published": Json | null,"published_at": string | null,"published_draft_rev": number | null,"slug": string | null,"updated_at": string,"version": number,"wedding_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"draft": NonNullable<Json>,"draft_rev"?: number,"id"?: string,"published"?: Json | null,"published_at"?: string | null,"published_draft_rev"?: number | null,"slug"?: string | null,"updated_at"?: string,"version"?: number,"wedding_id": string
+                    "created_at"?: string,"created_by"?: string | null,"draft": NonNullable<Json>,"draft_rev"?: number,"id"?: string,"photos"?: NonNullable<Json>,"published"?: Json | null,"published_at"?: string | null,"published_draft_rev"?: number | null,"slug"?: string | null,"updated_at"?: string,"version"?: number,"wedding_id": string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"draft"?: NonNullable<Json>,"draft_rev"?: number,"id"?: string,"published"?: Json | null,"published_at"?: string | null,"published_draft_rev"?: number | null,"slug"?: string | null,"updated_at"?: string,"version"?: number,"wedding_id"?: string
+                    "created_at"?: string,"created_by"?: string | null,"draft"?: NonNullable<Json>,"draft_rev"?: number,"id"?: string,"photos"?: NonNullable<Json>,"published"?: Json | null,"published_at"?: string | null,"published_draft_rev"?: number | null,"slug"?: string | null,"updated_at"?: string,"version"?: number,"wedding_id"?: string
                   }
                   Relationships: [
                     {
@@ -2107,6 +2107,9 @@ isOneToOne: true
 "public_site_invite_view":
 { Args: { "p_client": string,"p_slug": string,"p_token_hash": string }; Returns: Json
                            },
+"public_site_photo":
+{ Args: { "p_photo": string,"p_slug": string }; Returns: string
+                           },
 "public_site_view":
 { Args: { "p_slug": string }; Returns: Json
                            },
@@ -2177,6 +2180,9 @@ isOneToOne: true
                            },
 "remove_shuttle_run":
 { Args: { "p_expected_version": number,"p_run": string,"p_wedding": string }; Returns: number
+                           },
+"remove_site_photo":
+{ Args: { "p_expected_version": number,"p_slot": string,"p_wedding": string }; Returns: string
                            },
 "rename_region":
 { Args: { "p_expected_version": number,"p_id": string,"p_name": string,"p_wedding": string }; Returns: number
@@ -2295,6 +2301,9 @@ isOneToOne: true
 "set_share_guest_totals":
 { Args: { "p_enabled": boolean,"p_wedding": string }; Returns: boolean
                            },
+"set_site_photo":
+{ Args: { "p_alt": string,"p_expected_version": number,"p_height": number,"p_photo": string,"p_rights": string,"p_slot": string,"p_wedding": string,"p_width": number }; Returns: string
+                           },
 "set_table_captain":
 { Args: { "p_guest"?: string,"p_table": string,"p_wedding": string }; Returns: undefined
                            },
@@ -2309,6 +2318,12 @@ isOneToOne: true
                            },
 "set_wedding_need":
 { Args: { "p_expected_version": number,"p_need": string,"p_note"?: string,"p_status"?: string,"p_wedding": string }; Returns: number
+                           },
+"site_cover_photo":
+{ Args: { "p_wedding": string }; Returns: Json
+                           },
+"site_draft_photo_prefix":
+{ Args: { "p_photo": string,"p_wedding": string }; Returns: string
                            },
 "swap_guest_seats":
 { Args: { "p_guest_a": string,"p_guest_b": string,"p_layout": string,"p_wedding": string }; Returns: undefined

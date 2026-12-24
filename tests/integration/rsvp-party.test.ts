@@ -117,7 +117,13 @@ type PEvent = {
     isPlusOne: boolean;
   }[];
 };
-type PView = { workspaceId: string; weddingName: string; label: string; events: PEvent[] };
+type PView = {
+  workspaceId: string;
+  weddingName: string;
+  label: string;
+  coverPhoto?: unknown;
+  events: PEvent[];
+};
 
 async function partyView(raw: string, c = client()) {
   const r = await adminClient().rpc("rsvp_party_view", { p_token_hash: sha(raw), p_client: c });
@@ -198,6 +204,8 @@ describe("creating a party link", () => {
     expect(s.v.label).toBe("The Examples");
     expect(s.v.events.map((e) => e.event.name).sort()).toEqual(["Ceremony", "Reception"]);
     for (const e of s.v.events) {
+      // The cover photo belongs to the page, once; it is not repeated inside each event.
+      expect(e).not.toHaveProperty("coverPhoto");
       expect(e.members.map((m) => m.name)).toEqual(["Ada Example", "Bo Example"]);
     }
     expect(s.rec.mealOptions.map((m) => m.name)).toEqual(["Chicken"]);
@@ -205,8 +213,10 @@ describe("creating a party link", () => {
     const text = JSON.stringify(s.v);
     expect(text).not.toMatch(/email|phone|address|token|household/i);
     // workspaceId is stripped by the server before anything reaches the guest.
-    // RF-03: the guest page title and the published site's slug are the only keys added.
+    // RF-03: the guest page title and the published site's slug are the keys added; RF-04B adds the
+    // published cover photo (null here: no photo, so the key is present and empty).
     expect(Object.keys(s.v).sort()).toEqual([
+      "coverPhoto",
       "events",
       "guestTitle",
       "label",
@@ -214,6 +224,7 @@ describe("creating a party link", () => {
       "weddingName",
       "workspaceId",
     ]);
+    expect(s.v.coverPhoto).toBeNull();
     // An audit row without names.
     const audit = await q<{ safe_changes: unknown }>(
       "select safe_changes from public.audit_events where wedding_id=$1 and action='invitation_party.created'",

@@ -8,6 +8,7 @@ import type { SiteDraft } from "./site";
 
 export const SITE_SECTIONS = [
   { id: "basics", label: "Basics" },
+  { id: "photos", label: "Photos" },
   { id: "events", label: "Events" },
   { id: "travel", label: "Travel" },
   { id: "story", label: "Story" },

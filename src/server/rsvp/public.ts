@@ -12,6 +12,17 @@ import { publicGuestTheme } from "@/server/theme/guest-theme";
 import { addToCalendarEnabled, formBuilderEnabled, guestDetailsEnabled } from "./flags";
 
 const status = z.enum(["pending", "accepted", "declined"]);
+// RF-04B: the published website's cover photo (id, alt text, size), or null. Nothing else about it.
+const coverPhoto = z
+  .object({
+    id: z.uuid(),
+    alt: z.string().min(1).max(200),
+    w: z.number().int().min(1).max(10000),
+    h: z.number().int().min(1).max(10000),
+  })
+  .transform((p) => ({ id: p.id, alt: p.alt, width: p.w, height: p.h }))
+  .nullable()
+  .default(null);
 // UX-11: the published version of the couple's questions, or null. Questions are re-checked with
 // the domain parser; a malformed definition fails the whole view rather than half-rendering.
 const formSchema = z
@@ -40,6 +51,7 @@ export const rsvpViewSchema = z.object({
   // the published guest website's slug (RF-03A, RF-03C, ADR-057).
   guestTitle: z.string().nullable().default(null),
   siteSlug: z.string().nullable().default(null),
+  coverPhoto,
   label: z.string(),
   version: z.number().int(),
   deadline: z.string().nullable(),
@@ -153,6 +165,7 @@ const partyEventSchema = rsvpViewSchema
     label: true,
     guestTitle: true,
     siteSlug: true,
+    coverPhoto: true,
   })
   .extend({ invitationId: z.string() });
 export const rsvpPartyViewSchema = z.object({
@@ -160,6 +173,7 @@ export const rsvpPartyViewSchema = z.object({
   weddingName: z.string(),
   guestTitle: z.string().nullable().default(null),
   siteSlug: z.string().nullable().default(null),
+  coverPhoto,
   label: z.string(),
   events: z.array(partyEventSchema).max(12),
 });

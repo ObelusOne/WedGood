@@ -9,6 +9,7 @@ import {
   type GuestPlace,
 } from "@/domain/events/guest-event";
 import { buttonClasses } from "@/components/ui/button";
+import { photoAspect, type confirmationPhoto } from "@/domain/website/photo";
 
 export type ConfirmedEvent = {
   key: string;
@@ -36,6 +37,7 @@ export function RsvpConfirmation({
   attended,
   missed,
   siteHref,
+  photo = null,
   children,
 }: {
   tone: ConfirmationTone;
@@ -45,10 +47,26 @@ export function RsvpConfirmation({
   missed: readonly string[];
   /** The published guest website, when there is one. */
   siteHref: string | null;
+  /** The couple's published cover photo, when they have one (RF-04B). */
+  photo?: ReturnType<typeof confirmationPhoto>;
   children: ReactNode;
 }) {
   return (
     <section className="space-y-6">
+      {photo && (
+        <figure className="overflow-hidden rounded-card border border-border-hairline">
+          {/* A plain img: the files are already sized and served by the guest website's photo route. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            {...photo}
+            alt={photo.alt}
+            loading="eager"
+            decoding="async"
+            style={{ aspectRatio: Math.min(Math.max(photoAspect(photo), 1.4), 2.1) }}
+            className="block h-auto w-full object-cover object-[50%_35%]"
+          />
+        </figure>
+      )}
       <div className="space-y-2">
         <StepHeading title={HEADINGS[tone]} focusKey={focusKey} size="lg" />
         <p className="text-body-lg text-ink">

@@ -30,6 +30,7 @@ import { buildJourney, permittedJourney } from "@/domain/home/journey";
 import { JourneyStrip } from "@/features/home/journey-strip";
 import { ReplyMilestones } from "@/features/home/reply-milestones";
 import { loadJourneyInput } from "@/server/home/journey";
+import { loadHomeCover } from "@/server/website/queries";
 import {
   DashboardHero,
   DashboardMetric,
@@ -42,7 +43,7 @@ const linkClass =
 export default async function WorkspaceHomePage({ params }: { params: Promise<{ w: string }> }) {
   const access = await requireWorkspace((await params).w);
   const canManageGuests = hasCapability(access, "guests.manage");
-  const [s, tasks, counts, events, attention, demand, deadlines, budgetInputs, facts] =
+  const [s, tasks, counts, events, attention, demand, deadlines, budgetInputs, facts, cover] =
     await Promise.all([
       loadWeddingSettings(access.wedding.id),
       loadTasks(access.wedding.id),
@@ -59,6 +60,8 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
       loadBudgetInputs(access.wedding.id),
       // What the data says about progress, so a task that looks done isn't called late (RF-01C).
       loadProgressFacts(access),
+      // The website's published cover photo, if there is one (RF-04B).
+      loadHomeCover(access.wedding.id),
     ]);
   const replyStrip = buildReplyStrip(
     events.map((e) => ({
@@ -202,6 +205,7 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
           date={date ? formatDateOnly(date) : null}
           location={s.location}
           days={days}
+          photo={cover}
           settings={{
             href: eventSettings,
             label: canSettings ? "Edit event details" : "View event details",

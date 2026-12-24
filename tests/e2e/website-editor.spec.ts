@@ -104,9 +104,18 @@ test("one draft across sections: dirty state, nothing lost, and an invalid secti
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/app/${wedding}/website`);
 
-  // Seven named sections, Basics first, with Save draft in reach and Preview waiting on a first save.
+  // Eight named sections, Basics first, with Save draft in reach and Preview waiting on a first save.
   const names = (await sections(page).getByRole("button").allInnerTexts()).map((t) => t.trim());
-  expect(names).toEqual(["Basics", "Events", "Travel", "Story", "FAQs", "Registry", "Appearance"]);
+  expect(names).toEqual([
+    "Basics",
+    "Photos",
+    "Events",
+    "Travel",
+    "Story",
+    "FAQs",
+    "Registry",
+    "Appearance",
+  ]);
   await expect(sections(page).getByRole("button", { name: "Basics" })).toHaveAttribute(
     "aria-current",
     "true",

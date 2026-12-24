@@ -34,6 +34,7 @@ import {
   type StepProblem,
 } from "@/domain/guests/rsvp-steps";
 import { confirmationTone } from "@/domain/events/guest-event";
+import { confirmationPhoto } from "@/domain/website/photo";
 import { greetingNames } from "@/domain/guests/rsvp-greeting";
 import { submitRsvp, type RsvpActionState } from "@/server/rsvp/actions";
 import type { RsvpView } from "@/server/rsvp/public";
@@ -227,6 +228,7 @@ export function RsvpForm({ token, initial }: { token: string; initial: RsvpView 
         attended={attending ? [eventFacts] : []}
         missed={[]}
         siteHref={siteHref}
+        photo={confirmationPhoto(view.siteSlug, view.coverPhoto)}
       >
         <Summary lines={reviewLines(view, draft, "saved")} />
         {removed.length > 0 && (

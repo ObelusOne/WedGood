@@ -6,6 +6,14 @@ import { createAdminClient } from "@/server/supabase/admin";
 import { clientKey, tokenDigest } from "@/server/rsvp/public";
 
 const text = z.string().max(5000);
+const publicPhotoSchema = z
+  .object({
+    id: z.uuid(),
+    alt: z.string().min(1).max(200),
+    w: z.number().int().min(1).max(10000),
+    h: z.number().int().min(1).max(10000),
+  })
+  .transform((p) => ({ id: p.id, alt: p.alt, width: p.w, height: p.h }));
 const publicSiteSchema = z.object({
   template: z.enum(TEMPLATES),
   title: text,
@@ -59,6 +67,10 @@ const publicSiteSchema = z.object({
       }),
     )
     .optional(),
+  // RF-04B: only an id, alt text and size per photo. The rights answer and storage paths never leave the database.
+  photos: z
+    .object({ cover: publicPhotoSchema.optional(), story: publicPhotoSchema.optional() })
+    .optional(),
   invitation: z.object({ label: text }).optional(),
 });
 
@@ -109,6 +121,13 @@ export function toPublicSite(data: unknown): PublicSite | null {
               }),
           })),
         })),
+      }),
+    ...(s.photos !== undefined &&
+      (s.photos.cover !== undefined || s.photos.story !== undefined) && {
+        photos: {
+          ...(s.photos.cover !== undefined && { cover: s.photos.cover }),
+          ...(s.photos.story !== undefined && { story: s.photos.story }),
+        },
       }),
     ...(s.invitation !== undefined && { invitation: { label: s.invitation.label } }),
   };

@@ -1,9 +1,12 @@
 /**
  * Pure guest-website rules (docs/01 P11, docs/10 "Public website intentionally allowlisted").
- * The site is text only: no HTML, no images, https links. Everything here decides from the input
- * alone and never requests a URL. The database re-validates the same shape, so these limits must
+ * The draft document is text only: no HTML, no images, https links. Photos (RF-04B, ADR-060) are
+ * kept beside it and described in `photo.ts`. Everything here decides from the input alone and
+ * never requests a URL. The database re-validates the same shape, so these limits must
  * stay in step with `app_private.site_draft_ok`.
  */
+
+import type { PublicPhotos } from "./photo";
 
 export const TEMPLATES = ["classic", "garden", "modern"] as const;
 export type SiteTemplate = (typeof TEMPLATES)[number];
@@ -109,6 +112,8 @@ export type PublicSite = {
     notes?: string;
   }[];
   hotels?: PublicHotel[];
+  /** The cover and story photos, when the couple published them (RF-04B). */
+  photos?: PublicPhotos;
   invitation?: { label: string };
 };
 
