@@ -34,6 +34,7 @@ import { chipLayout } from "@/domain/seating/seats";
 import { moveFloorItem } from "@/server/seating/actions";
 import { SeatCardBody, TableCardBody } from "./floor-cards";
 import { SeatFocusContext } from "./seat-focus";
+import { InfoNote } from "@/components/ui/info-note";
 
 export type FloorTableNode = {
   id: string;
@@ -370,7 +371,7 @@ export function FloorPlan({
         role="region"
         aria-label="Floor plan (scrolls sideways when zoomed in)"
         tabIndex={0}
-        className="max-h-[75dvh] overflow-auto rounded-card border border-border-hairline bg-surface-sunken"
+        className="scroll-region max-h-[75dvh] overflow-auto rounded-card border border-border-hairline bg-surface-sunken"
       >
         <div
           ref={boxRef}
@@ -558,8 +559,11 @@ export function FloorPlan({
         {announcement}
       </p>
       <p className="text-body-sm text-ink-muted">
-        A sketch to plan with. It is not to scale and is not a safety, aisle-width or venue
-        clearance check.
+        A sketch to plan with, not to scale.
+        <InfoNote label="What this sketch is not">
+          It is not a safety, aisle-width or venue clearance check. Ask your venue before you rely
+          on the layout.
+        </InfoNote>
       </p>
     </div>
   );

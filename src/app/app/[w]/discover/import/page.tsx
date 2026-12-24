@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Card } from "@/components/ui/card";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { CandidateImportWizard } from "@/features/discover/import-wizard";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadWeddingSettings } from "@/server/workspace/queries";
@@ -18,34 +18,27 @@ export default async function ImportCandidatesPage({
   const wid = access.wedding.id;
   const base = `/app/${wid}`;
   const { kind } = await searchParams;
-  const heading = (
-    <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-      Import venues and vendors
-    </h1>
-  );
   if (!hasCapability(access, "vendors.manage")) {
     return (
-      <div className="max-w-3xl space-y-4">
-        {heading}
-        <Card>
-          <p className="text-body-md">
-            Importing venues and vendors is limited to people who can change them. Ask the workspace
-            owner.
-          </p>
-        </Card>
-      </div>
+      <PageTemplate kind="reading" header={<PageHeader title="Import venues and vendors" />}>
+        <p className="text-body-md">
+          Importing venues and vendors is limited to people who can change them. Ask the workspace
+          owner.
+        </p>
+      </PageTemplate>
     );
   }
   const settings = await loadWeddingSettings(wid);
   return (
-    <div className="max-w-4xl space-y-8">
-      <header className="workspace-page-summary space-y-2">
-        {heading}
-        <p className="max-w-2xl text-body-lg text-ink-muted">
-          Bring in your shortlist from a spreadsheet. You’ll match its columns and check every row
-          before anything is saved.
-        </p>
-      </header>
+    <PageTemplate
+      kind="reading"
+      header={
+        <PageHeader
+          title="Import venues and vendors"
+          detail="Bring in your shortlist from a spreadsheet. You’ll match its columns and check every row before anything is saved."
+        />
+      }
+    >
       <CandidateImportWizard
         workspaceId={wid}
         kind={kind === "venue" || kind === "vendor" ? kind : null}
@@ -54,6 +47,6 @@ export default async function ImportCandidatesPage({
         venuesHref={`${base}/discover/venues`}
         vendorsHref={`${base}/discover/vendors`}
       />
-    </div>
+    </PageTemplate>
   );
 }

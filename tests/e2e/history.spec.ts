@@ -152,7 +152,7 @@ test("a guest with no changes sees an honest empty state", async ({ page }) => {
   const s = await seed(owner);
   await signInViaUi(page, owner);
   await page.goto(`/app/${s.w}/guests/${s.ada}`);
-  await expect(page.getByText("No answers have changed yet.")).toBeVisible();
+  await expect(page.getByText("No answers have changed yet")).toBeVisible();
 });
 
 test("seating keeps each finalized version and shows it as it was", async ({ page }) => {

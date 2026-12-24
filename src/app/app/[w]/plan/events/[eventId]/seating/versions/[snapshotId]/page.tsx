@@ -38,7 +38,7 @@ export default async function SeatingVersionPage({
 
   return (
     <div className="max-w-3xl space-y-6">
-      <header className="workspace-page-summary space-y-2">
+      <header className="space-y-2">
         <p className="text-body-md">
           <Link
             href={`${base}/plan/events/${eventId}/seating#versions`}

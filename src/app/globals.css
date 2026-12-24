@@ -115,8 +115,30 @@
   @apply divide-y divide-border-hairline rounded-card border border-border-hairline bg-surface;
 }
 
-@utility workspace-page-summary {
-  @apply min-w-0 rounded-card border border-border-hairline bg-surface p-5 shadow-ambient-sm sm:p-6;
+/*
+ * A scrollbar that stays on screen (RF-02C follow-up). Without styling, macOS and most phones hide
+ * the bar until you scroll, so a wide table gives no sign that it moves sideways. A styled bar is
+ * always drawn, thin and in the ink colours, in both themes.
+ */
+@utility scroll-region {
+  scrollbar-width: thin;
+  scrollbar-color: --theme(--color-ink-muted) --theme(--color-surface-sunken);
+
+  &::-webkit-scrollbar {
+    height: 12px;
+    width: 12px;
+  }
+  &::-webkit-scrollbar-track {
+    background: --theme(--color-surface-sunken);
+  }
+  &::-webkit-scrollbar-thumb {
+    background: --theme(--color-ink-muted);
+    border-radius: 999px;
+    border: 3px solid --theme(--color-surface-sunken);
+  }
+  &::-webkit-scrollbar-thumb:hover {
+    background: --theme(--color-ink);
+  }
 }
 
 @utility tool-nav {
@@ -237,4 +259,53 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Focus mode on a working canvas (RF-06C, components/shell/focus-mode.tsx): the app's masthead,
+   sidebar, trail and bottom bar step aside, and the content takes the full width. */
+html[data-focus-mode] [data-shell-chrome] {
+  display: none !important;
+}
+html[data-focus-mode] [data-shell-grid] {
+  grid-template-columns: minmax(0, 1fr);
+}
+html[data-focus-mode] [data-shell-content] {
+  max-width: none;
+}
+html[data-focus-mode] #main {
+  padding-bottom: 2rem;
+}
+
+/* Focus is never hidden under the workspace's sticky masthead or the phone bar (RF-08B, WCAG
+   2.4.11): when the browser scrolls a focused control or an anchor into view, it stops clear of
+   them. Masthead and bar are each 4rem plus a 1px border; 0.5rem more keeps the focus ring
+   clear. Focus mode hides both, so it needs none. */
+html:has([data-shell-grid]) {
+  scroll-padding-top: calc(4rem + 1px + 0.5rem);
+  scroll-padding-bottom: calc(4rem + 1px + 0.5rem + env(safe-area-inset-bottom));
+}
+@media (width >= 64rem) {
+  html:has([data-shell-grid]) {
+    scroll-padding-bottom: 0.5rem;
+  }
+}
+/* A pinned Save, draft or selection bar (`data-sticky-bar`) sits 4.5rem up on phones and 1rem up
+   from 64rem. It is up to 8rem tall below 40rem, where its button takes a full row, and about
+   5.25rem above. */
+html:has([data-shell-grid]):has([data-sticky-bar]) {
+  scroll-padding-bottom: calc(4.5rem + 8rem + 0.5rem + env(safe-area-inset-bottom));
+}
+@media (width >= 40rem) {
+  html:has([data-shell-grid]):has([data-sticky-bar]) {
+    scroll-padding-bottom: calc(4.5rem + 5.25rem + 0.5rem + env(safe-area-inset-bottom));
+  }
+}
+@media (width >= 64rem) {
+  html:has([data-shell-grid]):has([data-sticky-bar]) {
+    scroll-padding-bottom: calc(1rem + 5.25rem + 0.5rem);
+  }
+}
+html[data-focus-mode]:has([data-shell-grid]) {
+  scroll-padding-top: 0.5rem;
+  scroll-padding-bottom: 0.5rem;
 }

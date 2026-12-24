@@ -10,6 +10,7 @@ import { PackageDocumentView } from "@/features/packages/package-document-view";
 import { PackageReviewCard } from "@/features/packages/package-review";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadPackage, packageChanges, packageFreshness } from "@/server/packages/queries";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 
 export const metadata: Metadata = { title: "Package" };
 
@@ -31,38 +32,45 @@ export default async function PackagePage({
   const review = reviewPackage(pkg.sections, pkg.options);
 
   return (
-    <div className="max-w-3xl space-y-6">
-      <header className="workspace-page-summary space-y-3">
-        <div className="space-y-2">
-          <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-            {pkg.title}
-          </h1>
-          <p className="text-body-md text-ink-muted">
-            {presetDef(pkg.preset).label}
-            {pkg.recipient ? ` · for ${pkg.recipient}` : ""} · made {madeOn(pkg.generatedAt)}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <FreshnessBadge state={state} />
-          <span className="text-body-sm text-ink-muted">Plan revision {pkg.revision}</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-3" data-testid="package-downloads">
-          {pkg.artifacts.map((a) => (
-            <ButtonLink
-              key={a.format}
-              href={downloadHref(base, pkg.id, a.format)}
-              variant={a.format === "pdf" ? "primary" : "outline"}
-              prefetch={false}
-            >
-              Download {a.format.toUpperCase()} ({Math.max(1, Math.round(a.bytes / 1024))} KB)
-            </ButtonLink>
-          ))}
-        </div>
-        <p className="text-body-sm text-ink-muted">
-          A downloaded file can&apos;t be taken back once you share it.
-        </p>
-      </header>
-
+    <PageTemplate
+      kind="reading"
+      header={
+        <PageHeader
+          title={pkg.title}
+          detail={
+            <>
+              {presetDef(pkg.preset).label}
+              {pkg.recipient ? ` · for ${pkg.recipient}` : ""} · made {madeOn(pkg.generatedAt)}
+            </>
+          }
+          meta={
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <FreshnessBadge state={state} />
+                <span className="text-body-sm text-ink-muted">Plan revision {pkg.revision}</span>
+              </div>
+              <p className="text-body-sm text-ink-muted">
+                A downloaded file can&apos;t be taken back once you share it.
+              </p>
+            </>
+          }
+          action={
+            <div className="flex flex-wrap items-center gap-3" data-testid="package-downloads">
+              {pkg.artifacts.map((a) => (
+                <ButtonLink
+                  key={a.format}
+                  href={downloadHref(base, pkg.id, a.format)}
+                  variant={a.format === "pdf" ? "primary" : "outline"}
+                  prefetch={false}
+                >
+                  Download {a.format.toUpperCase()} ({Math.max(1, Math.round(a.bytes / 1024))} KB)
+                </ButtonLink>
+              ))}
+            </div>
+          }
+        />
+      }
+    >
       <Card as="section" aria-labelledby="freshness" className="space-y-3">
         <CardTitle id="freshness">
           {state === "stale" ? "Your plan has changed" : "Snapshot"}
@@ -114,6 +122,6 @@ export default async function PackagePage({
           </Card>
         )}
       </section>
-    </div>
+    </PageTemplate>
   );
 }

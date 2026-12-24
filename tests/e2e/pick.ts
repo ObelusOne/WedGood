@@ -105,3 +105,19 @@ export async function openView(page: Page) {
   }
   await expect(menu).toHaveJSProperty("open", true);
 }
+
+/**
+ * Pins a workspace's saved list layout for this browser, the way choosing a default view does, so a
+ * spec can test the List without depending on the screen. Without a choice the guest list is a table
+ * on a laptop and a list on a phone (RF-07A).
+ */
+export async function pinLayout(page: Page, workspaceId: string, view: "table" | "list" | "grid") {
+  await page.context().addCookies([
+    {
+      name: `wg-view-${workspaceId}`,
+      value: view,
+      domain: "localhost",
+      path: `/app/${workspaceId}`,
+    },
+  ]);
+}

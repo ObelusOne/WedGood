@@ -246,15 +246,14 @@ test("the venue table's source cell keeps the link and checked date apart", asyn
     .getByRole("cell")
     .last();
   const link = cell.getByRole("link", { name: /dancingpines/ });
-  const checked = cell.getByText("Checked Nov 24, 2026");
+  const checked = cell.getByText("checked Nov 24, 2026");
   await expect(link).toBeVisible();
   await expect(checked).toBeVisible();
-  // One line each, the date below the link, and no overlap between them.
+  // One short line, the date after the link, and no overlap between them.
   const a = (await link.boundingBox())!;
   const b = (await checked.boundingBox())!;
   expect(a.height).toBeLessThanOrEqual(48);
-  expect(b.height).toBeLessThanOrEqual(24);
-  expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 10);
+  expect(b.x).toBeGreaterThanOrEqual(a.x + a.width - 2);
   await expect(link).toHaveAttribute("title", /dancingpines/);
   await page.screenshot({ path: "test-results/screenshots/venues-table-source.png" });
 });

@@ -148,7 +148,7 @@ export function reviewBooking(
   if (deposit > 0) {
     info(
       "deposit",
-      `Records ${money(deposit)} you've already paid${draft.depositOn ? ` on ${date(draft.depositOn)}` : ""}. Nothing is sent and no money moves.`,
+      `Records ${money(deposit)} you've already paid${draft.depositOn ? ` on ${date(draft.depositOn)}` : ""}.`,
     );
     if (moved > 0) {
       warn(
@@ -172,10 +172,7 @@ export function reviewBooking(
         info("still", `Still to pay: ${money(was)} → ${money(now)}.`);
       }
     }
-    info(
-      "history",
-      "The current version stays in the history, marked Replaced by an amendment. Nothing is sent to the vendor.",
-    );
+    info("history", "The current version stays in the history, marked Replaced by an amendment.");
   }
   if (total !== null && paid > total) {
     warn("overpaid", `Paid so far would be ${money(paid - total)} more than the total.`);

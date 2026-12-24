@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
-import { Card, CardTitle } from "@/components/ui/card";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 import { CollectionPhoto } from "@/components/ui/collection-photo";
 import { TrayButton } from "@/components/ui/tray";
 import {
@@ -134,26 +134,34 @@ export default async function EventVenuePage({
   );
 
   if (place === null) {
+    // RF-05C: one way forward. With saved venues it is choosing one; without, finding one. A member
+    // who cannot choose reads what will appear here, never a disabled button.
     return (
-      <Card as="section" aria-labelledby="where-heading" className="max-w-3xl space-y-4">
-        <CardTitle id="where-heading">Venue</CardTitle>
-        <p className="text-body-md text-ink-muted" data-testid="where-empty">
-          No place chosen yet.
-          {venueOptions.length === 0 ? " Save a venue under Vendors, then choose it here." : ""}
-        </p>
-        {canManage && (
-          <div className="flex flex-wrap gap-3">
-            {venueOptions.length > 0 && chooseTray("Choose a venue", "primary")}
-            <ButtonLink
-              href={`${base}/discover/venues`}
-              variant={venueOptions.length > 0 ? "quiet" : "outline"}
-              size="sm"
-            >
-              Find venues
-            </ButtonLink>
-          </div>
-        )}
-      </Card>
+      <div className="max-w-3xl">
+        <CollectionEmpty
+          kind="none"
+          headingLevel={2}
+          title="No venue chosen yet"
+          testId="where-empty"
+          help={
+            !canManage
+              ? "The venue and its room appear here once it is chosen."
+              : venueOptions.length === 0
+                ? "Save a venue under Vendors, then choose it here."
+                : "Pick one of your saved venues, then a space at it."
+          }
+          action={
+            canManage &&
+            (venueOptions.length > 0 ? (
+              chooseTray("Choose a venue", "primary")
+            ) : (
+              <ButtonLink href={`${base}/discover/venues`} variant="outline" size="sm">
+                Find venues
+              </ButtonLink>
+            ))
+          }
+        />
+      </div>
     );
   }
 
@@ -163,13 +171,8 @@ export default async function EventVenuePage({
       : undefined;
   const spaces = venueRow?.spaces.filter((s) => !s.archived) ?? [];
   return (
-    <div className="max-w-3xl space-y-5">
-      <Card
-        as="section"
-        aria-labelledby="where-heading"
-        className="space-y-4"
-        data-testid="where-summary"
-      >
+    <div className="max-w-3xl">
+      <section aria-labelledby="where-heading" className="space-y-4" data-testid="where-summary">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="text-label-md font-semibold text-ink-muted uppercase">Venue</p>
@@ -193,9 +196,7 @@ export default async function EventVenuePage({
           {staleVenue && (
             <p className="text-danger">This venue is no longer in your saved venues.</p>
           )}
-          {!isBooked && (
-            <p className="text-ink-muted">Tentative: it isn&apos;t booked until you record it.</p>
-          )}
+          {!isBooked && <p className="text-ink-muted">Not booked until you record the booking.</p>}
           <p className="break-words">
             <span className="font-semibold">Space: </span>
             {place.space ? (
@@ -306,7 +307,7 @@ export default async function EventVenuePage({
             </Link>
           )}
         </div>
-      </Card>
+      </section>
     </div>
   );
 }

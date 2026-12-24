@@ -260,9 +260,6 @@ export function GuaranteeCard({
           Invite guests to this event first, so there are replies to base the count on.
         </p>
       )}
-      <p className="text-body-sm text-ink-muted">
-        Nothing here is sent to the caterer, and no booking or payment changes from this card.
-      </p>
       {/* One tray for both states, always in this slot: after a lock the card flips to its locked
           view, and the tray must stay mounted so its success panel is not torn down. */}
       {canManage && (current !== null || demand.invited > 0) && (
@@ -273,8 +270,8 @@ export function GuaranteeCard({
           title={`Caterer count for ${eventName}`}
           description={
             current
-              ? "The old count stays in the history. Nothing is sent from here."
-              : "Tell the caterer a firm number. Nothing is sent from here."
+              ? "The old count stays in the history. Nothing is sent to the caterer and no booking or payment changes."
+              : "The firm number you give the caterer. Nothing is sent to them and no booking or payment changes."
           }
         >
           {form(current?.id ?? null)}

@@ -2,7 +2,9 @@
 
 import { RichNoteField } from "@/components/ui/rich-note-field";
 import { useRouter } from "next/navigation";
+import { Heart } from "lucide-react";
 import { useActionState, useState } from "react";
+import { cn } from "@/lib/cn";
 import { useTrayActionState, TrayFooter } from "@/components/ui/tray";
 import { CollectionCategoryField } from "@/components/ui/collection-category-field";
 import { Button } from "@/components/ui/button";
@@ -431,35 +433,48 @@ export function UploadImageForm({
 }
 
 // ---------------------------------------------------------------- item controls
+/**
+ * The heart in a board item's corner (RF-07F): a toggle whose name stays "Favourite: [title]" while
+ * `aria-pressed` says whether it is on, so a screen reader hears one control changing state. It
+ * shows the new state while the save is in flight; a refused save puts it back and says why.
+ */
 export function FavoriteButton({
   workspaceId,
   itemId,
   version,
   favorite,
   title,
+  className,
 }: {
   workspaceId: string;
   itemId: string;
   version: number;
   favorite: boolean;
   title: string;
+  className?: string;
 }) {
   const [state, formAction, pending] = useTrayActionState(setFavorite, idle);
+  const on = pending ? !favorite : favorite;
   return (
-    <form action={formAction} className="inline-flex flex-col">
+    <form action={formAction} className={cn("flex flex-col items-end", className)}>
       <Hidden values={{ workspaceId, itemId, version, favorite: favorite ? "false" : "true" }} />
-      <Button
+      <button
         type="submit"
-        variant="outline"
-        size="sm"
         disabled={pending}
-        aria-pressed={favorite}
-        aria-label={`${favorite ? "Remove from favourites" : "Mark as favourite"}: ${title}`}
+        aria-pressed={on}
+        aria-label={`Favourite: ${title}`}
+        className={cn(
+          "inline-flex size-11 items-center justify-center rounded-full bg-surface/90 shadow-sm ring-1 ring-border-hairline backdrop-blur-sm transition-colors hover:text-action-emphasis disabled:opacity-80",
+          on ? "text-action-emphasis" : "text-ink-muted",
+        )}
       >
-        {favorite ? "★ Favourite" : "☆ Favourite"}
-      </Button>
+        <Heart aria-hidden="true" className={cn("size-5", on && "fill-current")} />
+      </button>
       {state.status === "error" && (
-        <span role="alert" className="text-body-sm text-danger">
+        <span
+          role="alert"
+          className="mt-1 max-w-56 rounded-control bg-surface px-2 py-1 text-body-sm text-danger shadow-sm"
+        >
           {state.message}
         </span>
       )}

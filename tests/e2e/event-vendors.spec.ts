@@ -189,7 +189,10 @@ test("assign vendors from the event, then see them on the vendor, the agenda pic
   // The agenda picker puts this event's vendors first.
   await page.goto(`/app/${f.w}/plan/day-of/${f.reception}`);
   await expect(page.getByTestId("agenda-vendors")).toContainText("Lens Co");
-  const picker = page.getByLabel("Venue or vendor").last();
+  await page.getByRole("button", { name: "Add with details" }).click();
+  const picker = page
+    .getByRole("dialog", { name: "Add to the agenda" })
+    .getByLabel("Venue or vendor");
   const groups = await picker.locator("optgroup").evaluateAll((els) =>
     els.map((el) => ({
       label: el.getAttribute("label"),
@@ -307,8 +310,12 @@ test("an archived or passed vendor stays visible with its state, and can be remo
 
   // The agenda item that names the archived vendor keeps it in the picker.
   await page.goto(`/app/${f.w}/plan/day-of/${f.reception}`);
-  await page.getByText(/^Edit/).first().click();
+  await page
+    .getByRole("button", { name: /^Edit / })
+    .first()
+    .click();
   const picker = page
+    .getByRole("dialog")
     .locator("form")
     .filter({ has: page.getByRole("button", { name: "Save changes" }) })
     .getByLabel("Venue or vendor");

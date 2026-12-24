@@ -140,7 +140,7 @@ test("a venue: edit pane sections, Planning dropdown, and dates added singly and
     "available",
   );
   const dates = page.getByTestId("available-dates");
-  await expect(dates.getByText("No available dates added yet.")).toBeVisible();
+  await expect(dates.getByText("No available dates added yet")).toBeVisible();
 
   // One date from the date picker alone.
   await dates.getByLabel("Date", { exact: true }).fill("2027-06-12");
@@ -287,7 +287,12 @@ test("lists show the status and sort by it, venues and vendors alike", async ({ 
   // The other layouts carry the status too.
   await page.goto(`/app/${wedding}/discover/venues`);
   await expect(
-    page.getByRole("listitem").filter({ hasText: "Delta Dome" }).getByText("Limited availability"),
+    page
+      .getByRole("listitem")
+      .filter({ hasText: "Delta Dome" })
+      .getByText("Limited availability")
+      // A phone's short row repeats it as the row's one warning, hidden on a laptop.
+      .filter({ visible: true }),
   ).toBeVisible();
 });
 

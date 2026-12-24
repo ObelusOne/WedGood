@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 import { TrayButton } from "@/components/ui/tray";
 import { formatEventDate } from "@/domain/events/event";
 import { VendorEventsForm } from "@/features/events/vendor-links-form";
@@ -43,7 +44,7 @@ export function WorksAt({
             variant="outline"
             size="sm"
             title={`Where does ${vendorName} work?`}
-            description="Tick the events this vendor serves. Nothing is sent to them and the booking doesn't change."
+            description="Tick the events this vendor serves. Nothing is sent to them."
           >
             <VendorEventsForm
               workspaceId={workspaceId}
@@ -62,11 +63,19 @@ export function WorksAt({
         )}
       </div>
       {shown.length === 0 ? (
-        <p className="text-body-md text-ink-muted" data-testid="works-at-empty">
-          {events.length === 0
-            ? "No events yet. Add your events, then say which ones this vendor works at."
-            : "Not assigned to an event yet."}
-        </p>
+        <CollectionEmpty
+          kind="none"
+          variant="plain"
+          testId="works-at-empty"
+          title={events.length === 0 ? "No events yet" : "Not assigned to an event yet."}
+          help={
+            events.length === 0
+              ? "Add your events, then say which ones this vendor works at."
+              : canManage
+                ? "Choose events to say where they work."
+                : "The events they work at will appear here."
+          }
+        />
       ) : (
         <ul className="flex flex-wrap gap-2" data-testid="works-at-events">
           {shown.map((e) => (

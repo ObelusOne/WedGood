@@ -45,8 +45,15 @@ export function WorkspaceShell({
   };
   return (
     <NavRecordProvider>
-      <div className="min-h-dvh lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)] print:block">
-        <aside className="sticky top-0 hidden h-dvh flex-col border-r border-border-hairline bg-surface px-4 py-6 xl:px-5 lg:flex print:hidden">
+      {/* `data-shell-*` marks what focus mode hides or widens (RF-06C, globals.css). */}
+      <div
+        data-shell-grid
+        className="min-h-dvh lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)] print:block"
+      >
+        <aside
+          data-shell-chrome
+          className="sticky top-0 hidden h-dvh flex-col border-r border-border-hairline bg-surface px-4 py-6 xl:px-5 lg:flex print:hidden"
+        >
           <Hallmark />
           <SidebarNav {...navigation} />
           {account && (
@@ -59,7 +66,11 @@ export function WorkspaceShell({
         </aside>
 
         <div className="flex min-w-0 flex-col">
-          <header className="glass sticky top-0 z-20 border-b border-border-hairline print:hidden">
+          {/* Above a table's sticky header (z-20), so the Quick add menu that opens from here is never covered. */}
+          <header
+            data-shell-chrome
+            className="glass sticky top-0 z-30 border-b border-border-hairline print:hidden"
+          >
             <div className="flex min-h-16 items-center justify-between gap-3 px-margin-mobile md:px-8 lg:px-12">
               <div className="min-w-0">
                 <p className="truncate font-serif text-headline-sm text-ink">{workspaceName}</p>
@@ -87,8 +98,8 @@ export function WorkspaceShell({
             tabIndex={-1}
             className="flex-1 px-margin-mobile pt-6 pb-32 md:px-8 lg:px-12 lg:pb-16 print:p-0"
           >
-            <div className="mx-auto w-full max-w-6xl">
-              <div className="print:hidden">
+            <div data-shell-content className="mx-auto w-full max-w-6xl">
+              <div data-shell-chrome className="print:hidden">
                 <WorkspaceNavigation {...navigation} />
               </div>
               {children}
@@ -96,7 +107,9 @@ export function WorkspaceShell({
           </main>
         </div>
 
-        <BottomNav {...navigation} />
+        <div data-shell-chrome>
+          <BottomNav {...navigation} />
+        </div>
       </div>
     </NavRecordProvider>
   );

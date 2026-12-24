@@ -496,7 +496,12 @@ test("seating pages pass axe and do not overflow at 320 and 1280", async ({ page
     ] as const) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      for (const s of await page.locator("summary:visible").all()) await s.click();
+      // Open the page's own folded sections. A menu (the shell's, the View menu) is not content and,
+      // once open, lies over whatever sits beneath it, which axe reports as an obscured target.
+      for (const s of await page
+        .locator("main#main details:not([data-testid='view-menu']) > summary:visible")
+        .all())
+        await s.click();
       const results = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
         .analyze();
@@ -606,7 +611,11 @@ test("floor plan: drag and keyboard move, zoom, trays, room items, list fallback
   const plan = page.getByTestId("floor-plan");
   await expect(plan).toBeVisible();
   await expect(plan).toHaveAttribute("data-hydrated", "true");
-  await expect(page.getByText(/not to scale and is not a safety/)).toBeVisible();
+  await expect(page.getByText(/A sketch to plan with, not to scale/)).toBeVisible();
+  // The longer caveat sits behind an Info button, opened here, and is said only once.
+  await expect(page.getByText(/not a safety, aisle-width or venue clearance check/)).toBeHidden();
+  await page.getByRole("button", { name: "What this sketch is not" }).click();
+  await expect(page.getByText(/not a safety, aisle-width or venue clearance check/)).toBeVisible();
   const garden = page.getByRole("button", { name: /^Garden, 0 of 8 seats/ });
   const orchard = page.getByRole("button", { name: /^Orchard, 0 of 8 seats/ });
   await expect(garden).toBeVisible();
@@ -1200,4 +1209,119 @@ test("suggested seating: review, infeasible groups reported, refused after a cha
   await expect(page.getByRole("heading", { name: "Guests to seat (0)" })).toBeVisible();
   expect(await seated()).toBe(3);
   await expect(page.getByRole("button", { name: "Suggest seating" })).toHaveCount(0);
+});
+
+test("focus mode: the plan starts on the first laptop screen; Focus hides the app's navigation until Escape", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const owner = await appUser("seat-focus");
+  const { w, event } = await seed(owner);
+  const rpc = async (fn: string, args: Record<string, unknown>) => {
+    const r = await owner.client.rpc(fn, args);
+    if (r.error) throw new Error(`${fn}: ${r.error.message}`);
+    return r.data;
+  };
+  const layout = (await rpc("ensure_seating_layout", {
+    p_wedding: w,
+    p_event_id: event,
+  })) as string;
+  for (const label of ["Garden", "Rose"]) {
+    await rpc("add_seating_table", {
+      p_wedding: w,
+      p_layout: layout,
+      p_label: label,
+      p_capacity: 6,
+    });
+  }
+
+  await signInViaUi(page, owner);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/app/${w}/plan/events/${event}/seating`);
+  const plan = page.getByTestId("floor-plan");
+  await expect(plan).toHaveAttribute("data-hydrated", "true");
+
+  // Canvas template under a one-line event header; the event's facts stay on its other tools.
+  await expect(page.getByTestId("event-page")).toHaveAttribute("data-page-template", "canvas");
+  const slim = page.getByTestId("event-header-slim");
+  await expect(slim.getByRole("heading", { level: 1, name: "Reception" })).toBeVisible();
+  expect((await slim.boundingBox())!.height, "the header is one line").toBeLessThan(48);
+  await expect(page.getByTestId("event-header")).toBeHidden();
+
+  // At 1280×800 the plan is on the first screen, beside the queue.
+  const planBox = (await plan.boundingBox())!;
+  expect(planBox.y + 120, "at least 120px of the plan is on the first screen").toBeLessThan(800);
+  const queueBox = (await page.getByRole("heading", { name: /^Guests to seat/ }).boundingBox())!;
+  expect(queueBox.x + queueBox.width).toBeLessThanOrEqual(planBox.x);
+
+  await page.screenshot({ path: "test-results/screenshots/1280/seating-canvas.png" });
+  const html = page.locator("html");
+  const sidebar = page.locator("aside[data-shell-chrome]");
+  const masthead = page.locator("header[data-shell-chrome]");
+  const focus = page.getByTestId("focus-mode");
+  await expect(focus).toHaveAccessibleName("Focus");
+  await expect(sidebar).toBeVisible();
+
+  // By keyboard: the button turns focus mode on and keeps focus.
+  await focus.focus();
+  await page.keyboard.press("Enter");
+  await expect(html).toHaveAttribute("data-focus-mode", "");
+  await expect(sidebar).toBeHidden();
+  await expect(masthead).toBeHidden();
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toBeHidden();
+  await expect(focus).toHaveAccessibleName("Exit focus");
+  await expect(focus).toBeFocused();
+  await expect(focus).toHaveAttribute("aria-keyshortcuts", "Escape");
+  expect((await plan.boundingBox())!.width, "the plan gains the sidebar's width").toBeGreaterThan(
+    planBox.width + 100,
+  );
+  await page.screenshot({ path: "test-results/screenshots/1280/seating-focus.png" });
+  const axe = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(axe.violations.map((v) => `focus mode: ${v.id}`)).toEqual([]);
+
+  // Escape closes a table's card first; focus mode stays on.
+  await page.getByRole("button", { name: /^Garden, 0 of 6 seats/ }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(html).toHaveAttribute("data-focus-mode", "");
+
+  // A tray keeps its Escape too.
+  await page.getByRole("button", { name: "Add a table" }).click();
+  await expect(page.getByRole("dialog", { name: "Add a table" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(html).toHaveAttribute("data-focus-mode", "");
+
+  // The next Escape brings the navigation back.
+  await page.keyboard.press("Escape");
+  await expect(html).not.toHaveAttribute("data-focus-mode", "");
+  await expect(sidebar).toBeVisible();
+  await expect(focus).toHaveAccessibleName("Focus");
+
+  // The button turns it off too, and leaving the page always restores the navigation.
+  await focus.click();
+  await expect(sidebar).toBeHidden();
+  await focus.click();
+  await expect(sidebar).toBeVisible();
+  await focus.click();
+  await page
+    .getByRole("navigation", { name: "Reception sections" })
+    .getByRole("link", { name: "Meals" })
+    .click();
+  await expect(page).toHaveURL(/\/meals$/);
+  await expect(html).not.toHaveAttribute("data-focus-mode", "");
+  await expect(sidebar).toBeVisible();
+  await expect(page.getByTestId("event-header")).toBeVisible();
+  await expect(page.getByTestId("event-page")).toHaveAttribute("data-page-template", "list");
+
+  // Phones keep the queue first, with no Focus button.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/app/${w}/plan/events/${event}/seating`);
+  await expect(plan).toHaveAttribute("data-hydrated", "true");
+  await expect(focus).toBeHidden();
+  const queueTop = (await page.getByRole("heading", { name: /^Guests to seat/ }).boundingBox())!.y;
+  expect(queueTop).toBeLessThan((await plan.boundingBox())!.y);
 });

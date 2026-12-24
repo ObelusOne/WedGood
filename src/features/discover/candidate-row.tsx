@@ -7,6 +7,8 @@ import { categoryLabel } from "@/domain/candidates/categories";
 import { stageLabel, stageTone } from "@/domain/proposals/stages";
 import { displayHost } from "@/domain/candidates/input";
 import { AvailabilityBadge } from "./availability-badge";
+import { rowWarning } from "@/domain/candidates/row-warning";
+import { TriangleAlert } from "lucide-react";
 import { fitSummary, planningFit, type PlanningFitTargets } from "@/domain/candidates/planning-fit";
 import type { CandidateRecord } from "@/server/candidates/queries";
 import { formatTenths, type VenueRank, type WeightedScore } from "@/domain/venues/scorecard";
@@ -31,6 +33,7 @@ export function CandidateRow({
   back = null,
   label,
   spacing = "comfortable",
+  short = false,
 }: {
   candidate: CandidateRecord;
   workspaceId: string;
@@ -38,7 +41,7 @@ export function CandidateRow({
   currency: string;
   canManage: boolean;
   targets: PlanningFitTargets;
-  layout?: "table" | "list" | "grid";
+  layout?: "list" | "grid";
   photoPreviews: boolean;
   /** Venues only: weighted score and rank among fully rated venues (ADR-036). */
   scorecard?: { score: WeightedScore; rank: VenueRank | null } | undefined;
@@ -55,6 +58,11 @@ export function CandidateRow({
    * the source line stay on the record (RD-04B, "reveal extra details on demand").
    */
   spacing?: "comfortable" | "compact";
+  /**
+   * Below 1024px, show only the name, place, capacity, price and one warning (RF-07E). The score,
+   * fit checks, badges, pricing note and source stay on the record, and on a laptop's list.
+   */
+  short?: boolean;
 }) {
   const controlName = label ?? c.name;
   // A repeated name's link says which one too; the visible name still starts it.
@@ -66,6 +74,10 @@ export function CandidateRow({
   const photo =
     photoPreviews && c.photoId ? `${base}/discover/${c.id}/photo/${c.photoId}` : undefined;
   const fit = planningFit(c, targets);
+  const shorter = short;
+  // What a phone drops from the row (display: none, so it leaves the reading order too).
+  const trim = shorter ? "max-lg:hidden" : undefined;
+  const warning = shorter ? rowWarning(c, fit) : null;
   const price = priceLabel(c.priceMinor, c.priceBasis, c.priceCurrency ?? currency);
   const capacity = [
     c.seatedCapacity !== null ? `Seats ${c.seatedCapacity}` : null,
@@ -104,11 +116,11 @@ export function CandidateRow({
         </Link>
       </h3>
       {c.stage !== "saved" && (
-        <Badge tone={stageTone(c.stage)} className="mt-0.5 shrink-0">
+        <Badge tone={stageTone(c.stage)} className={cn("mt-0.5 shrink-0", trim)}>
           {stageLabel(c.stage)}
         </Badge>
       )}
-      <AvailabilityBadge value={c.availability} className="mt-0.5 shrink-0" />
+      <AvailabilityBadge value={c.availability} className={cn("mt-0.5 shrink-0", trim)} />
     </div>
   );
 
@@ -145,13 +157,18 @@ export function CandidateRow({
         )}
       </p>
       {c.pricingDisplay && !compact && (
-        <RichNoteContent value={c.pricingDisplay} className="line-clamp-2 text-ink-muted" />
+        <RichNoteContent
+          value={c.pricingDisplay}
+          className={cn("line-clamp-2 text-ink-muted", trim)}
+        />
       )}
     </div>
   );
 
   const signals = (scorecard !== undefined || fit.checks.length > 0) && (
-    <div className={cn("mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 text-body-sm", left)}>
+    <div
+      className={cn("mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 text-body-sm", left, trim)}
+    >
       {scorecard && <ScoreLine {...scorecard} />}
       {scorecard && fit.checks.length > 0 && (
         <span aria-hidden="true" className="text-ink-muted">
@@ -181,6 +198,7 @@ export function CandidateRow({
       className={cn(
         "mt-1.5 flex min-w-0 flex-wrap items-center gap-x-1 text-body-sm text-ink-muted",
         left,
+        trim,
       )}
     >
       <a
@@ -207,89 +225,25 @@ export function CandidateRow({
         </p>
       )}
       {facts}
+      {warning && (
+        <p
+          data-testid="row-warning"
+          className={cn(
+            "mt-1.5 flex min-w-0 items-start gap-1.5 text-body-sm font-semibold text-ink lg:hidden",
+            left,
+          )}
+        >
+          <TriangleAlert
+            aria-hidden="true"
+            className="mt-0.5 size-4 shrink-0 text-status-danger-fg"
+          />
+          {warning}
+        </p>
+      )}
       {signals}
       {source}
     </>
   );
-
-  if (layout === "table") {
-    return (
-      <tr
-        id={rowId}
-        className="scroll-mt-24 border-t border-border-hairline align-middle hover:bg-surface-sunken"
-        data-testid="candidate-row"
-      >
-        {comparable && (
-          <td className="w-14 py-2 pl-3">
-            <SelectCheckbox id={c.id} name={controlName} />
-          </td>
-        )}
-        <th scope="row" className="px-4 py-2 text-left font-normal">
-          <div className="flex min-w-60 items-center gap-1">
-            <FavoriteButton
-              workspaceId={workspaceId}
-              candidateId={c.id}
-              name={controlName}
-              favorite={c.isFavorite}
-              disabled={!canManage}
-            />
-            <CollectionPhoto src={photo} className="mr-2 size-11 shrink-0 rounded-control" />
-            <div className="min-w-0">
-              <Link
-                href={href}
-                aria-label={linkLabel}
-                className="inline-flex min-h-11 items-center rounded-hairline font-semibold wrap-anywhere text-action-emphasis decoration-1 underline-offset-4 hover:underline focus-visible:underline"
-              >
-                {c.name}
-              </Link>
-              {meta.length > 0 && (
-                <p className="text-body-sm wrap-anywhere text-ink-muted">{meta.join(" · ")}</p>
-              )}
-            </div>
-          </div>
-        </th>
-        <td className="px-3 py-3">
-          {c.stage !== "saved" ? (
-            <Badge tone={stageTone(c.stage)}>{stageLabel(c.stage)}</Badge>
-          ) : (
-            <span className="text-body-sm text-ink-muted">Saved</span>
-          )}
-        </td>
-        <td className="px-3 py-3">
-          {c.availability !== null ? (
-            <AvailabilityBadge value={c.availability} />
-          ) : (
-            <span className="text-body-sm text-ink-muted">Not checked</span>
-          )}
-        </td>
-        <td className="px-3 py-2">{facts}</td>
-        <td className="px-3 py-2">{signals || <span className="text-ink-muted">—</span>}</td>
-        <td className="px-3 py-2">
-          {c.sourceUrl ? (
-            // In a narrow column the host stays on one line (shortened, full address on hover) and
-            // the checked date sits on its own line, so nothing overlaps.
-            <div className="w-44 text-body-sm">
-              <a
-                href={c.sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer nofollow"
-                title={c.sourceUrl}
-                className="flex min-h-11 max-w-full items-center rounded-hairline text-action-emphasis underline underline-offset-4"
-              >
-                <span className="truncate">{displayHost(c.sourceUrl)}</span>
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-              <p className="-mt-2 text-ink-muted whitespace-nowrap">
-                {c.sourceCheckedOn ? `Checked ${shortDate(c.sourceCheckedOn)}` : "Not checked yet"}
-              </p>
-            </div>
-          ) : (
-            <span className="text-ink-muted">—</span>
-          )}
-        </td>
-      </tr>
-    );
-  }
 
   if (grid) {
     return (

@@ -15,6 +15,7 @@ export function StepHeading({
   prompt,
   focusKey,
   size = "md",
+  compactPrompt = false,
   className,
 }: {
   title: string;
@@ -22,6 +23,8 @@ export function StepHeading({
   focusKey: number;
   /** "lg" for the one moment that closes a flow, such as a confirmation. */
   size?: "md" | "lg";
+  /** A working screen's step: the question in body size, so the page keeps to few type sizes. */
+  compactPrompt?: boolean;
   className?: string;
 }) {
   const ref = useRef<HTMLHeadingElement>(null);
@@ -41,7 +44,11 @@ export function StepHeading({
       >
         {title}
       </h2>
-      {prompt && <p className="text-body-lg text-ink-muted">{prompt}</p>}
+      {prompt && (
+        <p className={cn("text-ink-muted", compactPrompt ? "text-body-md" : "text-body-lg")}>
+          {prompt}
+        </p>
+      )}
     </div>
   );
 }

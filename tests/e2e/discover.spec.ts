@@ -220,7 +220,7 @@ test("search, filter, favorites; unknowns are counted, not silently dropped", as
   await expect(cards).toHaveCount(5);
 
   // Filters apply on their own; there is no Apply button.
-  await page.getByLabel(/^Search/).fill("napa");
+  await page.getByRole("searchbox", { name: /^Search/ }).fill("napa");
   await expect(cards).toHaveCount(1);
   await expect(cards.first()).toContainText("Vineyard Estate");
 

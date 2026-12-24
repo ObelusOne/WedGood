@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
+import { FocusModeButton } from "@/components/shell/focus-mode";
 import { resolveTab, SectionTabs, type SectionTab } from "@/components/ui/section-tabs";
 import { SelectField } from "@/components/ui/select-field";
 import { ProgressBar } from "@/components/ui/progress-bar";
@@ -82,14 +84,16 @@ export default async function SeatingPage({
         })
       ).byEvent.get(eventId) ?? null;
     return (
-      <Card as="section" aria-labelledby="seating-heading" className="max-w-3xl space-y-3">
-        <CardTitle id="seating-heading">Seating</CardTitle>
+      <section aria-labelledby="seating-heading" className="max-w-3xl space-y-3">
+        <h2 id="seating-heading" className="font-serif text-headline-sm">
+          Seating
+        </h2>
         {counts && <SeatingTotals counts={counts} />}
         <p className="text-body-md text-ink-muted">
           Seating shows guest names and answers, so it is limited to the workspace owner and
           partner.
         </p>
-      </Card>
+      </section>
     );
   }
 
@@ -105,14 +109,18 @@ export default async function SeatingPage({
         })
       ).byEvent.get(eventId) ?? null;
     return (
-      <Card as="section" aria-labelledby="seating-heading" className="max-w-3xl space-y-3">
-        <CardTitle id="seating-heading">Seating</CardTitle>
+      // RF-05C: one way forward, starting the chart. Only someone who can seat guests reaches here.
+      <div className="max-w-3xl space-y-4">
         {counts && <SeatingTotals counts={counts} />}
-        <p className="text-body-md text-ink-muted" data-testid="seating-empty">
-          No seating chart for {event.name} yet. Start one to add tables and seat attending guests.
-        </p>
-        <StartPlanForm workspaceId={wid} eventId={eventId} />
-      </Card>
+        <CollectionEmpty
+          kind="none"
+          headingLevel={2}
+          title={`No seating chart for ${event.name} yet`}
+          testId="seating-empty"
+          help="Start one to add tables and seat attending guests."
+          action={<StartPlanForm workspaceId={wid} eventId={eventId} />}
+        />
+      </div>
     );
   }
   const versions = await loadSeatingVersions(wid, eventId);
@@ -208,13 +216,19 @@ export default async function SeatingPage({
           </Link>
         )}
       </div>
-      {/* On phones it moves to the end of the page, so the queue comes sooner. */}
-      <Link
-        href={`${base}/seating`}
-        className={`${link} hidden min-h-11 items-center md:inline-flex`}
-      >
-        All seating charts
-      </Link>
+      <div className="flex items-center gap-x-4">
+        {/* On phones it moves to the end of the page, so the queue comes sooner. */}
+        <Link
+          href={`${base}/seating`}
+          className={`${link} hidden min-h-11 items-center md:inline-flex`}
+        >
+          All seating charts
+        </Link>
+        {/* Phones keep the queue-first page and the bottom bar (RF-06C). */}
+        <span className="hidden md:inline-flex">
+          <FocusModeButton />
+        </span>
+      </div>
     </div>
   );
   const choices = plan.tables.map((t) => ({ id: t.id, label: t.label, open: t.open }));
@@ -369,7 +383,14 @@ export default async function SeatingPage({
         ]}
       />
       {plan.tables.length === 0 && (
-        <p className="text-body-md text-ink-muted">No tables yet. Add your first one.</p>
+        // "Add a table" above is the one way forward.
+        <CollectionEmpty
+          kind="none"
+          variant="plain"
+          title="No tables yet"
+          help="Add your first table, then seat your guests."
+          testId="tables-empty"
+        />
       )}
       {!showList && (plan.tables.length > 0 || data.elements.length > 0) && (
         <>
@@ -484,7 +505,7 @@ export default async function SeatingPage({
   );
 
   return (
-    <div className="max-w-5xl space-y-4">
+    <div className="space-y-4" data-testid="seating-canvas">
       {header}
       <SectionTabs
         label="Chart sections"

@@ -1,9 +1,9 @@
 import { RichNoteContent } from "@/components/ui/rich-note-content";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { RecordActions, type RecordAction } from "@/components/ui/record-actions";
 import { TrayButton } from "@/components/ui/tray";
 import { moneyStanding } from "@/domain/budget/standing";
@@ -12,7 +12,7 @@ import { paymentsDue } from "@/domain/ledger/payments-due";
 import { NextPayment, StandingFigures } from "@/features/budget/money-standing";
 import { scheduledPayments, unconfirmedCancellationHref } from "@/features/ledger/view";
 import { newItemDefaults, reservePercentText } from "@/domain/budget/input";
-import { formatMinor } from "@/domain/money/money";
+import { formatMinorDisplay } from "@/domain/money/money";
 import { minorToMajorInput } from "@/domain/wedding/settings";
 import {
   ArchiveCategoryForm,
@@ -22,8 +22,12 @@ import {
   ReserveForm,
   SuggestedCategoriesForm,
 } from "@/features/budget/budget-forms";
+import { BudgetChart } from "@/features/budget/budget-chart";
+import { InlineAmount } from "@/features/budget/inline-amount";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 import {
   itemAmountLabel,
+  itemFormDefaults,
   itemBasisLabel,
   itemDriftNote,
   itemTrackingNote,
@@ -61,7 +65,8 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
     shareGuestTotals: access.wedding.shareGuestTotals,
   });
   const cur = settings.baseCurrency;
-  const money = (n: number) => formatMinor(n, cur);
+  // Whole amounts without ".00" in summaries and lists (RF-07G); the forms still take cents.
+  const money = (n: number) => formatMinorDisplay(n, cur);
   const guests = settings.targetGuestCount;
   const s = summarizeBudgetInputs(inputs, settings);
   // Reply counts follow ADR-031 D2: the number and its arithmetic are for owner and partner, or for
@@ -71,6 +76,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
     currency: cur,
     eventNames: new Map(events.map((e) => [e.id, e.name])),
     showCounts: hasCapability(access, "guests.manage") || access.wedding.shareGuestTotals,
+    wholeAmounts: true,
   };
   const figures = new Map(s.items.map((f) => [f.itemId, f]));
   // Plan against replies across reply-based costs, for those who may see counts. Prices as entered.
@@ -125,59 +131,62 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
   };
 
   return (
-    <div className="space-y-6">
-      <WorkspacePageHeading
-        title="Budget"
-        description={`Plan costs and track bookings and payments in ${cur}.`}
-        actions={
-          canEdit && (
-            <>
-              {hasPlan && (
-                <TrayButton
-                  label="Add a cost"
-                  title="Add a cost"
-                  openOnParam="addCost"
-                  description="What you expect to spend. Leave the amount blank if you don't know yet."
-                >
-                  <ItemForm
-                    action={createItem}
-                    rotateKey
-                    workspaceId={access.wedding.id}
-                    currency={cur}
-                    categories={catOptions}
-                    events={events}
-                    defaults={newItemDefaults(events)}
-                    submitLabel="Add cost"
-                    pendingLabel="Adding…"
-                  />
-                </TrayButton>
-              )}
-              {/* Promoted while there's nothing to plan in; then one of the page's actions. */}
-              <RecordActions
-                name="Budget"
-                label="Budget actions"
-                primary={hasPlan ? null : addCategory}
-                groups={
-                  hasPlan
-                    ? [
-                        [
-                          addCategory,
-                          {
-                            key: "target",
-                            label: "Change your budget target",
-                            href: `${base}/settings/event`,
-                          },
-                        ],
-                      ]
-                    : []
-                }
-                testId="budget-actions"
-              />
-            </>
-          )
-        }
-      />
-
+    <PageTemplate
+      kind="list"
+      header={
+        <PageHeader
+          title="Budget"
+          detail={`Plan costs and track bookings and payments in ${cur}.`}
+          action={
+            canEdit && (
+              <>
+                {hasPlan && (
+                  <TrayButton
+                    label="Add a cost"
+                    title="Add a cost"
+                    openOnParam="addCost"
+                    description="What you expect to spend. Leave the amount blank if you don't know yet."
+                  >
+                    <ItemForm
+                      action={createItem}
+                      rotateKey
+                      workspaceId={access.wedding.id}
+                      currency={cur}
+                      categories={catOptions}
+                      events={events}
+                      defaults={newItemDefaults(events)}
+                      submitLabel="Add cost"
+                      pendingLabel="Adding…"
+                    />
+                  </TrayButton>
+                )}
+                {/* Promoted while there's nothing to plan in; then one of the page's actions. */}
+                <RecordActions
+                  name="Budget"
+                  label="Budget actions"
+                  primary={hasPlan ? null : addCategory}
+                  groups={
+                    hasPlan
+                      ? [
+                          [
+                            addCategory,
+                            {
+                              key: "target",
+                              label: "Change your budget target",
+                              href: `${base}/settings/event`,
+                            },
+                          ],
+                        ]
+                      : []
+                  }
+                  testId="budget-actions"
+                />
+              </>
+            )
+          }
+        />
+      }
+    >
       {drift.length > 0 && (
         <section aria-labelledby="caterer-counts" className="space-y-3" data-testid="budget-drift">
           <h2 id="caterer-counts" className="font-serif text-headline-sm">
@@ -285,6 +294,13 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
               </details>
             }
           />
+          <BudgetChart
+            forecastMinor={s.forecastMinor}
+            targetMinor={s.targetMinor}
+            incomplete={s.incomplete}
+            categories={s.categories}
+            money={money}
+          />
           <p className="text-body-sm">
             <Link href={`${base}/plan/budget/bookings`} className={link}>
               Bookings and payments
@@ -292,8 +308,9 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
             <span className="text-ink-muted">
               {" "}
               ·{" "}
-              {hasCommitted || s.netPaidMinor > 0 ? "Signed bookings, payments and refunds. " : ""}
-              Payments are records you enter; the app never moves money.
+              {hasCommitted || s.netPaidMinor > 0
+                ? "Signed bookings, payments and refunds."
+                : "Record what you sign and pay."}
             </span>
           </p>
           {s.allocationExceedsTarget && (
@@ -328,25 +345,25 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
       />
 
       {!hasPlan ? (
-        <Card>
-          <CardTitle>Start with some categories</CardTitle>
-          <p className="mt-2 text-body-md text-ink-muted">
-            Common wedding categories with no amounts. You choose what each one is for, and you can
-            rename or remove them.
-          </p>
-          <div className="mt-4">
-            {canEdit ? (
+        <CollectionEmpty
+          kind="none"
+          headingLevel={2}
+          title="Start with some categories"
+          help={
+            canEdit
+              ? "Common wedding categories with no amounts. Rename or remove any of them later."
+              : "Categories and costs appear here once the owner or a partner sets up the budget."
+          }
+          action={
+            canEdit ? (
               <SuggestedCategoriesForm
                 workspaceId={access.wedding.id}
                 label="Add suggested categories"
               />
-            ) : (
-              <p className="text-body-md text-ink-muted">
-                You can view the budget. Ask the workspace owner to set it up.
-              </p>
-            )}
-          </div>
-        </Card>
+            ) : undefined
+          }
+          testId="budget-empty"
+        />
       ) : (
         <section aria-labelledby="cats-heading" className="scroll-mt-24 space-y-3" id="cats">
           <h2 id="cats-heading" className="font-serif text-headline-sm">
@@ -421,9 +438,11 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
                     <div className="min-w-0 grow py-1">
                       <h3 className="text-body-md font-semibold wrap-anywhere">{row.name}</h3>
                       <p className="text-body-sm text-ink-muted tabular-nums">
-                        {row.unknownItemCount > 0 && row.forecastMinor === 0
-                          ? "No amounts yet"
-                          : `${row.unknownItemCount > 0 ? "At least " : ""}${money(row.forecastMinor)}`}
+                        {items.length === 0
+                          ? "No costs yet"
+                          : row.unknownItemCount > 0 && row.forecastMinor === 0
+                            ? "No amounts yet"
+                            : `${row.unknownItemCount > 0 ? "At least " : ""}${money(row.forecastMinor)}`}
                         {row.allocationMinor === null
                           ? " · No target"
                           : ` of ${money(row.allocationMinor)} target`}
@@ -441,17 +460,20 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
                       {money(row.overAllocationMinor)} above this category&apos;s target.
                     </p>
                   )}
-                  {items.length === 0 ? (
-                    <p className="px-3 py-3 text-body-sm text-ink-muted sm:px-4">
-                      No costs in this category yet.
-                    </p>
-                  ) : (
+                  {items.length === 0 ? null : (
                     <ul className="divide-y divide-border-hairline">
                       {items.map((item) => {
                         const figure = figures.get(item.id)!;
                         const drift = itemDriftNote(item, figure, countCtx);
                         const tracking = itemTrackingNote(item, figure, countCtx);
                         const booking = bookingOf.get(item.id) ?? null;
+                        const amountText =
+                          figure.committedMinor !== null
+                            ? money(figure.committedMinor)
+                            : itemAmountLabel(item, figure, cur, true);
+                        // A one-amount cost that no booking covers can be changed in place; a
+                        // booked or calculated one keeps its tray (RF-07C).
+                        const inlineEditable = canEdit && !booking && item.costMode === "fixed";
                         const costActions: RecordAction[][] = [
                           [
                             ...(booking
@@ -480,27 +502,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
                                           events={events}
                                           idPrefix={`${item.id}-${item.version}`}
                                           extraHidden={{ itemId: item.id, version: item.version }}
-                                          defaults={{
-                                            name: item.name,
-                                            category: item.categoryId,
-                                            costMode: item.costMode,
-                                            amount:
-                                              item.amountMinor === null
-                                                ? ""
-                                                : minorToMajorInput(item.amountMinor, cur),
-                                            quantity:
-                                              item.quantity === null ? "" : String(item.quantity),
-                                            minQty: item.minQty === null ? "" : String(item.minQty),
-                                            notes: item.notes ?? "",
-                                            countSource: item.countSource ?? "guest_target",
-                                            countEvent: item.countEventId ?? "",
-                                            countTyped:
-                                              item.countTyped === null ||
-                                              item.countTyped === undefined
-                                                ? ""
-                                                : String(item.countTyped),
-                                            need: item.need ?? "",
-                                          }}
+                                          defaults={itemFormDefaults(item, cur)}
                                           submitLabel="Save changes"
                                           pendingLabel="Saving…"
                                         />
@@ -546,7 +548,9 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
                           <li
                             key={item.id}
                             data-testid="budget-cost"
-                            className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_2.75rem] items-start gap-x-2 py-1 pr-1 pl-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,11rem)_2.75rem] sm:gap-x-4 sm:pl-4"
+                            // While an amount is open for editing its form takes a row of its own below the name, so
+                            // it never squeezes the name or overflows a 320px screen.
+                            className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_2.75rem] items-start gap-x-2 py-1 pr-1 pl-3 has-[[data-inline-amount-form]]:grid-cols-[minmax(0,1fr)_2.75rem] sm:grid-cols-[minmax(0,1fr)_minmax(0,11rem)_2.75rem] sm:has-[[data-inline-amount-form]]:grid-cols-[minmax(0,1fr)_2.75rem] sm:gap-x-4 sm:pl-4"
                           >
                             <div className="min-w-0 space-y-0.5 py-1.5">
                               <p className="text-body-md font-semibold wrap-anywhere">
@@ -582,12 +586,22 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
                               )}
                             </div>
                             <p
-                              className="min-w-0 py-1.5 text-right text-body-md font-semibold wrap-anywhere tabular-nums"
+                              className="min-w-0 py-1.5 text-right text-body-md font-semibold wrap-anywhere tabular-nums has-[[data-inline-amount-form]]:order-last has-[[data-inline-amount-form]]:col-span-full"
                               data-testid="budget-cost-amount"
                             >
-                              {figure.committedMinor !== null
-                                ? money(figure.committedMinor)
-                                : itemAmountLabel(item, figure, cur)}
+                              {amountText !== null && inlineEditable ? (
+                                <InlineAmount
+                                  workspaceId={access.wedding.id}
+                                  itemId={item.id}
+                                  version={item.version}
+                                  itemName={item.name}
+                                  currency={cur}
+                                  display={amountText}
+                                  values={itemFormDefaults(item, cur)}
+                                />
+                              ) : (
+                                amountText
+                              )}
                             </p>
                             <div className="justify-self-end">
                               <RecordActions name={item.name} primary={null} groups={costActions} />
@@ -603,7 +617,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
           </ul>
         </section>
       )}
-    </div>
+    </PageTemplate>
   );
 }
 

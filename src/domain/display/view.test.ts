@@ -7,7 +7,9 @@ import {
   parseViewDefault,
   queryHref,
   spacingHref,
+  resolveResponsiveView,
   resolveView,
+  screenOf,
   viewHref,
   VIEW_DEFAULTS,
 } from "./view";
@@ -86,5 +88,91 @@ describe("queryHref", () => {
       "/g?view=archived&event=e1",
     );
     expect(queryHref("/g", { view: null })).toBe("/g");
+  });
+});
+
+describe("screenOf", () => {
+  const phone = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit Mobile/15E148";
+  const laptop = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit Chrome/120 Safari";
+
+  it("trusts the browser's own report over the user agent", () => {
+    expect(screenOf({ cookie: "wide", userAgent: phone })).toBe("wide");
+    expect(screenOf({ cookie: "narrow", userAgent: laptop })).toBe("narrow");
+  });
+
+  it("guesses from the user agent until the browser has reported", () => {
+    expect(screenOf({ cookie: undefined, userAgent: phone })).toBe("narrow");
+    expect(screenOf({ cookie: undefined, userAgent: laptop })).toBe("wide");
+    expect(screenOf({ cookie: undefined, userAgent: null })).toBe("wide");
+  });
+
+  it("ignores a cookie that is not a screen", () => {
+    expect(screenOf({ cookie: "huge", userAgent: phone })).toBe("narrow");
+    expect(screenOf({ cookie: "", userAgent: laptop })).toBe("wide");
+  });
+});
+
+describe("resolveResponsiveView", () => {
+  const usual = { narrow: "list", wide: "table" } as const;
+
+  it("uses the screen's usual view when nobody has chosen", () => {
+    expect(
+      resolveResponsiveView({ requested: undefined, saved: "auto", usual, screen: "wide" }),
+    ).toEqual({
+      view: "table",
+      adaptive: true,
+    });
+    expect(
+      resolveResponsiveView({ requested: undefined, saved: "auto", usual, screen: "narrow" }),
+    ).toEqual({
+      view: "list",
+      adaptive: true,
+    });
+  });
+
+  it("lets ?layout= win on every screen, and then needs no screen hint", () => {
+    for (const screen of ["narrow", "wide"] as const) {
+      expect(resolveResponsiveView({ requested: "grid", saved: "auto", usual, screen })).toEqual({
+        view: "grid",
+        adaptive: false,
+      });
+    }
+  });
+
+  it("lets a saved default win over the screen", () => {
+    expect(
+      resolveResponsiveView({ requested: undefined, saved: "list", usual, screen: "wide" }),
+    ).toEqual({
+      view: "list",
+      adaptive: false,
+    });
+  });
+
+  it("lets ?layout= win over a saved default, and reads the first of a repeated value", () => {
+    expect(
+      resolveResponsiveView({
+        requested: ["table", "grid"],
+        saved: "list",
+        usual,
+        screen: "narrow",
+      }).view,
+    ).toBe("table");
+  });
+
+  it("ignores an unknown layout", () => {
+    expect(
+      resolveResponsiveView({ requested: "cards", saved: "nope", usual, screen: "wide" }),
+    ).toEqual({
+      view: "table",
+      adaptive: true,
+    });
+  });
+
+  it("is not adaptive when both screens use the same view", () => {
+    const same = { narrow: "list", wide: "list" } as const;
+    expect(
+      resolveResponsiveView({ requested: undefined, saved: "auto", usual: same, screen: "wide" })
+        .adaptive,
+    ).toBe(false);
   });
 });

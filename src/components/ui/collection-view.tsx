@@ -2,7 +2,9 @@ import { ArrowDown, ArrowUp, ChevronsUpDown, type LucideIcon } from "lucide-reac
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 import type { ListView, RowSpacing } from "@/domain/display/view";
+import { HOUSEHOLD_TONE_CLASSES, type HouseholdTone } from "@/domain/guests/household-tone";
 import { cn } from "@/lib/cn";
 import {
   DIR_PARAM,
@@ -123,6 +125,7 @@ export function CollectionView({
   totals,
   spacing = "comfortable",
   inlineStatus = false,
+  wideTitle = false,
 }: {
   view: ListView;
   /** Names the table, list or grid for screen readers, such as "Events". */
@@ -153,6 +156,8 @@ export function CollectionView({
    * line, facts on the next.
    */
   inlineStatus?: boolean | undefined;
+  /** Table only: a wider name column, for names that would otherwise wrap (venues and vendors). */
+  wideTitle?: boolean | undefined;
 }) {
   const sets: readonly CollectionGroup[] = groups ?? [
     { key: "all", heading: null, items: [...(items ?? [])] },
@@ -172,6 +177,7 @@ export function CollectionView({
         sorting={sorting}
         groupLabel={groups ? groupLabel : undefined}
         totals={totals}
+        wideTitle={wideTitle}
       />
     );
   }
@@ -377,11 +383,13 @@ function CollectionTable({
   sorting,
   groupLabel,
   totals,
+  wideTitle,
 }: {
   label: string;
   titleLabel: string;
   columns: readonly CollectionColumn[];
   sets: readonly CollectionGroup[];
+  wideTitle: boolean;
   testId: string | undefined;
   sorting: CollectionSorting | undefined;
   groupLabel: string | undefined;
@@ -493,11 +501,9 @@ function CollectionTable({
           </Link>
         </p>
       )}
-      <div
-        role="region"
-        aria-label={`${label} table`}
-        tabIndex={0}
-        className="relative overflow-x-auto rounded-card border border-border-hairline bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus lg:max-h-[75vh] lg:overflow-y-auto"
+      <ScrollRegion
+        label={`${label} table`}
+        className="rounded-card border border-border-hairline bg-surface lg:max-h-[75vh] lg:overflow-y-auto"
       >
         <table className="w-full border-collapse text-left text-body-sm">
           <caption className="sr-only">{label}</caption>
@@ -549,7 +555,12 @@ function CollectionTable({
                       scope="row"
                       className="sticky left-0 z-[1] bg-surface py-1 pr-3 pl-4 text-left align-middle font-normal group-hover:bg-surface-sunken sm:static"
                     >
-                      <div className="flex min-w-36 items-center gap-2">
+                      <div
+                        className={cn(
+                          "flex items-center gap-2",
+                          wideTitle ? "min-w-44" : "min-w-36",
+                        )}
+                      >
                         {item.leading && <div className="relative z-10">{item.leading}</div>}
                         <div className="min-w-0">
                           <div className="text-body-sm font-semibold wrap-anywhere [&_button]:text-body-sm [&_button]:font-semibold">
@@ -644,7 +655,7 @@ function CollectionTable({
             </tfoot>
           )}
         </table>
-      </div>
+      </ScrollRegion>
     </div>
   );
 }
@@ -780,7 +791,7 @@ export function DateTile({ localDate }: { localDate: string | null }) {
 }
 
 /** A circle with someone's initials, for people in a list. */
-export function Initials({ name }: { name: string }) {
+export function Initials({ name, tone }: { name: string; tone?: HouseholdTone | undefined }) {
   const letters = name
     .split(/\s+/)
     .filter((w) => /^\p{L}/u.test(w))
@@ -790,7 +801,10 @@ export function Initials({ name }: { name: string }) {
   return (
     <span
       aria-hidden="true"
-      className="flex size-10 items-center justify-center rounded-full bg-action-secondary-subtle text-label-lg font-semibold text-action-secondary"
+      className={cn(
+        "flex size-10 items-center justify-center rounded-full text-label-lg font-semibold",
+        tone ? HOUSEHOLD_TONE_CLASSES[tone] : "bg-action-secondary-subtle text-action-secondary",
+      )}
     >
       {letters || "•"}
     </span>

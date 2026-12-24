@@ -5,7 +5,6 @@ import { notFound } from "next/navigation";
 import { instantToLocal } from "@/domain/timeline/zoned";
 import { PrintButton } from "@/features/timeline/agenda-forms";
 import { dayLabel, kindLabel, rangeLabel, zoneName } from "@/features/timeline/format";
-import { Card } from "@/components/ui/card";
 import { RecentPackages } from "@/features/packages/recent-packages";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadPackages, packageFreshness } from "@/server/packages/queries";
@@ -15,6 +14,7 @@ import { loadAgendaVendorOptions, loadEventVendorData } from "@/server/events/ve
 import { loadAssigneeOptions } from "@/server/plan/queries";
 import { loadEventLabels, loadTimeline } from "@/server/timeline/queries";
 import { loadWeddingSettings } from "@/server/workspace/queries";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 
 export const metadata: Metadata = { title: "Coordinator handoff" };
 
@@ -69,39 +69,50 @@ export default async function HandoffPage({
   }
 
   return (
-    <div className="max-w-3xl space-y-6">
-      <header className="workspace-page-summary space-y-2">
-        <p className="text-label-lg text-ink-muted">
-          Coordinator handoff · private to your workspace
-        </p>
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          {settings.name}: {event.name}
-        </h1>
-        <p className="text-body-md text-ink-muted">
-          {kindLabel(event.kind)} · all times local to{" "}
-          {event.effectiveTimeZone.replaceAll("_", " ")} (
-          {zoneName(event.effectiveTimeZone, items[0] ? new Date(items[0].startsAt) : undefined)}).
-          This is the plan as last saved, not live status. It lists no guest names and no budget.
-        </p>
-        <p className="flex flex-wrap items-center gap-x-6 print:hidden">
-          <Link
-            href={`/app/${wid}/plan/day-of/${event.id}`}
-            className={`${link} inline-flex min-h-11 items-center`}
-          >
-            Back to the agenda
-          </Link>
-          <PrintButton />
-          {canPackage && (
-            <Link
-              href={`/app/${wid}/plan/packages/new?preset=coordinator`}
-              className={`${link} inline-flex min-h-11 items-center`}
-            >
-              Make a coordinator package
-            </Link>
-          )}
-        </p>
-      </header>
-
+    <PageTemplate
+      kind="reading"
+      header={
+        <>
+          <p className="text-label-lg text-ink-muted">
+            Coordinator handoff · private to your workspace
+          </p>
+          <PageHeader
+            title={`${settings.name}: ${event.name}`}
+            detail={
+              <>
+                {kindLabel(event.kind)} · all times local to{" "}
+                {event.effectiveTimeZone.replaceAll("_", " ")} (
+                {zoneName(
+                  event.effectiveTimeZone,
+                  items[0] ? new Date(items[0].startsAt) : undefined,
+                )}
+                ). It shows the saved plan, not who has arrived. It lists no guest names and no
+                budget.
+              </>
+            }
+            meta={
+              <p className="flex flex-wrap items-center gap-x-6 print:hidden">
+                <Link
+                  href={`/app/${wid}/plan/day-of/${event.id}`}
+                  className={`${link} inline-flex min-h-11 items-center`}
+                >
+                  Back to the agenda
+                </Link>
+                <PrintButton />
+                {canPackage && (
+                  <Link
+                    href={`/app/${wid}/plan/packages/new?preset=coordinator`}
+                    className={`${link} inline-flex min-h-11 items-center`}
+                  >
+                    Make a coordinator package
+                  </Link>
+                )}
+              </p>
+            }
+          />
+        </>
+      }
+    >
       {active.length === 0 && (
         <p className="text-body-md text-ink-muted">There are no scheduled items to hand off yet.</p>
       )}
@@ -175,10 +186,9 @@ export default async function HandoffPage({
       ))}
       {canPackage && (
         <>
-          <Card
-            as="section"
+          <section
             aria-labelledby="handoff-copy"
-            className="space-y-2 print:hidden"
+            className="space-y-2 border-t border-border-hairline pt-6 print:hidden"
             data-testid="handoff-copy"
           >
             <h2 id="handoff-copy" className="font-serif text-headline-sm">
@@ -189,7 +199,7 @@ export default async function HandoffPage({
               fixed PDF or CSV with the schedule, vendors, headcount and table layout for every
               event, and it stays as it was when you made it.
             </p>
-          </Card>
+          </section>
           <div className="print:hidden">
             <RecentPackages
               base={`/app/${wid}`}
@@ -201,6 +211,6 @@ export default async function HandoffPage({
           </div>
         </>
       )}
-    </div>
+    </PageTemplate>
   );
 }

@@ -165,10 +165,10 @@ test("record an invoice, pay it, and read the ladder; the budget shows invoiced 
 
   // The budget page says how much is invoiced and not yet paid; the forecast is the contract.
   await page.goto(`/app/${wedding}/plan/budget`);
-  await expect(figure(page, "Forecast")).toHaveText("$12,000.00");
-  await expect(figure(page, "Paid so far")).toHaveText("$4,000.00");
-  await expect(figure(page, "Confirmed outstanding")).toHaveText("$8,000.00");
-  await expect(page.getByText("$2,000.00 of it invoiced.")).toBeVisible();
+  await expect(figure(page, "Forecast")).toHaveText("$12,000");
+  await expect(figure(page, "Paid so far")).toHaveText("$4,000");
+  await expect(figure(page, "Confirmed outstanding")).toHaveText("$8,000");
+  await expect(page.getByText("$2,000 of it invoiced.")).toBeVisible();
 });
 
 test("an invoice larger than the contract is flagged, not blocked", async ({ page }) => {

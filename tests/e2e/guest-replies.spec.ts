@@ -8,7 +8,7 @@ import {
   localStack,
   type TestUser,
 } from "../integration/helpers";
-import { openFilters } from "./pick";
+import { openFilters, pinLayout } from "./pick";
 
 // UX-01: per-event answer, meal and seat on the guest list. Drives the real app against the local
 // Supabase stack (see membership.spec.ts).
@@ -138,6 +138,7 @@ test("pick an event to see each guest's answer, meal and seat, and filter to wha
   page,
 }) => {
   const { owner, w, reception } = await setup("replies-owner");
+  await pinLayout(page, w, "list");
   await page.setViewportSize({ width: 320, height: 900 });
   await signInViaUi(page, owner);
   await page.goto(`/app/${w}/guests`);
@@ -148,9 +149,18 @@ test("pick an event to see each guest's answer, meal and seat, and filter to wha
   await openFilters(page);
   await page.getByLabel("Show replies for").selectOption({ label: "Reception" });
   await page.waitForURL((u) => u.searchParams.get("event") === reception);
-  await expect(
-    page.getByText("Reception: 2 attending · 1 waiting · 0 not attending · 1 not invited"),
-  ).toBeVisible();
+  // The reply buttons count this event's answers (RF-07A); "All" is every guest on the list.
+  const buttons = page.getByRole("navigation", { name: "Guests by answer to Reception" });
+  await expect(buttons.getByRole("link")).toHaveText([
+    "All4",
+    "Attending2",
+    "Waiting1",
+    "Declined0",
+  ]);
+  await expect(buttons.getByRole("link", { name: "All", exact: false }).first()).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
   const row = (name: string) => page.getByRole("listitem").filter({ hasText: name }).last();
   await expect(row("Ada Example")).toContainText("Attending");
   await expect(row("Ada Example")).toContainText("Fish");
@@ -186,6 +196,7 @@ test("pick an event to see each guest's answer, meal and seat, and filter to wha
 
 test("a viewer never sees reply columns, even with the event in the address", async ({ page }) => {
   const { w, reception } = await setup("replies-viewer");
+  await pinLayout(page, w, "list");
   const viewer = await appUser("replies-viewer-user");
   await rpc(
     adminClient().from("memberships").insert({ wedding_id: w, user_id: viewer.id, role: "viewer" }),
@@ -199,11 +210,14 @@ test("a viewer never sees reply columns, even with the event in the address", as
 
 test("the reply view passes axe and reflows at 320, 390 and 1280", async ({ page }) => {
   const { owner, w, reception } = await setup("replies-a11y");
+  await pinLayout(page, w, "list");
   await signInViaUi(page, owner);
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/app/${w}/guests?event=${reception}`);
-    await expect(page.getByText(/^Reception: 2 attending/)).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Guests by answer to Reception" }),
+    ).toBeVisible();
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();
@@ -223,6 +237,7 @@ test("with no event chosen, each guest shows their answer to every event and the
   page,
 }) => {
   const { owner, w, reception, ids } = await setup("replies-all");
+  await pinLayout(page, w, "list");
   const ceremony = await rpc<string>(
     owner.client.rpc("create_event", {
       p_wedding: w,
@@ -269,10 +284,8 @@ test("with no event chosen, each guest shows their answer to every event and the
   await page.goto(`/app/${w}/guests`);
   await expect(page.getByText("Showing 5 guests.")).toBeVisible();
   await expect(
-    page.getByText(
-      "All events: 2 attending an event · 1 waiting on an answer · 1 not attending any · 1 not invited to any",
-    ),
-  ).toBeVisible();
+    page.getByRole("navigation", { name: "Guests by answer" }).getByRole("link"),
+  ).toHaveText(["All5", "Attending2", "Waiting1", "Declined1"]);
   const row = (name: string) =>
     page.getByTestId("guest-row").filter({ has: page.getByRole("link", { name }) });
   await expect(row("Ada Example")).toContainText("Reception: Attending");
@@ -324,12 +337,12 @@ test("with no event chosen, each guest shows their answer to every event and the
 
 test("the all-events view passes axe and reflows at 320, 390 and 1280", async ({ page }) => {
   const { owner, w } = await setup("replies-all-a11y");
+  await pinLayout(page, w, "list");
   await signInViaUi(page, owner);
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/app/${w}/guests?reply=yes`);
-    // Phones get the shorter "Across events" summary (RD-05A).
-    await expect(page.getByText(width < 640 ? /^Across events: / : /^All events: /)).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Guests by answer" })).toBeVisible();
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();
@@ -343,4 +356,120 @@ test("the all-events view passes axe and reflows at 320, 390 and 1280", async ({
       fullPage: true,
     });
   }
+});
+
+// RF-07A: All, Attending, Waiting and Declined as buttons with counts.
+test("reply buttons count each answer, filter by link and keep the rest of the view", async ({
+  page,
+}) => {
+  const { owner, w, reception } = await setup("replies-buttons");
+  await pinLayout(page, w, "list");
+  await signInViaUi(page, owner);
+  await page.goto(`/app/${w}/guests?event=${reception}&q=example`);
+  const buttons = page.getByRole("navigation", { name: "Guests by answer to Reception" });
+  await expect(buttons.getByRole("link")).toHaveText([
+    "All4",
+    "Attending2",
+    "Waiting1",
+    "Declined0",
+  ]);
+  await expect(buttons.getByRole("link", { name: /^All/ })).toHaveAttribute("aria-current", "true");
+
+  // Choosing one is a link: it keeps the search and the event, marks itself and narrows the list.
+  await buttons.getByRole("link", { name: /^Waiting/ }).click();
+  await page.waitForURL((u) => u.searchParams.get("reply") === "waiting");
+  const url = new URL(page.url());
+  expect(url.searchParams.get("q")).toBe("example");
+  expect(url.searchParams.get("event")).toBe(reception);
+  expect(url.searchParams.get("layout")).toBeNull();
+  await expect(buttons.getByRole("link", { name: /^Waiting/ })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await expect(buttons.getByRole("link", { name: /^All/ })).not.toHaveAttribute("aria-current");
+  await expect(page.getByTestId("guest-row")).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "Cy Example" })).toBeVisible();
+  // The counts describe the whole list, so they do not shrink as the list is narrowed.
+  await expect(buttons.getByRole("link")).toHaveText([
+    "All4",
+    "Attending2",
+    "Waiting1",
+    "Declined0",
+  ]);
+  // The chip and the Reply field in Filters agree with the button.
+  await openFilters(page);
+  await expect(page.getByLabel("Reply")).toHaveValue("waiting");
+
+  await buttons.getByRole("link", { name: /^Attending/ }).click();
+  await expect(page.getByTestId("guest-row")).toHaveCount(2);
+  await buttons.getByRole("link", { name: /^Declined/ }).click();
+  await expect(page.getByText("No guests match.")).toBeVisible();
+  // All drops the reply filter and keeps everything else.
+  await buttons.getByRole("link", { name: /^All/ }).click();
+  await page.waitForURL((u) => !u.searchParams.has("reply"));
+  await expect(page.getByTestId("guest-row")).toHaveCount(4);
+  expect(new URL(page.url()).searchParams.get("q")).toBe("example");
+});
+
+test("reply buttons: each target is 44px, they fit at 320px and pass axe at three sizes", async ({
+  page,
+}) => {
+  const { owner, w, reception } = await setup("replies-buttons-a11y");
+  await pinLayout(page, w, "list");
+  await signInViaUi(page, owner);
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/app/${w}/guests?event=${reception}`);
+    const links = page
+      .getByRole("navigation", { name: "Guests by answer to Reception" })
+      .getByRole("link");
+    await expect(links).toHaveCount(4);
+    for (const link of await links.all()) {
+      const box = (await link.boundingBox())!;
+      expect(box.height, `reply button height at ${width}`).toBeGreaterThanOrEqual(44);
+    }
+    // One row on a phone, so the first records stay in reach.
+    const tops = await links.evaluateAll((els) =>
+      els.map((e) => Math.round(e.getBoundingClientRect().top)),
+    );
+    expect(new Set(tops).size, `reply buttons share a row at ${width}`).toBe(1);
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(results.violations.map((x) => `reply-buttons@${width}: ${x.id}`)).toEqual([]);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, `reply buttons overflow at ${width}`).toBeLessThanOrEqual(0);
+    await page.screenshot({
+      path: `test-results/screenshots/${width}/guest-reply-buttons.png`,
+    });
+  }
+});
+
+test("a guest with no event chosen: the buttons count answers across events", async ({ page }) => {
+  const { owner, w } = await setup("replies-buttons-all");
+  await pinLayout(page, w, "list");
+  await signInViaUi(page, owner);
+  await page.goto(`/app/${w}/guests`);
+  const buttons = page.getByRole("navigation", { name: "Guests by answer" });
+  await expect(buttons.getByRole("link")).toHaveText([
+    "All4",
+    "Attending2",
+    "Waiting1",
+    "Declined0",
+  ]);
+  await buttons.getByRole("link", { name: /^Attending/ }).click();
+  await page.waitForURL((u) => u.searchParams.get("reply") === "yes");
+  await expect(page.getByTestId("guest-row")).toHaveCount(2);
+});
+
+test("reply buttons are not offered without replies to show", async ({ page }) => {
+  const owner = await appUser("replies-buttons-none");
+  const w = await createWedding(owner, { name: "No events" });
+  await rpc(owner.client.rpc("create_guest", { p_wedding: w, p_guest: { name: "Ada Example" } }));
+  await signInViaUi(page, owner);
+  await page.goto(`/app/${w}/guests`);
+  await expect(page.getByRole("link", { name: "Ada Example" })).toBeVisible();
+  await expect(page.getByTestId("reply-buttons")).toHaveCount(0);
 });

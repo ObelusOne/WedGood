@@ -1,4 +1,4 @@
-import { WorkspacePageHeading } from "./workspace-page-heading";
+import { PageHeader, PageTemplate } from "./page-template";
 import type { NavGroup } from "./nav-groups";
 
 /**
@@ -6,8 +6,7 @@ import type { NavGroup } from "./nav-groups";
  */
 export function SectionOverview({ group }: { group: NavGroup }) {
   return (
-    <div className="space-y-6">
-      <WorkspacePageHeading title={group.label} description={group.summary} />
+    <PageTemplate kind="list" header={<PageHeader title={group.label} detail={group.summary} />}>
       <section aria-label={`${group.label} tools`} className="space-y-2">
         <p className="text-body-sm text-ink-muted">
           These tools are available in a wedding workspace.
@@ -24,6 +23,6 @@ export function SectionOverview({ group }: { group: NavGroup }) {
           ))}
         </ul>
       </section>
-    </div>
+    </PageTemplate>
   );
 }

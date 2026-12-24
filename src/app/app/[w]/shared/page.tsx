@@ -8,6 +8,8 @@ import { ROLE_LABELS, can } from "@/domain/permissions";
 import { formatCommentDate } from "@/features/comments/comments-section";
 import { requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadRecentComments } from "@/server/comments/queries";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 
 export const metadata: Metadata = { title: "Shared with you" };
 
@@ -26,27 +28,32 @@ export default async function SharedPage({ params }: { params: Promise<{ w: stri
   const canChange = can(role, "plan.edit", grants);
 
   return (
-    <div className="max-w-xl space-y-8">
-      <header className="workspace-page-summary space-y-2">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Shared with you
-        </h1>
-        <p className="text-body-lg text-ink-muted">
-          You&apos;re signed in as <Badge tone="neutral">{ROLE_LABELS[role]}</Badge>.{" "}
-          {canChange
-            ? "You can view and change the shared plan, and comment anywhere below."
-            : "You can look through the shared choices and leave comments. Budgets, guests and documents stay private to the couple."}
-        </p>
-      </header>
-
+    <PageTemplate
+      kind="reading"
+      header={
+        <PageHeader
+          title="Shared with you"
+          detail={
+            <>
+              You&apos;re signed in as <Badge tone="neutral">{ROLE_LABELS[role]}</Badge>.{" "}
+              {canChange
+                ? "You can view and change the shared plan, and comment anywhere below."
+                : "You can look through the shared choices and leave comments. Budgets, guests and documents stay private to the couple."}
+            </>
+          }
+        />
+      }
+    >
       <section aria-labelledby="recent-heading" className="space-y-3">
         <h2 id="recent-heading" className="font-serif text-headline-sm">
           Recent comments
         </h2>
         {recent.length === 0 ? (
-          <p className="text-body-md text-ink-muted">
-            No comments yet. Open a venue, comparison or mood board to start a conversation.
-          </p>
+          <CollectionEmpty
+            kind="none"
+            title="No comments yet"
+            help="Open a venue, comparison or mood board to start a conversation."
+          />
         ) : (
           <ul className="space-y-3">
             {recent.map((c) => (
@@ -101,6 +108,6 @@ export default async function SharedPage({ params }: { params: Promise<{ w: stri
           </li>
         </ul>
       </nav>
-    </div>
+    </PageTemplate>
   );
 }

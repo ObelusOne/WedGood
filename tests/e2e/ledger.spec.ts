@@ -120,9 +120,9 @@ test("book, pay, refund: T03/T04 figures, forecast counts the booking once", asy
 
   // T03: nothing committed before booking.
   await page.goto(`${base}/plan/budget`);
-  await expect(figure(page, "Forecast")).toHaveText("$9,000.00");
-  await expect(figure(page, "Paid so far")).toHaveText("$0.00");
-  await expect(figure(page, "Confirmed outstanding")).toHaveText("$0.00");
+  await expect(figure(page, "Forecast")).toHaveText("$9,000");
+  await expect(figure(page, "Paid so far")).toHaveText("$0");
+  await expect(figure(page, "Confirmed outstanding")).toHaveText("$0");
 
   await page.goto(`${base}/discover/${candidate}`);
   await page.getByRole("link", { name: "Record a booking" }).click();
@@ -170,18 +170,18 @@ test("book, pay, refund: T03/T04 figures, forecast counts the booking once", asy
   await expect(page.getByText("Booked", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "See the booking and payments" })).toBeVisible();
   await page.goto(`${base}/plan/budget`);
-  await expect(figure(page, "Forecast")).toHaveText("$10,000.00");
-  await expect(figure(page, "Paid so far")).toHaveText("$2,000.00");
-  await expect(figure(page, "Confirmed outstanding")).toHaveText("$8,000.00");
+  await expect(figure(page, "Forecast")).toHaveText("$10,000");
+  await expect(figure(page, "Paid so far")).toHaveText("$2,000");
+  await expect(figure(page, "Confirmed outstanding")).toHaveText("$8,000");
   await expect(page.getByText("Booked", { exact: true })).toBeVisible();
   await page.goto(`${base}/plan/budget/bookings`);
   const booking = page.getByTestId("bookings-collection").getByRole("listitem").first();
-  await expect(booking.getByRole("definition")).toContainText(["$2,000.00", "$8,000.00"]);
+  await expect(booking.getByRole("definition")).toContainText(["$2,000", "$8,000"]);
   await page.goto(`${base}/money`);
   // Money shows the same figures as the budget (RD-06C).
-  await expect(figure(page, "Forecast")).toHaveText("$10,000.00");
-  await expect(figure(page, "Paid so far")).toHaveText("$2,000.00");
-  await expect(figure(page, "Confirmed outstanding")).toHaveText("$8,000.00");
+  await expect(figure(page, "Forecast")).toHaveText("$10,000");
+  await expect(figure(page, "Paid so far")).toHaveText("$2,000");
+  await expect(figure(page, "Confirmed outstanding")).toHaveText("$8,000");
 });
 
 test("an unconfirmed or unbalanced booking is refused with the input kept, and records nothing", async ({
@@ -285,7 +285,7 @@ test("amending keeps the old version and the payments; voiding a mistake stops i
     ),
   ).toBe(1);
   await page.goto(`/app/${wedding}/plan/budget`);
-  await expect(figure(page, "Forecast")).toHaveText("$11,000.00");
+  await expect(figure(page, "Forecast")).toHaveText("$11,000");
 });
 
 test("a viewer sees bookings read-only and a non-member gets a 404", async ({ page, browser }) => {
@@ -434,7 +434,7 @@ test("FLOW-1: book with no budget yet, record the deposit, and find the labelled
 
   await page.goto(`${base}/plan/budget`);
   await expect(page.getByText("Added when you booked")).toBeVisible();
-  await expect(figure(page, "Forecast")).toHaveText("$4,000.00");
+  await expect(figure(page, "Forecast")).toHaveText("$4,000");
   expect(
     await scalar(
       "select count(*)::int as v from public.budget_items where wedding_id=$1 and origin='booking'",
@@ -784,7 +784,7 @@ test("FLOW-6: a booking entered by mistake stops counting and frees everything",
 
   await page.goto(`/app/${wedding}/plan/budget`);
   await expect(page.getByText("Added when you booked")).toHaveCount(0);
-  await expect(figure(page, "Forecast")).toHaveText("$9,000.00");
+  await expect(figure(page, "Forecast")).toHaveText("$9,000");
   await page.goto(`/app/${wedding}/discover/${candidate}`);
   await expect(page.getByRole("link", { name: "Record a booking" })).toBeVisible();
   await page.goto(`/app/${wedding}/plan/budget/bookings`);
@@ -849,9 +849,9 @@ test("FLOW-6: cancelling keeps what's owed and every payment, and a refund close
 
   // The budget keeps $1,000 and all $4,000 paid; the venue fee is free again for a replacement.
   await page.goto(`/app/${wedding}/plan/budget`);
-  await expect(figure(page, "Paid so far")).toHaveText("$4,000.00");
-  await expect(figure(page, "Confirmed outstanding")).toHaveText("$0.00");
-  await expect(figure(page, "Forecast")).toHaveText("$10,000.00");
+  await expect(figure(page, "Paid so far")).toHaveText("$4,000");
+  await expect(figure(page, "Confirmed outstanding")).toHaveText("$0");
+  await expect(figure(page, "Forecast")).toHaveText("$10,000");
 
   // The refund arrives: with money expected back, it is the booking's next action.
   await page.goto(detail);
@@ -866,7 +866,7 @@ test("FLOW-6: cancelling keeps what's owed and every payment, and a refund close
 
   await page.goto(`/app/${wedding}/plan/budget/bookings`);
   await expect(page.getByRole("region", { name: "Cancelled bookings" })).toContainText(
-    "Keeps $1,000.00",
+    "Keeps $1,000",
   );
   await page.goto(`/app/${wedding}/discover/${candidate}`);
   await expect(page.getByRole("link", { name: "See the cancelled booking" })).toBeVisible();
@@ -928,7 +928,7 @@ test("FLOW-6: cancelling removes the cost the booking added by default, and it c
   // Counted once: the $9,000 plan and the $1,000 kept, not the removed $10,000.
   await page.goto(`/app/${wedding}/plan/budget`);
   await expect(page.getByText("Added when you booked")).toHaveCount(0);
-  await expect(figure(page, "Forecast")).toHaveText("$10,000.00");
+  await expect(figure(page, "Forecast")).toHaveText("$10,000");
 
   // Undo from the cancelled booking.
   await page.goto(detail);
@@ -956,7 +956,7 @@ test("FLOW-6: cancelling removes the cost the booking added by default, and it c
   ).toBe(1);
 
   await page.goto(`/app/${wedding}/plan/budget`);
-  await expect(figure(page, "Forecast")).toHaveText("$20,000.00");
+  await expect(figure(page, "Forecast")).toHaveText("$20,000");
 });
 
 test("RD-01A: an unconfirmed cancellation is held in the forecast, never shown as a bill", async ({
@@ -986,6 +986,10 @@ test("RD-01A: an unconfirmed cancellation is held in the forecast, never shown a
     "Cancellation amount not confirmed. Your forecast holds $10,000.00 for Garden House, the whole contract, until you add the final amount.",
   );
   await expect(preview).not.toContainText("still to pay");
+  // RF-08A: the radio's own line does not say again what the preview says, and a payments
+  // reassurance appears once (the tray's lead-in), not also in the list.
+  await expect(tray.getByText(/It isn.t counted as owed/)).toHaveCount(0);
+  await expect(tray.getByText(/stay in your budget/)).toHaveCount(1);
   await tray.getByRole("button", { name: "Cancel the booking" }).click();
   await expect(page.getByText("Booking cancelled. Nothing was sent to them.")).toBeVisible();
 
@@ -994,16 +998,17 @@ test("RD-01A: an unconfirmed cancellation is held in the forecast, never shown a
   await expect(figure(page, "Still to pay")).toHaveText("Not confirmed");
   await expect(closed.getByText("Cancellation amount not confirmed").first()).toBeVisible();
   await expect(closed).not.toContainText("Expected back");
+  await expect(closed.getByText(/Nothing is due or expected back/)).toHaveCount(0);
 
   // Budget: held once in the forecast; no "nothing booked" and nothing owed.
   await page.goto(`/app/${wedding}/plan/budget`);
-  await expect(figure(page, "Paid so far")).toHaveText("$0.00");
-  await expect(figure(page, "Confirmed outstanding")).toHaveText("$0.00");
+  await expect(figure(page, "Paid so far")).toHaveText("$0");
+  await expect(figure(page, "Confirmed outstanding")).toHaveText("$0");
   await expect(page.getByText(/Nothing booked or paid yet/)).toHaveCount(0);
   await expect(
-    page.getByText(/Cancellation amount not confirmed: \$10,000\.00 is held in the forecast/),
+    page.getByText(/Cancellation amount not confirmed: \$10,000 is held in the forecast/),
   ).toBeVisible();
-  await expect(figure(page, "Forecast")).toHaveText("$19,000.00");
+  await expect(figure(page, "Forecast")).toHaveText("$19,000");
 
   // A payment recorded on the cancelled booking: actual paid shows, still no $6,000 bill.
   await rpc(owner, "record_payment", {
@@ -1014,29 +1019,24 @@ test("RD-01A: an unconfirmed cancellation is held in the forecast, never shown a
     p_commitment: commitment,
   });
   await page.goto(`/app/${wedding}/plan/budget/bookings`);
-  await expect(figure(page, "Confirmed outstanding")).toHaveText("$0.00");
+  await expect(figure(page, "Confirmed outstanding")).toHaveText("$0");
   await expect(
-    page.getByText(
-      /Cancellation amount not confirmed: \$10,000\.00 is held in the forecast, not owed/,
-    ),
+    page.getByText(/Cancellation amount not confirmed: \$10,000 is held in the forecast, not owed/),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Review the cancellation" })).toHaveAttribute(
     "href",
     `/app/${wedding}/plan/budget/bookings/${commitment}`,
   );
-  await expect(figure(page, "Paid so far")).toContainText("$4,000.00");
+  await expect(figure(page, "Paid so far")).toContainText("$4,000");
   const cancelledList = page.getByRole("region", { name: "Cancelled bookings" });
   await expect(cancelledList).toContainText("Cancellation amount not confirmed");
-  await expect(cancelledList).toContainText("$10,000.00 held in forecast");
-  await expect(cancelledList).not.toContainText("$6,000.00");
-  await expect(
-    page.getByText("No active bookings. Cancelled bookings are listed below."),
-  ).toBeVisible();
+  await expect(cancelledList).toContainText("$10,000 held in forecast");
+  await expect(cancelledList).not.toContainText("$6,000");
+  await expect(page.getByText("No active bookings", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Cancelled bookings are listed below\./)).toBeVisible();
   await page.goto(`/app/${wedding}/money`);
-  await expect(
-    page.getByText(/Cancellation amount not confirmed: \$10,000\.00 is held/),
-  ).toBeVisible();
-  await expect(page.getByText("$6,000.00")).toHaveCount(0);
+  await expect(page.getByText(/Cancellation amount not confirmed: \$10,000 is held/)).toBeVisible();
+  await expect(page.getByText("$6,000")).toHaveCount(0);
 
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 900 });

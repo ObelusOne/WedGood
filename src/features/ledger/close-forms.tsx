@@ -102,8 +102,8 @@ export function CancelBookingForm({
     <form action={action} className="space-y-5" noValidate>
       <IdFields ids={ids} />
       <p className="text-body-md">
-        Use this when the booking with {vendorName} is called off. You&apos;ve paid{" "}
-        <strong>{money(paidMinor)}</strong> of {money(contractMinor)}.
+        You&apos;ve paid <strong>{money(paidMinor)}</strong> of {money(contractMinor)} to{" "}
+        {vendorName}.
       </p>
       <fieldset className="space-y-2">
         <legend className="text-label-lg font-semibold">
@@ -149,8 +149,7 @@ export function CancelBookingForm({
           <span className="min-w-0">
             <span className="block text-body-md font-semibold">Not known yet</span>
             <span className="block text-body-sm text-ink-muted">
-              Your forecast holds the whole contract until you add the final amount. It isn&apos;t
-              counted as owed.
+              Add the final amount whenever you learn it.
             </span>
           </span>
         </label>
@@ -187,7 +186,6 @@ export function CancelBookingForm({
           ) : (
             <li>Enter an amount to see what your budget keeps.</li>
           )}
-          <li>Payments you&apos;ve recorded stay in your budget.</li>
           {scheduledUnpaidMinor > 0 && (
             <li>{money(scheduledUnpaidMinor)} of scheduled payments stop counting.</li>
           )}
@@ -226,7 +224,7 @@ export function CancelBookingForm({
           <legend className="text-label-lg font-semibold">Costs this booking added</legend>
           <p className="text-body-sm text-ink-muted">
             Removed with the booking, so {vendorName} isn&apos;t counted twice. Untick one to keep
-            it for a replacement. You can bring a removed cost back later.
+            it for a replacement.
           </p>
           {createdCosts.map((c) => (
             <label key={c.id} className="flex min-h-11 items-center gap-3 text-body-md">

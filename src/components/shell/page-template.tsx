@@ -28,7 +28,9 @@ export function PageTemplate({
   header,
   rail,
   railLabel,
+  tightOnPhone = false,
   className,
+  testId,
   children,
 }: {
   kind: PageTemplateKind;
@@ -38,13 +40,25 @@ export function PageTemplate({
   rail?: ReactNode;
   /** Names the rail for assistive technology, such as "Summary". */
   railLabel?: string;
+  /**
+   * A tighter gap between the heading and the content on a phone, for a page whose first record
+   * must sit above the bottom bar (the guest list, RD-05A). From 768px the gap is the same.
+   */
+  tightOnPhone?: boolean;
   className?: string;
+  testId?: string;
   children: ReactNode;
 }) {
   return (
     <div
       data-page-template={kind}
-      className={cn("w-full min-w-0 space-y-5 md:space-y-6", PAGE_TEMPLATE_WIDTH[kind], className)}
+      data-testid={testId}
+      className={cn(
+        "w-full min-w-0 md:space-y-6",
+        tightOnPhone ? "space-y-3" : "space-y-5",
+        PAGE_TEMPLATE_WIDTH[kind],
+        className,
+      )}
     >
       {header}
       {rail && kind === "list" ? (
@@ -109,7 +123,7 @@ export function PageHeader({
         {meta}
       </div>
       {hasActions && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
           {action}
           {menu}
         </div>

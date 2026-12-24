@@ -168,13 +168,18 @@ export function mailMode(provider: { configured: boolean; captureOnly: boolean }
   return !provider.configured ? "off" : provider.captureOnly ? "test" : "live";
 }
 
+/**
+ * What "Shared" means. The page says it once, behind an Info button beside the link counts
+ * (RF-08A), so the mail note below does not repeat it.
+ */
+export const SHARED_MEANING =
+  "“Shared” means you told us you shared the link, not that it was delivered or read.";
+
 /** The invitations page: links are always shared by the couple; email never carries them. */
 export function invitationMailNote(mode: MailMode): string {
-  const how =
-    mode === "live"
-      ? "Invitation links aren’t emailed from here: copy each one and share it yourself."
-      : `${mode === "test" ? "Email is in test mode and reaches no one" : "Email sending isn’t set up"}, so copy each link and share it yourself.`;
-  return `${how} “Shared” means you told us you shared it, not that it was delivered or read.`;
+  return mode === "live"
+    ? "Invitation links aren’t emailed from here: copy each one and share it yourself."
+    : `${mode === "test" ? "Email is in test mode and reaches no one" : "Email sending isn’t set up"}, so copy each link and share it yourself.`;
 }
 
 /** Guest emails: what approving an email does in this mode. */

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { listTimeZones, minorToMajorInput } from "@/domain/wedding/settings";
 import { SettingsScopeNote } from "@/features/workspace/settings-scope-note";
 import { SettingsForm } from "@/features/workspace/settings-form";
@@ -15,11 +15,15 @@ export default async function EventSettingsPage({ params }: { params: Promise<{ 
   const canEdit = hasCapability(access, "settings.edit");
   const zones = listTimeZones();
   return (
-    <div className="max-w-3xl space-y-6">
-      <WorkspacePageHeading
-        title="Wedding details"
-        description="Your names, date, location and targets feed the rest of your plan. Leave anything blank until you know it."
-      />
+    <PageTemplate
+      kind="reading"
+      header={
+        <PageHeader
+          title="Wedding details"
+          detail="Your names, date, location and targets feed the rest of your plan. Leave anything blank until you know it."
+        />
+      }
+    >
       <SettingsScopeNote scope="wedding" />
       <SettingsForm
         action={updateWorkspaceSettings}
@@ -27,7 +31,6 @@ export default async function EventSettingsPage({ params }: { params: Promise<{ 
         submitLabel="Save changes"
         pendingLabel="Saving…"
         readOnly={!canEdit}
-        cards
         hidden={{ workspaceId: s.id, version: String(s.version) }}
         defaults={{
           partnerOneName: s.partnerOneName ?? "",
@@ -41,6 +44,6 @@ export default async function EventSettingsPage({ params }: { params: Promise<{ 
           location: s.location ?? "",
         }}
       />
-    </div>
+    </PageTemplate>
   );
 }

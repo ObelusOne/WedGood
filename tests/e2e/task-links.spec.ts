@@ -98,7 +98,7 @@ test("add a to-do from a venue's page, then filter the checklist to that venue",
 
   await page.goto(`/app/${wedding}/discover/${venue}?tab=todos`);
   const section = page.getByTestId("related-tasks");
-  await expect(section.getByText(/Nothing to do for Garden Hall yet/)).toBeVisible();
+  await expect(section.getByText(/No to-dos for Garden Hall yet/)).toBeVisible();
   await section.getByRole("button", { name: "Add a to-do" }).click();
   const dialog = page.getByRole("dialog", { name: "Add a to-do" });
   await expect(dialog.getByLabel("Related to")).toHaveValue(`candidate:${venue}`);

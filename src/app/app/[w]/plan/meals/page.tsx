@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { CalendarDays, Users, Utensils } from "lucide-react";
 import { type BadgeTone } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
-import { Card, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { CollectionView, DateTile, type CollectionItem } from "@/components/ui/collection-view";
 import { ViewMenu } from "@/components/ui/view-menu";
 import { todayInZone, type DateOnly } from "@/domain/dates/date-only";
@@ -18,6 +18,7 @@ import { driftSentence } from "@/domain/events/guarantee";
 import { DriftNote } from "@/features/events/drift-note";
 import { loadEventLabels } from "@/server/timeline/queries";
 import { pageView } from "@/server/display/view";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 
 const COLUMNS = [
   { key: "date", label: "Date" },
@@ -64,12 +65,11 @@ export default async function MealsIndexPage({
 
   if (!demand.visible) {
     return (
-      <div className="max-w-3xl space-y-4">
-        <WorkspacePageHeading title="Meals" />
+      <PageTemplate kind="reading" header={<PageHeader title="Meals" />}>
         <Card>
           <TotalsHidden />
         </Card>
-      </div>
+      </PageTemplate>
     );
   }
 
@@ -203,16 +203,20 @@ export default async function MealsIndexPage({
   }));
 
   return (
-    <div className={view === "table" ? "space-y-5" : "max-w-5xl space-y-5"}>
-      <WorkspacePageHeading
-        title="Meals"
-        description="Every event’s meal choices in one place. Set up meals on each event; guests pick one on their RSVP."
-        actions={
-          <ButtonLink href={`${base}/plan/events`} variant="outline" size="sm">
-            View events
-          </ButtonLink>
-        }
-      />
+    <PageTemplate
+      kind={view === "table" ? "canvas" : "list"}
+      header={
+        <PageHeader
+          title="Meals"
+          detail="Every event’s meal choices in one place. Set up meals on each event; guests pick one on their RSVP."
+          action={
+            <ButtonLink href={`${base}/plan/events`} variant="outline" size="sm">
+              View events
+            </ButtonLink>
+          }
+        />
+      }
+    >
       {events.length > 0 && (
         <div className="flex justify-end">
           <div className="relative">
@@ -238,14 +242,27 @@ export default async function MealsIndexPage({
           items={[...plannedItems, ...(canManage ? unplannedItems : [])]}
         />
       ) : planned.length === 0 ? (
-        <Card className="space-y-2">
-          <CardTitle>No meal plans yet</CardTitle>
-          <p className="text-body-md text-ink-muted">
-            {events.length === 0
-              ? "Add an event, such as the reception, then set up its meal choices."
-              : "Open an event and add its meal choices in the Meals section."}
-          </p>
-        </Card>
+        <CollectionEmpty
+          kind="none"
+          title="No meal plans yet"
+          help={
+            events.length === 0
+              ? "Meals belong to an event, so add one first, such as the reception."
+              : "Open an event and add its meal choices in the Meals section."
+          }
+          action={
+            canManage &&
+            (events.length === 0 ? (
+              <ButtonLink href={`${base}/plan/events?add=1`} variant="outline">
+                Add an event
+              </ButtonLink>
+            ) : (
+              <ButtonLink href={`${base}/plan/events/${events[0]!.id}/meals`} variant="outline">
+                Set up meals for {events[0]!.name}
+              </ButtonLink>
+            ))
+          }
+        />
       ) : view !== "grid" ? (
         <CollectionView
           view={view}
@@ -331,6 +348,6 @@ export default async function MealsIndexPage({
           )}
         </section>
       )}
-    </div>
+    </PageTemplate>
   );
 }

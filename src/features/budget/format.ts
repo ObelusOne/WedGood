@@ -1,4 +1,7 @@
 import { formatMinor } from "@/domain/money/money";
+import { minorToMajorInput } from "@/domain/wedding/settings";
+import type { ItemField } from "@/domain/budget/input";
+import type { BudgetItemRecord } from "@/server/budget/queries";
 import {
   isReplyBased,
   type BudgetItem,
@@ -14,7 +17,12 @@ export type CountContext = {
   eventNames: ReadonlyMap<string, string>;
   /** False for collaborators while the owner has not shared guest totals. */
   showCounts: boolean;
+  /** Whole amounts without ".00" (RF-07G). Off where figures sit in aligned columns or ledgers. */
+  wholeAmounts?: boolean;
 };
+
+const fmt = (ctx: Pick<CountContext, "currency" | "wholeAmounts">, n: number) =>
+  formatMinor(n, ctx.currency, "en-US", { wholeAmounts: ctx.wholeAmounts ?? false });
 
 const guests = (n: number) => `${n} ${n === 1 ? "guest" : "guests"}`;
 
@@ -23,9 +31,14 @@ function eventName(item: BudgetItem, ctx: CountContext): string {
 }
 
 /** The estimate for one cost as words. Unknown is never shown as zero. */
-export function itemAmountLabel(item: BudgetItem, figure: ItemFigure, currency: string) {
+export function itemAmountLabel(
+  item: BudgetItem,
+  figure: ItemFigure,
+  currency: string,
+  wholeAmounts = false,
+) {
   const e = figure.estimate;
-  if (e.state === "known") return formatMinor(e.amountMinor, currency);
+  if (e.state === "known") return formatMinor(e.amountMinor, currency, "en-US", { wholeAmounts });
   switch (e.reason) {
     case "no_amount":
       return "Not known yet";
@@ -46,7 +59,7 @@ const SOURCE_NOTE: Record<CountSource, string> = {
 /** How the estimate was reached. Reply-based arithmetic is only spelled out for those who may see counts. */
 export function itemBasisLabel(item: BudgetItem, figure: ItemFigure, ctx: CountContext) {
   if (item.amountMinor === null) return "No amount entered";
-  const unit = formatMinor(item.amountMinor, ctx.currency);
+  const unit = fmt(ctx, item.amountMinor);
   switch (item.costMode) {
     case "fixed":
       return "One amount";
@@ -91,8 +104,8 @@ export function itemBasisLabel(item: BudgetItem, figure: ItemFigure, ctx: CountC
   }
 }
 
-const signed = (n: number, currency: string) =>
-  `${n > 0 ? "+" : n < 0 ? "−" : ""}${formatMinor(Math.abs(n), currency)}`;
+const signed = (n: number, ctx: CountContext) =>
+  `${n > 0 ? "+" : n < 0 ? "−" : ""}${fmt(ctx, Math.abs(n))}`;
 
 /**
  * The permanent plan next to where replies stand, for a reply-based cost. The plan is the event's
@@ -106,7 +119,7 @@ export function itemTrackingNote(item: BudgetItem, figure: ItemFigure, ctx: Coun
   }
   const plan =
     `Plan: ${guests(figure.planCount)}` +
-    (figure.planMinor === null ? "" : `, ${formatMinor(figure.planMinor, ctx.currency)}`);
+    (figure.planMinor === null ? "" : `, ${fmt(ctx, figure.planMinor)}`);
   if (!ctx.showCounts) return `${plan}.`;
   if (figure.actualCount === null) return `${plan}. No one invited yet.`;
   const diff = figure.actualCount - figure.planCount;
@@ -114,7 +127,7 @@ export function itemTrackingNote(item: BudgetItem, figure: ItemFigure, ctx: Coun
   if (diff === 0) return `${plan}. ${where}: right on plan.`;
   const money =
     figure.actualMinor !== null && figure.planMinor !== null
-      ? ` (${signed(figure.actualMinor - figure.planMinor, ctx.currency)})`
+      ? ` (${signed(figure.actualMinor - figure.planMinor, ctx)})`
       : "";
   return `${plan}. ${where}: ${guests(figure.actualCount)}, ${Math.abs(diff)} ${diff > 0 ? "above" : "below"} plan${money}.`;
 }
@@ -135,8 +148,29 @@ export function itemDriftNote(item: BudgetItem, figure: ItemFigure, ctx: CountCo
     return null;
   }
   return (
-    `Booked for ${formatMinor(figure.committedMinor, ctx.currency)}, which stays as booked. ` +
+    `Booked for ${fmt(ctx, figure.committedMinor)}, which stays as booked. ` +
     `At today's ${eventName(item, ctx)} replies of ${guests(figure.actualCount)} ` +
-    `it would be ${formatMinor(figure.actualMinor, ctx.currency)}.`
+    `it would be ${fmt(ctx, figure.actualMinor)}.`
   );
+}
+
+/** A cost's values as the edit form and the inline amount post them (amount as people type it). */
+export function itemFormDefaults(
+  item: BudgetItemRecord,
+  currency: string,
+): Record<ItemField, string> {
+  return {
+    name: item.name,
+    category: item.categoryId,
+    costMode: item.costMode,
+    amount: item.amountMinor === null ? "" : minorToMajorInput(item.amountMinor, currency),
+    quantity: item.quantity === null ? "" : String(item.quantity),
+    minQty: item.minQty === null ? "" : String(item.minQty),
+    notes: item.notes ?? "",
+    countSource: item.countSource ?? "guest_target",
+    countEvent: item.countEventId ?? "",
+    countTyped:
+      item.countTyped === null || item.countTyped === undefined ? "" : String(item.countTyped),
+    need: item.need ?? "",
+  };
 }

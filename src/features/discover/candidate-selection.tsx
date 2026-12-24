@@ -315,6 +315,7 @@ export function SelectionBar({
           role="region"
           aria-label={`Selected ${kind}s`}
           data-testid="selection-bar"
+          data-sticky-bar
           className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 rounded-card border border-border-hairline bg-surface p-3 shadow-ambient-sm sm:p-4 lg:bottom-4"
         >
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

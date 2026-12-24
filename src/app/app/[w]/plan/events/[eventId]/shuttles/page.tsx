@@ -1,7 +1,7 @@
 import { RichNoteContent } from "@/components/ui/rich-note-content";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Card, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { TrayButton } from "@/components/ui/tray";
 import {
   DIRECTION_LABELS,
@@ -54,12 +54,14 @@ export default async function ShuttlesPage({
 
   if (!hasCapability(access, "guests.manage")) {
     return (
-      <Card as="section" aria-labelledby="shuttles-heading" className="max-w-3xl space-y-3">
-        <CardTitle id="shuttles-heading">Shuttles</CardTitle>
+      <section aria-labelledby="shuttles-heading" className="max-w-3xl space-y-2">
+        <h2 id="shuttles-heading" className="font-serif text-headline-sm">
+          Shuttles
+        </h2>
         <p className="text-body-md">
           Shuttle lists show who is attending, so they are limited to people who manage guests.
         </p>
-      </Card>
+      </section>
     );
   }
 
@@ -116,10 +118,10 @@ export default async function ShuttlesPage({
         </p>
       </header>
 
-      <Card as="section" aria-labelledby="coverage-heading" className="space-y-3">
-        <CardTitle>
-          <span id="coverage-heading">Who has a ride</span>
-        </CardTitle>
+      <section aria-labelledby="coverage-heading" className="space-y-2">
+        <h2 id="coverage-heading" className="font-serif text-headline-sm">
+          Who has a ride
+        </h2>
         {summary.attending === 0 ? (
           <p className="text-body-md" data-testid="shuttle-coverage">
             No one has accepted yet. You can add shuttles now and fill them as replies come in.
@@ -150,7 +152,7 @@ export default async function ShuttlesPage({
             </a>
           </p>
         )}
-      </Card>
+      </section>
 
       {summary.directions.map((d, index) => (
         <section

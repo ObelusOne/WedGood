@@ -144,6 +144,7 @@ export function BulkLinksFlow({
     return (
       <div className="space-y-6">
         <StepHeading
+          compactPrompt
           title="Choose events and dates"
           prompt="You'll check who gets a link before anything is created."
           focusKey={focusKey}
@@ -253,8 +254,9 @@ export function BulkLinksFlow({
       ))}
 
       <StepHeading
+        compactPrompt
         title="Check who gets a link"
-        prompt="Only the people you tick get a link. Nothing is sent."
+        prompt="Only the people you tick get a link."
         focusKey={focusKey}
       />
       <div className="space-y-2 rounded-card border border-border-hairline p-3 text-body-md">

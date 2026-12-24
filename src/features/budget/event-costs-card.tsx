@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardTitle } from "@/components/ui/card";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 import type { BudgetItem, ItemFigure } from "@/domain/budget/summary";
 import { formatMinor } from "@/domain/money/money";
 import {
@@ -40,31 +40,38 @@ export function EventCostsCard({
   canEdit: boolean;
 }) {
   return (
-    <Card
-      as="section"
+    <section
       aria-labelledby="event-budget-heading"
       className="space-y-3"
       data-testid="event-budget"
     >
-      <CardTitle id="event-budget-heading" className="scroll-mt-24">
+      <h2 id="event-budget-heading" className="scroll-mt-24 font-serif text-headline-sm">
         Budget
-      </CardTitle>
+      </h2>
       {costs.length === 0 ? (
-        <p className="text-body-md text-ink-muted" data-testid="event-budget-empty">
-          No cost is priced by this event&apos;s guests yet.
-          {canEdit ? " Add a per-guest cost on the budget page and count this event's guests." : ""}
-        </p>
+        // RF-05C: "Open the budget" below is the one way forward; a member who cannot edit the
+        // budget reads what will appear here.
+        <CollectionEmpty
+          kind="none"
+          variant="plain"
+          title="No cost is priced by this event's guests yet."
+          testId="event-budget-empty"
+          help={
+            canEdit
+              ? "Add a per-guest cost on the budget page and count this event's guests."
+              : "Costs that this event's guest count sets appear here."
+          }
+        />
       ) : (
-        <ul className="divide-y divide-border-hairline" data-testid="event-budget-list">
+        <ul
+          className="divide-y divide-border-hairline border-y border-border-hairline"
+          data-testid="event-budget-list"
+        >
           {costs.map(({ item, figure, categoryName, booked }) => {
             const tracking = itemTrackingNote(item, figure, ctx);
             const drift = itemDriftNote(item, figure, ctx);
             return (
-              <li
-                key={item.id}
-                className="space-y-0.5 py-2 first:pt-0 last:pb-0"
-                data-testid="event-budget-cost"
-              >
+              <li key={item.id} className="space-y-0.5 py-2" data-testid="event-budget-cost">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                   <p className="text-body-md font-semibold wrap-anywhere">{item.name}</p>
                   <p className="text-body-md font-semibold tabular-nums">
@@ -93,6 +100,6 @@ export function EventCostsCard({
           Open the budget<span className="sr-only"> for {eventName}</span>
         </Link>
       </p>
-    </Card>
+    </section>
   );
 }

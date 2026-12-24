@@ -3,9 +3,10 @@ import type { ReactNode } from "react";
 import { randomUUID } from "node:crypto";
 import { CalendarClock, CalendarX, Link2, Plus, UserRound } from "lucide-react";
 import Link from "next/link";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { ActionMenu } from "@/components/ui/action-menu";
-import { Card, CardTitle } from "@/components/ui/card";
+import { ButtonLink } from "@/components/ui/button";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 import {
   CollectionView,
   type CollectionItem,
@@ -142,91 +143,97 @@ export default async function PlanPage({
 
   return (
     // Tighter on phones so the first tasks reach the first screen (RD-03C).
-    <div className="space-y-4 sm:space-y-6">
-      <ReturnToRow row="task" />
-      <WorkspacePageHeading
-        variant="collection"
-        title="Checklist"
-        description={
-          total > 0 ? (
-            <span data-testid="checklist-progress">
-              {done} of {total} done
-              {pastDate > 0 && ` · ${pastDate} past their date`}
-              {groups.catchUp.length > 0 && ` · ${groups.catchUp.length} to catch up`}
-            </span>
-          ) : settings.date ? (
-            "Suggested task dates follow your wedding date."
-          ) : (
-            "Set a wedding date to schedule your suggested tasks."
-          )
-        }
-        actions={
-          <>
-            {canEdit && (
-              <TrayButton
-                // Phones: an icon and "Add", so the title, this and the page menu share one row at
-                // 320px. The name stays "Add a task" (the visible word starts it), as on Guests.
-                label={
-                  <>
-                    <Plus aria-hidden="true" className="size-4 sm:hidden" />
-                    <span>
-                      Add<span className="sr-only sm:not-sr-only">&nbsp;a task</span>
-                    </span>
-                  </>
-                }
-                className="gap-2 px-4 sm:px-6"
-                title="Add a task"
-                openOnParam="add"
-                description="Leave the date blank if you're not sure yet."
-              >
-                <TaskForm
-                  action={createTask}
-                  rotateKey
-                  compact
-                  autoFocusTitle
-                  assignees={assignees}
-                  links={addLinks}
-                  submitLabel="Add task"
-                  pendingLabel="Adding…"
-                  defaults={{
-                    title: "",
-                    notes: "",
-                    dueDate: "",
-                    assignee: "",
-                    link: about ? linkValue(about) : "",
-                  }}
-                  hidden={{ workspaceId: access.wedding.id, idempotencyKey: randomUUID() }}
-                />
-              </TrayButton>
-            )}
-            {/* Less frequent page commands (RD-03C), as on the Guest list. */}
-            <ActionMenu
-              name="Checklist"
-              label="Checklist actions"
-              groups={[
-                [
-                  ...(canExport
-                    ? [
-                        {
-                          key: "ics",
-                          label: "Download calendar (.ics)",
-                          href: `${base}/plan/calendar.ics`,
-                          download: true,
-                        },
-                      ]
-                    : []),
-                  {
-                    key: "dates",
-                    label: "Review checklist dates",
-                    href: `${base}/plan/review-dates`,
-                  },
-                ],
-              ]}
-            />
-          </>
-        }
-      />
-
+    <PageTemplate
+      kind="list"
+      tightOnPhone
+      header={
+        <>
+          <ReturnToRow row="task" />
+          <PageHeader
+            inline
+            title="Checklist"
+            detail={
+              total > 0 ? (
+                <span data-testid="checklist-progress">
+                  {done} of {total} done
+                  {pastDate > 0 && ` · ${pastDate} past their date`}
+                  {groups.catchUp.length > 0 && ` · ${groups.catchUp.length} to catch up`}
+                </span>
+              ) : settings.date ? (
+                "Suggested task dates follow your wedding date."
+              ) : (
+                "Set a wedding date to schedule your suggested tasks."
+              )
+            }
+            action={
+              canEdit && (
+                <TrayButton
+                  // Phones: an icon and "Add", so the title, this and the page menu share one row at
+                  // 320px. The name stays "Add a task" (the visible word starts it), as on Guests.
+                  label={
+                    <>
+                      <Plus aria-hidden="true" className="size-4 sm:hidden" />
+                      <span>
+                        Add<span className="sr-only sm:not-sr-only">&nbsp;a task</span>
+                      </span>
+                    </>
+                  }
+                  className="gap-2 px-4 sm:px-6"
+                  title="Add a task"
+                  openOnParam="add"
+                  description="Leave the date blank if you're not sure yet."
+                >
+                  <TaskForm
+                    action={createTask}
+                    rotateKey
+                    compact
+                    autoFocusTitle
+                    assignees={assignees}
+                    links={addLinks}
+                    submitLabel="Add task"
+                    pendingLabel="Adding…"
+                    defaults={{
+                      title: "",
+                      notes: "",
+                      dueDate: "",
+                      assignee: "",
+                      link: about ? linkValue(about) : "",
+                    }}
+                    hidden={{ workspaceId: access.wedding.id, idempotencyKey: randomUUID() }}
+                  />
+                </TrayButton>
+              )
+            }
+            menu={
+              /* Less frequent page commands (RD-03C), as on the Guest list. */
+              <ActionMenu
+                name="Checklist"
+                label="Checklist actions"
+                groups={[
+                  [
+                    ...(canExport
+                      ? [
+                          {
+                            key: "ics",
+                            label: "Download calendar (.ics)",
+                            href: `${base}/plan/calendar.ics`,
+                            download: true,
+                          },
+                        ]
+                      : []),
+                    {
+                      key: "dates",
+                      label: "Review checklist dates",
+                      href: `${base}/plan/review-dates`,
+                    },
+                  ],
+                ]}
+              />
+            }
+          />
+        </>
+      }
+    >
       {canEdit && total > 0 && (
         <InlineTaskAdd workspaceId={access.wedding.id} link={about ? linkValue(about) : ""} />
       )}
@@ -323,36 +330,43 @@ export default async function PlanPage({
       )}
 
       {about && tasks.length === 0 && (
-        <Card>
-          <CardTitle>No tasks about {aboutName?.name ?? "this"} yet</CardTitle>
-          <p className="mt-2 text-body-md text-ink-muted">
-            {canEdit
-              ? "Add one with \u201cAdd a task\u201d; it will be linked to this automatically."
-              : "Tasks linked to it will show here."}
-          </p>
-        </Card>
+        <CollectionEmpty
+          kind="none"
+          title={`No tasks about ${aboutName?.name ?? "this"} yet`}
+          help={
+            canEdit
+              ? "A task you add here is linked to it automatically."
+              : "Tasks linked to it will show here."
+          }
+          action={
+            canEdit && (
+              <ButtonLink href={withAdd(`${base}/plan`, query)} variant="outline">
+                Add a task
+              </ButtonLink>
+            )
+          }
+        />
       )}
 
       {about && total === 0 ? null : total === 0 ? (
-        <Card>
-          <CardTitle>Start with a suggested checklist</CardTitle>
-          <p className="mt-2 text-body-md text-ink-muted">
-            A planning checklist from about a year out to the week of the wedding. You can edit,
-            reschedule or remove anything.
-          </p>
-          <div className="mt-4">
-            {canEdit ? (
+        <CollectionEmpty
+          kind="none"
+          headingLevel={2}
+          title="Start with a suggested checklist"
+          help={
+            canEdit
+              ? "Tasks from about a year out to the week of the wedding. Edit, reschedule or remove any of them."
+              : "Tasks appear here once the owner or a partner adds the checklist."
+          }
+          action={
+            canEdit && (
               <GenerateChecklistForm
                 workspaceId={access.wedding.id}
                 label="Add the suggested checklist"
               />
-            ) : (
-              <p className="text-body-md text-ink-muted">
-                You can view the checklist. Ask the workspace owner to add tasks.
-              </p>
-            )}
-          </div>
-        </Card>
+            )
+          }
+        />
       ) : (
         <>
           {/* Touch screens can also swipe an open task right to complete it (RF-07B); the checkbox
@@ -484,7 +498,7 @@ export default async function PlanPage({
           )}
         </>
       )}
-    </div>
+    </PageTemplate>
   );
 }
 
@@ -756,6 +770,17 @@ function filterChoices(
       };
     })
     .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** The same page and view with the Add a task tray open (`?add=1`), keeping the filter. */
+function withAdd(path: string, query: Record<string, string | string[] | undefined>): string {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (k === "add" || v === undefined) continue;
+    for (const x of Array.isArray(v) ? v : [v]) params.append(k, x);
+  }
+  params.set("add", "1");
+  return `${path}?${params.toString()}`;
 }
 
 /** The same page and view without the "Related to" filter. */

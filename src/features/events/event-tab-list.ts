@@ -17,3 +17,6 @@ export const EVENT_TABS: readonly EventTab[] = [
   { segment: "agenda", label: "Agenda" },
   { segment: "budget", label: "Budget" },
 ];
+
+/** Tools drawn as a full-width canvas under a one-line event header (RF-06C). */
+export const CANVAS_TOOLS: readonly string[] = ["seating"];

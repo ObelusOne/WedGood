@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { CalendarClock, CalendarX } from "lucide-react";
 import Link from "next/link";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 import { TrayButton } from "@/components/ui/tray";
 import { todayInZone } from "@/domain/dates/date-only";
 import { checklistPathFor, linkValue, type LinkGroup, type TaskLink } from "@/domain/tasks/links";
@@ -114,13 +115,22 @@ export async function RelatedTasks({
       </div>
 
       {open.length === 0 ? (
-        <p className="text-body-md text-ink-muted">
-          {done > 0
-            ? `All done here: ${done} finished ${done === 1 ? "to-do" : "to-dos"}.`
-            : canEdit
-              ? `Nothing to do for ${name} yet. Add a reminder, like a follow-up email or a call.`
-              : `No to-dos for ${name} yet.`}
-        </p>
+        done > 0 ? (
+          <p className="text-body-md text-ink-muted">
+            {`All done here: ${done} finished ${done === 1 ? "to-do" : "to-dos"}.`}
+          </p>
+        ) : (
+          <CollectionEmpty
+            kind="none"
+            variant="plain"
+            title={`No to-dos for ${name} yet`}
+            help={
+              canEdit
+                ? "Add a reminder, like a follow-up email or a call."
+                : "To-dos linked to this record will appear here."
+            }
+          />
+        )
       ) : (
         <ul className="divide-y divide-border-hairline rounded-control border border-border-hairline">
           {open.map((task) => {

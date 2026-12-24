@@ -181,7 +181,7 @@ function Chooser({
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 rounded-control border border-border-control bg-surface px-3 py-1 text-body-md font-semibold [&::-webkit-details-marker]:hidden">
         {/* Label above the value in a half-width phone cell; "Event: Reception" on one line from 768px. */}
         <span className="min-w-0">
-          <span className="block text-label-md text-ink-muted md:inline md:text-body-md">
+          <span className="block text-label-lg text-ink-muted md:inline md:text-body-md">
             {label}
             <span className="sr-only md:not-sr-only">: </span>
           </span>

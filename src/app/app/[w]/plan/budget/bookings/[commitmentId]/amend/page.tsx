@@ -11,6 +11,7 @@ import { loadBudget } from "@/server/budget/queries";
 import { amendCommitment } from "@/server/ledger/actions";
 import { loadLedger } from "@/server/ledger/queries";
 import { loadWeddingSettings } from "@/server/workspace/queries";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 
 export const metadata: Metadata = { title: "Amend a booking" };
 
@@ -38,10 +39,7 @@ export default async function AmendPage({
 
   if (!hasCapability(access, "budget.manage") || commitment.status !== "active") {
     return (
-      <div className="max-w-xl space-y-4">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Amend a booking
-        </h1>
+      <PageTemplate kind="reading" header={<PageHeader title="Amend a booking" />}>
         <p className="text-body-md text-ink-muted">
           {commitment.status === "superseded"
             ? "This version has already been replaced. Open the current booking to amend it."
@@ -54,7 +52,7 @@ export default async function AmendPage({
         <Link href={back} className={link}>
           Back to the booking
         </Link>
-      </div>
+      </PageTemplate>
     );
   }
 
@@ -87,16 +85,15 @@ export default async function AmendPage({
   ];
 
   return (
-    <div className="max-w-5xl space-y-6">
-      <header className="space-y-1">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Amend {commitment.title}
-        </h1>
-        <p className="text-body-md text-ink-muted">
-          Currently {formatMinor(commitment.amountMinor, cur)}, {formatMinor(v.netPaidMinor, cur)}{" "}
-          paid. Change what your new agreement says, then review the difference before saving.
-        </p>
-      </header>
+    <PageTemplate
+      kind="list"
+      header={
+        <PageHeader
+          title={`Amend ${commitment.title}`}
+          detail={`Currently ${formatMinor(commitment.amountMinor, cur)}, ${formatMinor(v.netPaidMinor, cur)} paid. Change what your new agreement says, then review the difference before saving.`}
+        />
+      }
+    >
       <BookingForm
         action={amendCommitment}
         workspaceId={wid}
@@ -114,6 +111,6 @@ export default async function AmendPage({
           current: { contractMinor: commitment.amountMinor, paidMinor: v.netPaidMinor },
         }}
       />
-    </div>
+    </PageTemplate>
   );
 }

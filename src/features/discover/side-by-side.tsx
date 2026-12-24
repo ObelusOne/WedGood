@@ -2,7 +2,7 @@ import Link from "next/link";
 import { fitTargets } from "./fit-targets";
 import type { ReactNode } from "react";
 import { ArrowLeft, Award, Info, TriangleAlert, X } from "lucide-react";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -97,10 +97,10 @@ export async function SideBySide({
   const changeHref = selectionReturnHref(listPath, query.back, ids);
 
   const heading = (
-    <WorkspacePageHeading
+    <PageHeader
       title={kind === "venue" ? "Compare venues" : "Compare vendors"}
-      description="Side by side, from what you've saved. Anything not entered stays unknown."
-      actions={
+      detail="Side by side, from what you've saved. Anything not entered stays unknown."
+      action={
         <Link href={changeHref} className={buttonClasses({ variant: "outline", size: "sm" })}>
           <ArrowLeft aria-hidden="true" className="size-4" />
           Back to the selection
@@ -111,8 +111,7 @@ export async function SideBySide({
 
   if (picks.length < SIDE_BY_SIDE_MIN) {
     return (
-      <div className="space-y-6">
-        {heading}
+      <PageTemplate kind="list" header={heading}>
         <Card>
           <CardTitle>
             {picks.length === 0
@@ -130,7 +129,7 @@ export async function SideBySide({
             </Link>
           </p>
         </Card>
-      </div>
+      </PageTemplate>
     );
   }
 
@@ -687,9 +686,7 @@ export async function SideBySide({
   const cols = picks.length;
 
   return (
-    <div className="space-y-6">
-      {heading}
-
+    <PageTemplate kind="canvas" header={heading}>
       {kind === "vendor" && vendorJobs.size > 1 && (
         <p className="flex items-start gap-2 rounded-card bg-status-info-bg p-3 text-body-sm text-status-info-fg">
           <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
@@ -883,7 +880,7 @@ export async function SideBySide({
         </Link>
         .
       </p>
-    </div>
+    </PageTemplate>
   );
 }
 

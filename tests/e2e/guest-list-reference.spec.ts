@@ -8,6 +8,8 @@ import {
   localStack,
   type TestUser,
 } from "../integration/helpers";
+import { focusHiddenUnderChrome } from "./focus";
+import { pinLayout } from "./pick";
 
 // RD-05A: the Guest list as a reference screen. Drives the real app against the local stack.
 let stackUp = true;
@@ -224,6 +226,8 @@ async function axe(page: Page, label: string) {
 
 test("first screen: names, scope, search and actions at 320, 390 and 1280", async ({ page }) => {
   const { owner, w } = await populated("gl-first");
+  // The List is what this test measures; without a choice a laptop shows the Table (RF-07A).
+  await pinLayout(page, w, "list");
   await signInViaUi(page, owner);
   for (const [width, height, rows] of [
     [320, 640, 1],
@@ -234,6 +238,7 @@ test("first screen: names, scope, search and actions at 320, 390 and 1280", asyn
     await page.goto(`/app/${w}/guests`);
     const label = `guest-list@${width}`;
     await expect(page.getByRole("heading", { level: 1, name: "Guest list" })).toBeInViewport();
+    await page.screenshot({ path: `test-results/screenshots/${width}/guest-list-first.png` });
     // Whole rows above the bottom bar, names readable, the household heading before them.
     const bottom = await usableBottom(page);
     const inView = await page
@@ -336,7 +341,9 @@ test("replies for every event, then one event's answers and exceptions; private 
   await expect(row(page, "Avery Example")).toContainText("Reception: Attending");
   await expect(row(page, "Jordan Example")).toContainText("Rehearsal dinner: Waiting");
   await expect(row(page, "Morgan Placeholder")).toContainText("Not invited to any event");
-  await expect(page.getByText(/^Across events: 2 attending · 4 waiting/)).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Guests by answer" }).getByRole("link"),
+  ).toHaveText([/^All/, "Attending2", "Waiting4", /^Declined/]);
   // The list keeps to names and replies; contact details are in the table and on the guest.
   await expect(row(page, "Avery Example")).not.toContainText("avery@example.test");
   await page.goto(`/app/${w}/guests?layout=table`);
@@ -480,4 +487,129 @@ test("no guest permission: a viewer gets the access note; a guests-only editor g
   await expect(ep.getByText("Private planning note")).toHaveCount(0);
   await expect(ep.getByText("Shellfish allergy")).toHaveCount(0);
   await ctx.close();
+});
+
+// RF-07A: with no chosen layout, a laptop shows the Table and a phone the List.
+const PHONE_AGENT =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+
+test("with no layout chosen, a laptop shows the Table and a phone the List", async ({
+  page,
+  browser,
+}) => {
+  const { owner, w } = await populated("gl-screen");
+  await signInViaUi(page, owner);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/app/${w}/guests`);
+  await expect(page.getByTestId("guest-collection")).toHaveAttribute("data-view", "table");
+  await expect(page.getByRole("table")).toBeVisible();
+  await page.screenshot({ path: "test-results/screenshots/1280/guest-list-table-default.png" });
+  // The address does not change, so nobody is told they chose it.
+  expect(new URL(page.url()).searchParams.has("layout")).toBe(false);
+  // Table rows are about 48px, and their targets stay at 44px (RF-07A).
+  const rows = page.getByRole("table").getByTestId("guest-row");
+  const heights = await rows.evaluateAll((els) =>
+    els.map((e) => Math.round(e.getBoundingClientRect().height)),
+  );
+  expect(heights.length).toBeGreaterThan(3);
+  for (const h of heights) {
+    expect(h).toBeGreaterThanOrEqual(44);
+    expect(h).toBeLessThanOrEqual(56);
+  }
+
+  // The same browser narrowed to a phone: the page redraws as a List, still with no ?layout=.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId("guest-collection")).toHaveAttribute("data-view", "list");
+  expect(new URL(page.url()).searchParams.has("layout")).toBe(false);
+  // The browser has now told the server its screen, so the next visit is drawn right first time.
+  await page.reload();
+  await expect(page.getByTestId("guest-collection")).toHaveAttribute("data-view", "list");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByTestId("guest-collection")).toHaveAttribute("data-view", "table");
+
+  // A person's own choice wins on every screen and needs no screen at all.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/app/${w}/guests?layout=table`);
+  await expect(page.getByTestId("guest-collection")).toHaveAttribute("data-view", "table");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/app/${w}/guests?layout=list`);
+  await expect(page.getByTestId("guest-collection")).toHaveAttribute("data-view", "list");
+  // A saved default beats the screen too.
+  await pinLayout(page, w, "grid");
+  await page.goto(`/app/${w}/guests`);
+  await expect(page.getByTestId("guest-collection")).toHaveAttribute("data-view", "grid");
+
+  // A phone's own agent is drawn as a List on the very first response, with nothing to correct.
+  const phone = await browser.newContext({
+    userAgent: PHONE_AGENT,
+    viewport: { width: 390, height: 844 },
+  });
+  const mobile = await phone.newPage();
+  await signInViaUi(mobile, owner);
+  const response = await mobile.goto(`/app/${w}/guests`);
+  expect(await response?.text()).toContain('data-view="list"');
+  await expect(mobile.getByTestId("guest-collection")).toHaveAttribute("data-view", "list");
+  await phone.close();
+});
+
+test("a household's guests share one avatar colour, from a fixed palette", async ({ page }) => {
+  const { owner, w } = await populated("gl-colours");
+  await signInViaUi(page, owner);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/app/${w}/guests?layout=list`);
+  const avatar = (name: string) =>
+    row(page, name).locator('[aria-hidden="true"].rounded-full').first();
+  const colours = async (name: string) =>
+    avatar(name).evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { bg: s.backgroundColor, fg: s.color, cls: el.className };
+    });
+  await page.screenshot({ path: "test-results/screenshots/1280/guest-list-household-colours.png" });
+  const avery = await colours("Avery Example");
+  const jordan = await colours("Jordan Example");
+  const riley = await colours("Riley Example");
+  expect(avery.cls).toMatch(/bg-household-[1-6]-bg/);
+  expect(jordan.bg).toBe(avery.bg);
+  expect(riley.bg).toBe(avery.bg);
+  expect(jordan.fg).toBe(avery.fg);
+  const sam = await colours("Sam Sample");
+  // Neighbouring households never share a colour.
+  expect(sam.bg).not.toBe(avery.bg);
+  expect((await colours("Casey Sample")).bg).toBe(sam.bg);
+  // Someone with no household keeps the plain eucalyptus avatar, not a household colour.
+  const quinn = await colours("Quinn Placeholder");
+  expect(quinn.cls).not.toMatch(/bg-household/);
+  // The name sits beside the avatar: colour is never the only cue.
+  await expect(
+    row(page, "Avery Example").getByRole("link", { name: "Avery Example" }),
+  ).toBeVisible();
+  // Light and dark both read: the avatar's text passes axe in each theme.
+  for (const scheme of ["light", "dark"] as const) {
+    await page.evaluate((s) => localStorage.setItem("wg-theme", s), scheme);
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", scheme);
+    await axe(page, `household colours ${scheme}`);
+  }
+});
+
+// RF-08B: the browser scrolls a focused control clear of the sticky masthead and the fixed phone
+// bar (scroll padding in globals.css), on a phone and at 200% zoom of a 1280×800 window.
+test("tabbing down the guest list never hides a control under the masthead or phone bar", async ({
+  page,
+}) => {
+  const { owner, w } = await populated("gl-focus");
+  await signInViaUi(page, owner);
+  for (const view of ["list", "table"] as const) {
+    await pinLayout(page, w, view);
+    for (const size of [
+      { width: 390, height: 844 },
+      { width: 640, height: 400 },
+    ]) {
+      await page.setViewportSize(size);
+      await page.goto(`/app/${w}/guests`);
+      expect(await focusHiddenUnderChrome(page), `${view} ${size.width}×${size.height}`).toEqual(
+        [],
+      );
+    }
+  }
 });

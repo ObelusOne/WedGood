@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { ButtonLink } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { FileText, Scale, Users } from "lucide-react";
 import { CollectionView, IconTile } from "@/components/ui/collection-view";
 import { ViewMenu } from "@/components/ui/view-menu";
@@ -10,10 +8,9 @@ import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadComparisons } from "@/server/comparisons/queries";
 import { pageView } from "@/server/display/view";
 import { VendorsTabs } from "@/features/vendors/vendors-tabs";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 
 export const metadata: Metadata = { title: "Compare quotes" };
-
-const link = "font-semibold text-action-emphasis underline underline-offset-4";
 
 export default async function ComparePage({
   params,
@@ -29,25 +26,40 @@ export default async function ComparePage({
   const canManage = hasCapability(access, "vendors.manage");
   const comparisons = await loadComparisons(access.wedding.id);
   return (
-    <div className="space-y-6">
-      <VendorsTabs base={base} active="compare" />
-      <WorkspacePageHeading
-        title="Compare quotes"
-        description="Compare two to four quotes using the same guest count."
-        actions={
-          canManage && <ButtonLink href={`${base}/discover/compare/new`}>New comparison</ButtonLink>
-        }
-      />
+    <PageTemplate
+      kind={view === "table" ? "canvas" : "list"}
+      header={
+        <>
+          <VendorsTabs base={base} active="compare" />
+          <PageHeader
+            title="Compare quotes"
+            detail="Compare two to four quotes using the same guest count."
+            action={
+              canManage && (
+                <ButtonLink href={`${base}/discover/compare/new`}>New comparison</ButtonLink>
+              )
+            }
+          />
+        </>
+      }
+    >
       {comparisons.length === 0 ? (
-        <Card>
-          <p className="text-body-md text-ink-muted">
-            No comparisons yet. Add quotes to at least two venues or vendors first, then compare
-            them here.{" "}
-            <Link href={`${base}/discover/venues`} className={link}>
-              Go to venues
-            </Link>
-          </p>
-        </Card>
+        <CollectionEmpty
+          kind="none"
+          title="No comparisons yet"
+          help={
+            canManage
+              ? "Add quotes to at least two venues or vendors first, then compare them here."
+              : "Comparisons of quotes on the same guest count appear here once someone makes one."
+          }
+          action={
+            canManage && (
+              <ButtonLink href={`${base}/discover/venues`} variant="outline">
+                Go to venues
+              </ButtonLink>
+            )
+          }
+        />
       ) : (
         <>
           <div className="flex justify-end">
@@ -90,6 +102,6 @@ export default async function ComparePage({
           />
         </>
       )}
-    </div>
+    </PageTemplate>
   );
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ButtonLink } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { formatEventDate } from "@/domain/events/event";
 import { BulkLinksFlow } from "@/features/events/bulk-links-flow";
 import { zoneLabel } from "@/features/events/reply-by";
@@ -19,49 +19,44 @@ export default async function BulkLinksPage({ params }: { params: Promise<{ w: s
   const access = await requireWorkspace((await params).w);
   const wid = access.wedding.id;
   const back = `/app/${wid}/guests/invitations`;
-  const heading = (
-    <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-      Create links for everyone
-    </h1>
-  );
+  const title = "Create links for everyone";
   if (!hasCapability(access, "guests.manage")) {
     return (
-      <div className="max-w-3xl space-y-4">
-        {heading}
-        <Card>
-          <p className="text-body-md">
-            Invitation links give access to guest replies, so creating them is limited to the
-            workspace owner and partner.
-          </p>
-        </Card>
-      </div>
+      <PageTemplate kind="reading" header={<PageHeader title={title} />}>
+        <p className="text-body-md">
+          Invitation links give access to guest replies, so creating them is limited to the
+          workspace owner and partner.
+        </p>
+      </PageTemplate>
     );
   }
   const data = await loadEventData(wid);
   const now = new Date();
   if (data.events.length === 0) {
     return (
-      <div className="max-w-3xl space-y-4">
-        {heading}
-        <Card className="space-y-3">
-          <p className="text-body-md">Add an event first. Guests are invited to each event.</p>
+      <PageTemplate kind="reading" header={<PageHeader title={title} />}>
+        <p className="text-body-md">Add an event first. Guests are invited to each event.</p>
+        <div>
           <ButtonLink href={back} variant="outline">
             Back to events and invitations
           </ButtonLink>
-        </Card>
-      </div>
+        </div>
+      </PageTemplate>
     );
   }
   const defaultExpires = new Date(now.getTime() + 120 * 86_400_000).toISOString().slice(0, 10);
   return (
-    <div className="max-w-3xl space-y-8">
-      <header className="workspace-page-summary space-y-2 print:hidden">
-        {heading}
-        <p className="max-w-2xl text-body-lg text-ink-muted">
-          Give everyone you haven&apos;t invited yet a link to reply with. You choose exactly who
-          gets one, and nothing is sent: you share the links yourself.
-        </p>
-      </header>
+    <PageTemplate
+      kind="reading"
+      header={
+        <div className="print:hidden">
+          <PageHeader
+            title={title}
+            detail="Give everyone you haven’t invited yet a link to reply with. You choose exactly who gets one."
+          />
+        </div>
+      }
+    >
       <BulkLinksFlow
         workspaceId={wid}
         events={data.events.map((e) => ({
@@ -75,6 +70,6 @@ export default async function BulkLinksPage({ params }: { params: Promise<{ w: s
         allEventsLink={partyLinksEnabled()}
         backHref={back}
       />
-    </div>
+    </PageTemplate>
   );
 }

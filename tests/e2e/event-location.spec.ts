@@ -184,7 +184,7 @@ test("choose a venue and space, see the fit, then move it and review what change
   await signInViaUi(page, f.owner);
   await page.goto(`/app/${f.w}/plan/events/${f.reception}`);
 
-  await expect(page.getByTestId("where-empty")).toContainText("No place chosen yet.");
+  await expect(page.getByTestId("where-empty")).toContainText("No venue chosen yet");
   await page.getByRole("button", { name: "Choose a venue" }).click();
   let dialog = page.getByRole("dialog", { name: /Where is Reception/ });
   // The space picker waits for a venue.
@@ -432,7 +432,7 @@ test("remove the venue from the Venue tab: what changes is shown first, then the
   await expect(remove).toContainText("Old Barn will no longer be this event's place.");
   await expect(remove.getByTestId("location-impact")).toBeVisible();
   await remove.getByRole("button", { name: "Remove venue" }).click();
-  await expect(page.getByTestId("where-empty")).toContainText("No place chosen yet.");
+  await expect(page.getByTestId("where-empty")).toContainText("No venue chosen yet");
   await expect(page.getByTestId("fact-venue")).toHaveText(/Not chosen yet/);
 });
 

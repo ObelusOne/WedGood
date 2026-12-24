@@ -7,7 +7,7 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -29,6 +29,7 @@ import { warningText, type NeedCoverage } from "@/domain/inclusions/coverage";
 import { WeddingNeedForm } from "@/features/inclusions/inclusion-forms";
 import { loadCoverage } from "@/server/inclusions/queries";
 import { loadQuoteSummaries } from "@/server/proposals/queries";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 
 const link = "font-semibold text-action-emphasis underline underline-offset-4";
 
@@ -72,10 +73,15 @@ export async function MyTeam({ workspaceId }: { workspaceId: string }) {
   const canBook = canManage && hasCapability(access, "budget.manage");
 
   return (
-    <div className="space-y-4 sm:space-y-6">
-      <VendorsTabs base={base} active="team" />
-      <WorkspacePageHeading variant="collection" title="My team" description={teamSummary(team)} />
-
+    <PageTemplate
+      kind="list"
+      header={
+        <>
+          <VendorsTabs base={base} active="team" />
+          <PageHeader title="My team" detail={teamSummary(team)} inline />
+        </>
+      }
+    >
       {coverage.warnings.length > 0 && (
         <Card as="section" aria-labelledby="team-warnings" className="space-y-3">
           <CardTitle id="team-warnings">Worth a check</CardTitle>
@@ -149,8 +155,7 @@ export async function MyTeam({ workspaceId }: { workspaceId: string }) {
           <div className="space-y-1">
             <CardTitle id="team-chosen">Chosen, not booked yet</CardTitle>
             <p className="text-body-sm text-ink-muted">
-              You’ve picked these. Sign with them, then record the booking; nothing is committed
-              until you do.
+              You’ve picked these. Sign with them, then record the booking.
             </p>
           </div>
           <div className="space-y-5">
@@ -182,10 +187,21 @@ export async function MyTeam({ workspaceId }: { workspaceId: string }) {
       <Card as="section" aria-labelledby="team-booked" className="space-y-4">
         <CardTitle id="team-booked">Booked</CardTitle>
         {team.booked.length === 0 ? (
-          <p className="text-body-md text-ink-muted">
-            Nothing booked yet. When you record a booking, it appears here with what’s paid and
-            what’s due.
-          </p>
+          <CollectionEmpty
+            kind="none"
+            variant="plain"
+            title="Nothing booked yet"
+            help="When you record a booking, it appears here with what’s paid and what’s due."
+            action={
+              canManage &&
+              team.open.length === 0 &&
+              team.chosen.length === 0 && (
+                <ButtonLink href={`${base}/discover/venues?addVenue=1`} variant="outline">
+                  Save your first venue
+                </ButtonLink>
+              )
+            }
+          />
         ) : (
           <div className="space-y-5">
             {team.booked.map((group) => (
@@ -272,7 +288,7 @@ export async function MyTeam({ workspaceId }: { workspaceId: string }) {
           />
         </DashboardMetrics>
       </section>
-    </div>
+    </PageTemplate>
   );
 }
 

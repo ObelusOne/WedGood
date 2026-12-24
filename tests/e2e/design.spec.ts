@@ -155,7 +155,14 @@ test("build a board: palette, link, note, image, favourite, reorder, edit and re
   await expect(anchor).toHaveAttribute("target", "_blank");
   await expect(anchor).toHaveAttribute("rel", /noopener/);
   await expect(anchor).toHaveAttribute("rel", /noreferrer/);
-  await expect(arch.getByText("For Petal Co")).toBeVisible();
+  // Why it was saved and the vendor sit behind Details in the item's menu (RF-07F).
+  await expect(arch.getByText("For Petal Co")).toHaveCount(0);
+  await runCommand(page, "Ceremony arch", "Details");
+  const archDetails = page.getByRole("dialog", { name: "Ceremony arch" });
+  await expect(archDetails.getByText("For Petal Co")).toBeVisible();
+  await expect(archDetails.getByText("Love the wild greenery")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(archDetails).toBeHidden();
 
   // Notes.
   await page.getByRole("button", { name: "Add inspiration" }).click();
@@ -194,7 +201,11 @@ test("build a board: palette, link, note, image, favourite, reorder, edit and re
   await expect(imageForm).toBeHidden();
   const bouquet = page.locator("article").filter({ hasText: "bouquet" });
   await expect(bouquet).toBeVisible();
-  await expect(bouquet.getByText("Used with permission")).toBeVisible();
+  await runCommand(page, "bouquet", "Details");
+  const bouquetDetails = page.getByRole("dialog", { name: "bouquet" });
+  await expect(bouquetDetails.getByText("Used with permission")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(bouquetDetails).toBeHidden();
   const img = bouquet.getByRole("img", { name: "bouquet" });
   await expect
     .poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth))
@@ -217,10 +228,11 @@ test("build a board: palette, link, note, image, favourite, reorder, edit and re
   await expect(page.getByRole("menuitem", { name: "Move later" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Move earlier" })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Mark as favourite: bouquet" }).click();
-  await expect(
-    page.getByRole("button", { name: "Remove from favourites: bouquet" }),
-  ).toHaveAttribute("aria-pressed", "true");
+  // The heart is one toggle: its name stays the same and aria-pressed carries the state.
+  const heart = page.getByRole("button", { name: "Favourite: bouquet", exact: true });
+  await expect(heart).toHaveAttribute("aria-pressed", "false");
+  await heart.click();
+  await expect(heart).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("link", { name: /^Favourites \(1\)/ }).click();
   await expect.poll(() => titles(page)).toEqual(["bouquet"]);
   await page.getByRole("link", { name: /^All \(3\)/ }).click();
@@ -317,7 +329,16 @@ test("viewers can look but not change; non-members get a 404 for pages and image
   await expect(
     page.getByRole("button", { name: /Add inspiration|Add image|Save link|Add note|Create/ }),
   ).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^More actions|favourite/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /favourite/i })).toHaveCount(0);
+  // A viewer's item menu holds Details only; a note with nothing more to show has no menu.
+  await expect(page.getByRole("button", { name: "More actions for Veil length" })).toHaveCount(0);
+  await runCommand(page, "Dress", "Details");
+  await expect(
+    page.getByRole("dialog", { name: "Dress" }).getByText("Our own image"),
+  ).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Edit|Move|Remove/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Edit|Move|Remove)/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   expect((await page.request.get(`/app/${wedding}/design/${board}/image/${image}`)).status()).toBe(
     200,
   );

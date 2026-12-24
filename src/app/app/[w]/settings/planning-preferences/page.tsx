@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { SettingsScopeNote } from "@/features/workspace/settings-scope-note";
 import { PlanningPreferencesForm } from "@/features/workspace/planning-preferences-form";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
@@ -25,11 +25,15 @@ export default async function PlanningPreferencesPage({
     searchParams,
   ]);
   return (
-    <div className="max-w-3xl space-y-6">
-      <WorkspacePageHeading
-        title="Planning preferences"
-        description="What you're looking for. Vendors and saved venues are checked against these, and the scoring weights decide how venue ratings add up."
-      />
+    <PageTemplate
+      kind="reading"
+      header={
+        <PageHeader
+          title="Planning preferences"
+          detail="What you're looking for. Vendors and saved venues are checked against these, and the scoring weights decide how venue ratings add up."
+        />
+      }
+    >
       <SettingsScopeNote scope="wedding" />
       <PlanningPreferencesForm
         workspaceId={settings.id}
@@ -40,6 +44,6 @@ export default async function PlanningPreferencesPage({
         openWeights={query.weights === "1"}
         readOnly={!hasCapability(access, "settings.edit")}
       />
-    </div>
+    </PageTemplate>
   );
 }

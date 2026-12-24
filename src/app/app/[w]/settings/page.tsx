@@ -1,44 +1,33 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
-import {
-  SETTINGS_CHANGE_CAPABILITY,
-  SETTINGS_SCOPES,
-  groupSettingsItems,
-  type SettingsScope,
-} from "@/domain/wedding/settings-scope";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
+import { SETTINGS_CHANGE_CAPABILITY, groupSettingsItems } from "@/domain/wedding/settings-scope";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { workspaceNavigation } from "@/server/workspace/navigation";
 
 export const metadata: Metadata = { title: "Settings" };
-
-/** Who each page reaches, in a few words (the page itself explains in full). */
-const PAGE_SCOPE: Record<string, SettingsScope> = {
-  "settings/event": "wedding",
-  "settings/planning-preferences": "wedding",
-  "settings/regions": "wedding",
-  "settings/members": "wedding",
-  "settings/display": "browser",
-};
 
 export default async function SettingsPage({ params }: { params: Promise<{ w: string }> }) {
   const access = await requireWorkspace((await params).w);
   const items = workspaceNavigation(access).settings ?? [];
   const groups = groupSettingsItems(items);
   return (
-    <div className="space-y-6">
-      <WorkspacePageHeading
-        title="Settings"
-        description={
-          <>
-            For <span className="font-semibold text-ink">{access.wedding.name}</span>. Each page
-            says who sees a change.
-          </>
-        }
-      />
+    <PageTemplate
+      kind="list"
+      header={
+        <PageHeader
+          title="Settings"
+          detail={
+            <>
+              For <span className="font-semibold text-ink">{access.wedding.name}</span>.
+            </>
+          }
+        />
+      }
+    >
       {groups.length ? (
         <ul aria-label="Settings tools" className="space-y-6">
           {groups.map((group) => (
@@ -56,7 +45,6 @@ export default async function SettingsPage({ params }: { params: Promise<{ w: st
                   {group.items.map((item) => {
                     const needs = SETTINGS_CHANGE_CAPABILITY[item.path];
                     const viewOnly = needs ? !hasCapability(access, needs) : false;
-                    const scope = PAGE_SCOPE[item.path];
                     return (
                       <li key={item.path}>
                         <Link
@@ -75,11 +63,6 @@ export default async function SettingsPage({ params }: { params: Promise<{ w: st
                             <span className="block text-body-sm text-ink-muted">
                               {item.description}
                             </span>
-                            {scope === "browser" && (
-                              <span className="block text-body-sm text-ink-muted">
-                                {SETTINGS_SCOPES.browser.label}.
-                              </span>
-                            )}
                           </span>
                           <ChevronRight
                             aria-hidden="true"
@@ -95,13 +78,15 @@ export default async function SettingsPage({ params }: { params: Promise<{ w: st
           ))}
         </ul>
       ) : (
-        <Card>
-          <p className="text-body-md text-ink-muted">No settings are available for your role.</p>
-        </Card>
+        <CollectionEmpty
+          kind="none"
+          title="No settings for your role"
+          help="Settings you can open will appear here. Ask the workspace owner if you need one."
+        />
       )}
       <Link href="/app?all=1" className="tool-link gap-1 text-action-emphasis">
         All workspaces <ArrowUpRight aria-hidden="true" className="size-4" />
       </Link>
-    </div>
+    </PageTemplate>
   );
 }

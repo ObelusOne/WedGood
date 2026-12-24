@@ -5,7 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
-import { Card, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { TrayButton } from "@/components/ui/tray";
 import { buildTeam } from "@/domain/candidates/team";
 import { ALLOWED_MIME_TYPES } from "@/domain/documents/validate";
@@ -651,7 +651,6 @@ export default async function BookingPage({
             <p className="text-body-md">
               <strong>Cancellation amount not confirmed.</strong> We&apos;re keeping{" "}
               {money(cancelled.unconfirmedMinor)} in your forecast until you know the final amount.
-              Nothing is due or expected back until then.
             </p>
           )}
           <dl
@@ -675,7 +674,7 @@ export default async function BookingPage({
               <Figure
                 label="Held in your forecast"
                 value={money(cancelled.unconfirmedMinor)}
-                note="Not confirmed. The whole contract, until you know."
+                note="The whole contract."
               />
             )}
             <Figure
@@ -738,13 +737,10 @@ export default async function BookingPage({
       )}
 
       {steps.length > 0 && (
-        <Card
-          as="section"
-          aria-labelledby="whats-next"
-          className="space-y-3"
-          data-testid="whats-next"
-        >
-          <CardTitle id="whats-next">What&apos;s next</CardTitle>
+        <section aria-labelledby="whats-next" className="space-y-2" data-testid="whats-next">
+          <h2 id="whats-next" className="font-serif text-headline-sm">
+            What&apos;s next
+          </h2>
           <ul className="divide-y divide-border-hairline">
             {steps.map((step) => (
               <li
@@ -759,7 +755,7 @@ export default async function BookingPage({
               </li>
             ))}
           </ul>
-        </Card>
+        </section>
       )}
 
       {showSchedule && (

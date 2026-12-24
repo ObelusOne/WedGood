@@ -1,5 +1,6 @@
 import type { Block, PackageDocument } from "@/domain/packages/document";
 import { cn } from "@/lib/cn";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 
 function BlockView({ block, label }: { block: Block; label: string }) {
   if (block.type === "facts") {
@@ -31,11 +32,9 @@ function BlockView({ block, label }: { block: Block; label: string }) {
     );
   }
   return (
-    <div
-      role="region"
-      aria-label={`${label}: ${block.caption}`}
-      tabIndex={0}
-      className="overflow-x-auto rounded-control border border-border-hairline"
+    <ScrollRegion
+      label={`${label}: ${block.caption}`}
+      className="rounded-control border border-border-hairline"
     >
       <table className="w-full min-w-max text-left text-body-sm">
         <caption className="px-3 py-2 text-left text-label-lg font-semibold text-action-secondary">
@@ -78,7 +77,7 @@ function BlockView({ block, label }: { block: Block; label: string }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 

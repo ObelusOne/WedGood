@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { Card, CardTitle } from "@/components/ui/card";
 import { SaveBar, useUnsavedGuard } from "@/components/ui/save-bar";
 import { TextAreaField } from "@/components/ui/text-area-field";
 import { TextField } from "@/components/ui/text-field";
@@ -66,14 +65,10 @@ export function PlanningPreferencesForm({
       <input type="hidden" name="workspaceId" value={workspaceId} />
       <input type="hidden" name="version" value={version} />
       <fieldset disabled={pending || readOnly} className="m-0 min-w-0 space-y-6 border-0 p-0">
-        <Card as="section" aria-labelledby="prefs-looking-for" className="space-y-4">
-          <div className="space-y-1">
-            <CardTitle id="prefs-looking-for">What you&apos;re looking for</CardTitle>
-            <p className="text-body-md text-ink-muted">
-              Saved venues and vendors are checked against these. Leave anything blank until you
-              know it.
-            </p>
-          </div>
+        <section aria-labelledby="prefs-looking-for" className="space-y-4">
+          <h2 id="prefs-looking-for" className="font-serif text-headline-sm">
+            What you&apos;re looking for
+          </h2>
           <fieldset className="m-0 min-w-0 space-y-4 border-0 p-0">
             <legend className="sr-only">What you&apos;re looking for</legend>
             {planningTextFields.map((field) => (
@@ -88,13 +83,14 @@ export function PlanningPreferencesForm({
               />
             ))}
           </fieldset>
-        </Card>
-        <Card as="section" aria-labelledby="prefs-travel" className="space-y-4">
+        </section>
+        <section aria-labelledby="prefs-travel" className="space-y-4">
           <div className="space-y-1">
-            <CardTitle id="prefs-travel">Airport travel</CardTitle>
+            <h2 id="prefs-travel" className="font-serif text-headline-sm">
+              Airport travel
+            </h2>
             <p className="text-body-md text-ink-muted">
-              How far guests would travel from a major airport, and how far it really is. Recorded
-              for your plan; nothing is calculated from these yet.
+              Recorded for your plan. Nothing is calculated from these yet.
             </p>
           </div>
           <fieldset className="m-0 min-w-0 space-y-4 border-0 p-0">
@@ -118,10 +114,12 @@ export function PlanningPreferencesForm({
               error={invalid?.errors.airportEstimate}
             />
           </fieldset>
-        </Card>
+        </section>
         <div ref={weightsRef} className="scroll-mt-4">
-          <Card as="section" aria-labelledby="prefs-weights" className="space-y-4">
-            <CardTitle id="prefs-weights">Venue scoring weights</CardTitle>
+          <section aria-labelledby="prefs-weights" className="space-y-4">
+            <h2 id="prefs-weights" className="font-serif text-headline-sm">
+              Venue scoring weights
+            </h2>
             <fieldset className="m-0 min-w-0 border-0 p-0">
               <legend className="sr-only">Venue scoring weights</legend>
               <VenueWeightsFields
@@ -134,7 +132,7 @@ export function PlanningPreferencesForm({
                 disabled={pending || readOnly}
               />
             </fieldset>
-          </Card>
+          </section>
         </div>
       </fieldset>
       {readOnly ? (

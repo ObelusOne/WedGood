@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { type BadgeTone } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { resolveTab, SectionTabs, type SectionTab } from "@/components/ui/section-tabs";
@@ -21,6 +21,7 @@ import { EventForm, InviteForm } from "@/features/events/event-forms";
 import { InvitationRowActions } from "@/features/events/invitation-row-actions";
 import {
   invitationMailNote,
+  SHARED_MEANING,
   invitationOverview,
   linkCountsText,
   mailMode,
@@ -37,6 +38,8 @@ import { loadRsvpForms } from "@/server/events/rsvp-forms";
 import { formBuilderEnabled, guestEmailEnabled, partyLinksEnabled } from "@/server/rsvp/flags";
 import { listTimeZones } from "@/domain/wedding/settings";
 import { pageView } from "@/server/display/view";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
+import { InfoNote } from "@/components/ui/info-note";
 
 export const metadata: Metadata = { title: "Events and invitations" };
 
@@ -84,17 +87,12 @@ export default async function InvitationsPage({
 
   if (!hasCapability(access, "guests.manage")) {
     return (
-      <div className="max-w-3xl space-y-4">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Events and invitations
-        </h1>
-        <Card>
-          <p className="text-body-md">
-            Invitations hold private guest details, so they are limited to the workspace owner and
-            partner.
-          </p>
-        </Card>
-      </div>
+      <PageTemplate kind="reading" header={<PageHeader title="Events and invitations" />}>
+        <p className="text-body-md">
+          Invitations hold private guest details, so they are limited to the workspace owner and
+          partner.
+        </p>
+      </PageTemplate>
     );
   }
 
@@ -139,34 +137,38 @@ export default async function InvitationsPage({
   const layoutParam = Array.isArray(query.layout) ? query.layout[0] : query.layout;
 
   return (
-    <div className="space-y-6">
-      <WorkspacePageHeading
-        title="Events and invitations"
-        description="Invite guests to each event, share their links and follow their replies."
-        actions={
-          <>
-            {data.events.length > 0 && (
-              <ButtonLink href={`${base}/guests/invitations/bulk`} variant="outline">
-                Create links for everyone
-              </ButtonLink>
-            )}
-            <TrayButton
-              label="Add an event"
-              // The event's Invite guests is the main action once there is an event.
-              variant={data.events.length > 0 ? "outline" : "primary"}
-              title="Add an event"
-              description="Such as your ceremony or reception. Guests are invited to each event separately."
-            >
-              <EventForm
-                workspaceId={wid}
-                submitLabel="Add event"
-                weddingZone={access.wedding.timezone}
-                timeZones={listTimeZones()}
-              />
-            </TrayButton>
-          </>
-        }
-      />
+    <PageTemplate
+      kind="list"
+      header={
+        <PageHeader
+          title="Events and invitations"
+          detail="Invite guests to each event, share their links and follow their replies."
+          action={
+            <>
+              {data.events.length > 0 && (
+                <ButtonLink href={`${base}/guests/invitations/bulk`} variant="outline">
+                  Create links for everyone
+                </ButtonLink>
+              )}
+              <TrayButton
+                label="Add an event"
+                // The event's Invite guests is the main action once there is an event.
+                variant={data.events.length > 0 ? "outline" : "primary"}
+                title="Add an event"
+                description="Such as your ceremony or reception. Guests are invited to each event separately."
+              >
+                <EventForm
+                  workspaceId={wid}
+                  submitLabel="Add event"
+                  weddingZone={access.wedding.timezone}
+                  timeZones={listTimeZones()}
+                />
+              </TrayButton>
+            </>
+          }
+        />
+      }
+    >
       {tabs.length > 1 && (
         <SectionTabs
           label="Events and invitation links"
@@ -204,12 +206,16 @@ export default async function InvitationsPage({
       )}
 
       {data.events.length === 0 && (
-        <Card>
-          <p className="text-body-md text-ink-muted">
-            No events yet. Add your first event, such as the ceremony or reception, to start
-            inviting guests.
-          </p>
-        </Card>
+        <CollectionEmpty
+          kind="none"
+          title="No events yet"
+          help="Add your first event, such as the ceremony or reception, to start inviting guests."
+          action={
+            <ButtonLink href={`${base}/plan/events?add=1`} variant="outline">
+              Add your first event
+            </ButtonLink>
+          }
+        />
       )}
 
       {data.events.map((event) => {
@@ -259,7 +265,7 @@ export default async function InvitationsPage({
           <ZonedDate iso={iso} timeZone={eventZone} month="short" />
         );
         const without = (n: number) => (n > 0 ? ` · ${n} without a date` : "");
-        const fact = "text-label-md font-semibold text-ink-muted";
+        const fact = "text-body-sm font-semibold text-ink-muted";
         return (
           <section key={event.id} aria-labelledby={eventHeading} className="space-y-6">
             {/* RD-05C: the event, replies, reply-by date, links and email state together, with
@@ -290,7 +296,7 @@ export default async function InvitationsPage({
                 <TrayButton
                   label="Invite guests"
                   title={`Invite guests to ${event.name}`}
-                  description="Creating a link sends nothing. You share it yourself."
+                  description="Choose who gets a link to reply with."
                 >
                   <InviteForm
                     workspaceId={wid}
@@ -343,7 +349,10 @@ export default async function InvitationsPage({
                   </dd>
                 </div>
                 <div>
-                  <dt className={fact}>Links</dt>
+                  <dt className={fact}>
+                    Links
+                    <InfoNote label="What “Shared” means">{SHARED_MEANING}</InfoNote>
+                  </dt>
                   <dd data-testid="link-counts">{linkCountsText(overview.links)}</dd>
                 </div>
                 <div>
@@ -371,7 +380,12 @@ export default async function InvitationsPage({
             <div className="space-y-3">
               <h3 className="font-serif text-headline-sm">Invitations ({invitations.length})</h3>
               {invitations.length === 0 ? (
-                <p className="text-body-md text-ink-muted">No invitations for this event yet.</p>
+                <CollectionEmpty
+                  kind="none"
+                  variant="plain"
+                  title="No invitations for this event yet"
+                  help="Use Invite guests above to give people a link to reply with."
+                />
               ) : (
                 (() => {
                   const parts = invitations.map((inv) => {
@@ -594,7 +608,7 @@ export default async function InvitationsPage({
                 What guests are asked
               </h3>
               <p className="text-body-sm text-ink-muted">
-                Every invitation to {event.name} asks these. Changing them sends nothing.
+                Every invitation to {event.name} asks these.
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 {/* Meals belong to the event; this invitation asks about whatever the event offers. */}
@@ -659,7 +673,7 @@ export default async function InvitationsPage({
           </section>
         );
       })}
-    </div>
+    </PageTemplate>
   );
 }
 

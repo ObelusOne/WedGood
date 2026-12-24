@@ -276,6 +276,8 @@ test("a missing image is named, not shown broken, and the board stays usable", a
   const card = page.locator("article").filter({ hasText: "Veil detail" });
   await expect(card.getByText("Photo unavailable: Veil detail")).toBeVisible();
   await expect(card.locator("img")).toHaveCount(0);
+  // The heart still works on a missing photo (RF-07F).
+  await expect(card.getByRole("button", { name: "Favourite: Veil detail" })).toBeVisible();
   // The cover repeats that picture, so it takes no space; no broken image is left on the page.
   await expect(page.locator("main img")).toHaveCount(0);
   await expect(page.locator("[data-photo-missing]")).toHaveCount(1);
@@ -312,6 +314,82 @@ test("a missing image is named, not shown broken, and the board stays usable", a
   await expect(tile.locator("img")).toHaveCount(0);
   await expect(tile.locator("[data-photo-missing]")).toHaveCount(1);
   await expect(tile.getByRole("link", { name: "Tables" })).toBeVisible();
+});
+
+// RF-07F: photos keep their own shape in columns, the heart sits in the photo's corner as one
+// toggle, and everything else about an item is behind Details in its menu.
+test("a board is an image-first masonry with a heart in each photo's corner", async ({ page }) => {
+  const owner = await appUser("rf7f-masonry");
+  const wedding = await createWedding(owner, { name: "Board masonry" });
+  const board = await seedBoard(owner, wedding, "Florals");
+  await seedImage(owner, wedding, board, "Peonies");
+  await seedImage(owner, wedding, board, "Ranunculus");
+  await addNote(owner, wedding, board, "Keep it loose");
+  await signInViaUi(page, owner);
+
+  for (const [width, columns] of [
+    [390, "1"],
+    [768, "2"],
+    [1280, "3"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/app/${wedding}/design/${board}`);
+    await expect(page.getByTestId("board-items"), `${width}`).toHaveCSS("column-count", columns);
+  }
+
+  const card = page.locator("article").filter({ hasText: "Peonies" });
+  const photo = card.getByRole("img", { name: "Peonies" });
+  await expect
+    .poll(() => photo.evaluate((el: HTMLImageElement) => el.naturalWidth))
+    .toBeGreaterThan(0);
+  // The photo sets its own height: the rendered box has the image's own ratio, not a fixed crop.
+  const box = (await photo.boundingBox())!;
+  const ratio = await photo.evaluate((el: HTMLImageElement) => el.naturalWidth / el.naturalHeight);
+  expect(Math.abs(box.width / box.height - ratio)).toBeLessThanOrEqual(0.02);
+  const heart = card.getByRole("button", { name: "Favourite: Peonies", exact: true });
+  const h = (await heart.boundingBox())!;
+  expect(h.x).toBeGreaterThanOrEqual(box.x);
+  expect(h.y).toBeGreaterThanOrEqual(box.y);
+  expect(h.x + h.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+  expect(h.y + h.height).toBeLessThanOrEqual(box.y + box.height + 0.5);
+  expect(h.width).toBeGreaterThanOrEqual(44);
+  // No badges, rights or vendor lines on the card; the note's own text is its content.
+  await expect(card.getByText(/Our own image|Cover photo|Favourite$/)).toHaveCount(0);
+
+  // Keyboard: the heart toggles with Space, then Tab reaches the item's menu and its Details.
+  await heart.focus();
+  await page.keyboard.press("Space");
+  await expect(heart).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("link", { name: /^Favourites \(1\)/ })).toBeVisible();
+  await heart.focus();
+  await page.keyboard.press("Tab");
+  const menu = card.getByRole("button", { name: "More actions for Peonies", exact: true });
+  await expect(menu).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Details" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  const details = page.getByRole("dialog", { name: "Peonies" });
+  await expect(details.getByText("Our own image")).toBeVisible();
+  await expect(details.getByText("This is the board's cover photo.")).toBeVisible();
+  await page.screenshot({ path: "test-results/screenshots/1280/design-board-details.png" });
+  await page.keyboard.press("Escape");
+  await expect(details).toBeHidden();
+  await expect(menu).toBeFocused();
+  await heart.click();
+  await expect(heart).toHaveAttribute("aria-pressed", "false");
+
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/app/${wedding}/design/${board}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Florals" })).toBeVisible();
+    const results = await new AxeBuilder({ page }).withTags(axeTags).analyze();
+    expect(results.violations.map((x) => `masonry@${width}: ${x.id}`)).toEqual([]);
+    expect(await overflow(page), `masonry@${width} overflow`).toBeLessThanOrEqual(0);
+    await page.screenshot({
+      path: `test-results/screenshots/${width}/design-board-masonry.png`,
+      fullPage: true,
+    });
+  }
 });
 
 test("an empty board explains itself and the first item can be added", async ({ page }) => {
@@ -419,9 +497,14 @@ test("a failed save keeps what was typed, and a lost role is refused then hidden
   await page.keyboard.press("Escape");
   await page.reload();
   await expect(page.getByText("View only", { exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: /Add inspiration|More actions|favourite/i }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Add inspiration|favourite/i })).toHaveCount(0);
+  // The item menu is left with Details alone (RF-07F); the board's own menu is gone.
+  await expect(page.getByRole("button", { name: "More actions for Florals" })).toHaveCount(0);
+  await page.getByRole("button", { name: "More actions for Bouquet", exact: true }).click();
+  const viewerMenu = page.getByRole("menu").or(page.getByRole("dialog", { name: /Bouquet/ }));
+  await expect(viewerMenu.getByText("Details")).toBeVisible();
+  await expect(viewerMenu.getByText(/^(Edit|Move|Remove)/)).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await expect(page.locator("article").filter({ hasText: "Bouquet" })).toBeVisible();
 
   // Removed: the board, its picture and the feedback page are all gone.

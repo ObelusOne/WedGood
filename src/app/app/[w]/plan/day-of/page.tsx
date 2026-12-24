@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Card } from "@/components/ui/card";
 import { CalendarDays, ListOrdered } from "lucide-react";
 import { CollectionView, DateTile } from "@/components/ui/collection-view";
 import { ViewMenu } from "@/components/ui/view-menu";
@@ -9,6 +8,10 @@ import { kindLabel } from "@/features/timeline/format";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadEventLabels, loadTimelineCounts } from "@/server/timeline/queries";
 import { pageView } from "@/server/display/view";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
+import { ButtonLink } from "@/components/ui/button";
+import { InfoNote } from "@/components/ui/info-note";
 
 export const metadata: Metadata = { title: "Wedding day" };
 
@@ -25,46 +28,56 @@ export default async function DayOfIndexPage({
   const query = await searchParams;
   const view = await pageView(access.wedding.id, query, "list");
   const base = `/app/${access.wedding.id}`;
+  // Events are added from the Events page's tray, which needs guest access (as there).
+  const canAddEvent = hasCapability(access, "guests.manage");
   const [events, counts] = await Promise.all([
     loadEventLabels(access.wedding.id),
     loadTimelineCounts(access.wedding.id),
   ]);
   return (
-    <div className="space-y-6">
-      <header className="workspace-page-summary space-y-2">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Wedding day
-        </h1>
-        <p className="text-body-lg text-ink-muted">
-          An ordered agenda for each event, with who is in charge and how to reach them. Choose an
-          event to build or print it.
-        </p>
-        {hasCapability(access, "exports.create") && (
-          <p className="text-body-md text-ink-muted">
-            <a
-              href={`${base}/plan/calendar.ics`}
-              download
-              className={`${link} inline-flex min-h-11 items-center`}
-            >
-              Download calendar (.ics)
-            </a>{" "}
-            A snapshot of your event dates and scheduled agenda items. Contacts and notes are left
-            out, and it will not update a calendar that already imported it.
-          </p>
-        )}
-      </header>
+    <PageTemplate
+      kind={view === "table" ? "canvas" : "list"}
+      header={
+        <PageHeader
+          title="Wedding day"
+          detail="An ordered agenda for each event, with who is in charge and how to reach them. Choose an event to build or print it."
+          meta={
+            hasCapability(access, "exports.create") && (
+              <p className="text-body-sm text-ink-muted">
+                <a
+                  href={`${base}/plan/calendar.ics`}
+                  download
+                  className={`${link} inline-flex min-h-11 items-center`}
+                >
+                  Download calendar (.ics)
+                </a>
+                <InfoNote label="About the calendar file">
+                  A snapshot of your event dates and scheduled agenda items. Contacts and notes are
+                  left out, and it will not update a calendar that already imported it.
+                </InfoNote>
+              </p>
+            )
+          }
+        />
+      }
+    >
       {events.length === 0 && (
-        <Card className="space-y-3">
-          <p className="text-body-md text-ink-muted">
-            Add an event first, such as your ceremony or reception, then build its agenda.
-          </p>
-          <Link
-            href={`${base}/guests/invitations`}
-            className={`${link} inline-flex min-h-11 items-center`}
-          >
-            Events and invitations
-          </Link>
-        </Card>
+        <CollectionEmpty
+          kind="none"
+          title="No events to plan yet"
+          help={
+            canAddEvent
+              ? "Add an event first, such as your ceremony or reception, then build its agenda."
+              : "Each event's agenda appears here once the owner or a partner adds the event."
+          }
+          action={
+            canAddEvent && (
+              <ButtonLink href={`${base}/plan/events?add=1`} variant="outline">
+                Add an event
+              </ButtonLink>
+            )
+          }
+        />
       )}
       {events.length > 0 && (
         <div className="flex justify-end">
@@ -127,6 +140,6 @@ export default async function DayOfIndexPage({
           })}
         />
       )}
-    </div>
+    </PageTemplate>
   );
 }

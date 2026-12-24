@@ -25,6 +25,7 @@ import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { documentDigest } from "@/server/packages/digest";
 import { newPreviewIds } from "@/server/packages/preview-ids";
 import { loadProjection } from "@/server/packages/projection";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 
 export const metadata: Metadata = { title: "Create a package" };
 
@@ -47,35 +48,31 @@ export default async function NewPackagePage({
   const query = await searchParams;
 
   const header = (
-    <header className="workspace-page-summary space-y-2">
-      <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-        Create a package
-      </h1>
-      <p className="text-body-lg text-ink-muted">
-        A dated PDF or CSV of part of your plan, made for one reader.{" "}
-        <Link href={`${base}/plan/packages`} className={link}>
-          Your packages
-        </Link>
-      </p>
-    </header>
+    <PageHeader
+      title="Create a package"
+      detail={
+        <>
+          A dated PDF or CSV of part of your plan, made for one reader.{" "}
+          <Link href={`${base}/plan/packages`} className={link}>
+            Your packages
+          </Link>
+        </>
+      }
+    />
   );
 
   if (!hasCapability(access, "exports.create")) {
     return (
-      <div className="max-w-3xl space-y-8">
-        {header}
-        <Card>
-          <p className="text-body-md">Only the workspace owner or a partner can create packages.</p>
-        </Card>
-      </div>
+      <PageTemplate kind="reading" header={header}>
+        <p className="text-body-md">Only the workspace owner or a partner can create packages.</p>
+      </PageTemplate>
     );
   }
 
   const presetParam = one(query.preset);
   if (!isPresetId(presetParam)) {
     return (
-      <div className="max-w-3xl space-y-8">
-        {header}
+      <PageTemplate kind="reading" header={header}>
         <section aria-labelledby="start" className="space-y-3">
           <h2 id="start" className="font-serif text-headline-sm">
             Who is it for?
@@ -105,7 +102,7 @@ export default async function NewPackagePage({
             dietary details, links and files are never included.
           </p>
         </section>
-      </div>
+      </PageTemplate>
     );
   }
 
@@ -345,8 +342,7 @@ export default async function NewPackagePage({
   );
 
   return (
-    <div className="max-w-3xl space-y-8">
-      {header}
+    <PageTemplate kind="reading" header={header}>
       {previewing && parsed.ok ? (
         <details
           className="rounded-card border border-border-hairline bg-surface px-4 py-1 sm:px-6"
@@ -361,6 +357,6 @@ export default async function NewPackagePage({
         form
       )}
       {preview}
-    </div>
+    </PageTemplate>
   );
 }

@@ -9,6 +9,7 @@ import {
   withSuperuser,
   type TestUser,
 } from "../integration/helpers";
+import { focusHiddenUnderChrome } from "./focus";
 
 // RD-07D: Settings that say who each choice reaches, one pinned Save per page, role descriptions,
 // and read-only access. Drives the real app against the real local Supabase stack (see
@@ -141,8 +142,12 @@ test("Settings groups its pages and says who each one reaches", async ({ page })
         .filter({ has: page.getByRole("heading", { level: 2, name, exact: true }) });
     await expect(group("This wedding").getByRole("link")).toHaveCount(3);
     await expect(group("People").getByRole("link", { name: /People & access/ })).toBeVisible();
-    await expect(group("Just for you").getByRole("link", { name: /Display/ })).toContainText(
-      "Just you, in this browser.",
+    // The group says who sees it once; the Display card does not say it again.
+    await expect(group("Just for you")).toContainText(
+      "Kept in this browser. Nobody else sees these.",
+    );
+    await expect(group("Just for you").getByRole("link", { name: /Display/ })).not.toContainText(
+      "Just you, in this browser",
     );
     // An owner can change everything, so nothing is marked view only.
     await expect(tools.getByText("View only")).toHaveCount(0);
@@ -179,7 +184,7 @@ test("a viewer sees every page that is theirs to read, marked View only, with no
   await expect(tools.getByRole("link", { name: /Display/ })).not.toContainText("View only");
 
   await page.goto(`/app/${wedding}/settings/event`);
-  await expect(page.getByLabel("Partner 1 name")).toBeDisabled();
+  await expect(page.getByLabel("Your name")).toBeDisabled();
   await expect(page.getByLabel("Wedding name")).toBeDisabled();
   await expect(page.getByText("You can view these details.")).toBeVisible();
   await expect(saveBar(page)).toHaveCount(0);
@@ -227,12 +232,12 @@ test("Wedding details keeps one pinned Save for the whole page and says where ch
   await reachable(page, save);
   await page.getByLabel("Guest count target").scrollIntoViewIfNeeded();
   await reachable(page, save);
-  await page.getByLabel("Partner 1 name").scrollIntoViewIfNeeded();
+  await page.getByLabel("Your name").scrollIntoViewIfNeeded();
   await reachable(page, save);
   await noOverflow(page);
 
   // Editing any card marks the one draft unsaved, and closing the tab then asks first.
-  await page.getByLabel("Partner 1 name").fill("Riley");
+  await page.getByLabel("Your name").fill("Riley");
   await expect(saveStatus(page)).toHaveText("Unsaved changes.");
   expect(await askedBeforeLeaving(page)).toBe(true);
 
@@ -243,7 +248,7 @@ test("Wedding details keeps one pinned Save for the whole page and says where ch
   await expect(saveBar(page).getByRole("alert")).toContainText("Please check the highlighted");
   await expect(page.getByLabel("Budget target")).toBeFocused();
   await expect(page.getByLabel("Budget target")).toHaveAttribute("aria-invalid", "true");
-  await expect(page.getByLabel("Partner 1 name")).toHaveValue("Riley");
+  await expect(page.getByLabel("Your name")).toHaveValue("Riley");
   await reachable(page, save);
   // The pinned bar must not hide the problem it reports: the field's own message is in view.
   await expect(page.locator("[id$='-error']").filter({ hasText: /\S/ })).toBeVisible();
@@ -266,7 +271,7 @@ test("Wedding details keeps one pinned Save for the whole page and says where ch
   await expect(saveStatus(page)).toHaveText("Saved.");
   expect(await askedBeforeLeaving(page)).toBe(false);
   await page.reload();
-  await expect(page.getByLabel("Partner 1 name")).toHaveValue("Riley");
+  await expect(page.getByLabel("Your name")).toHaveValue("Riley");
   await expect(page.getByLabel("Budget target")).toHaveValue("25000");
   await expect(page.getByLabel("Guest count target")).toHaveValue("80");
 
@@ -275,7 +280,7 @@ test("Wedding details keeps one pinned Save for the whole page and says where ch
   const other = await stale.newPage();
   await other.setViewportSize({ width: 390, height: 844 });
   await other.goto(`/app/${wedding}/settings/event`);
-  await page.getByLabel("Partner 2 name").fill("Sam");
+  await page.getByLabel("Your partner's name").fill("Sam");
   await save.click();
   await expect(saveStatus(page)).toHaveText("Saved.");
   await other.getByLabel("Location").fill("Napa");
@@ -325,6 +330,25 @@ test("Planning preferences use the same pinned Save and keep typing after an inv
   await expect(page.getByLabel("Priorities and non-negotiables")).toHaveValue("Garden dinner");
 });
 
+// RF-08B: tabbing down a form scrolls each field clear of the pinned Save bar and the phone bar,
+// on a phone and at 200% zoom of a 1280×800 window.
+test("tabbing through Planning preferences never hides a field under the pinned Save", async ({
+  page,
+}) => {
+  const owner = await appUser("set-focus");
+  const wedding = await createWedding(owner, { name: "Focus Wedding" });
+  await signInViaUi(page, owner);
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 640, height: 400 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto(`/app/${wedding}/settings/planning-preferences`);
+    await expect(saveBar(page)).toBeVisible();
+    expect(await focusHiddenUnderChrome(page, 30), `${size.width}×${size.height}`).toEqual([]);
+  }
+});
+
 test("Display says which choice follows the browser and which belongs to one wedding", async ({
   page,
 }) => {
@@ -336,14 +360,25 @@ test("Display says which choice follows the browser and which belongs to one wed
 
   await page.goto(`/app/${first}/settings/display`);
   const scopes = page.getByTestId("settings-scope");
-  // Appearance and Celebrations follow the browser; the default view is one wedding's.
-  await expect(scopes).toHaveCount(3);
+  // Said once under the heading for everything that follows the browser (appearance and
+  // celebrations), and once more for the one choice that belongs to this wedding (RF-08A).
+  await expect(scopes).toHaveCount(2);
   await expect(scopes.nth(0)).toHaveAttribute("data-scope", "browser");
   await expect(scopes.nth(0)).toContainText("every wedding you open in this browser");
-  await expect(scopes.nth(1)).toHaveAttribute("data-scope", "browser");
-  await expect(scopes.nth(2)).toHaveAttribute("data-scope", "browser-wedding");
-  await expect(scopes.nth(2)).toContainText("For First Wedding.");
-  await expect(scopes.nth(2)).toContainText("this wedding only");
+  await expect(scopes.nth(1)).toHaveAttribute("data-scope", "browser-wedding");
+  await expect(scopes.nth(1)).toContainText("For First Wedding.");
+  await expect(scopes.nth(1)).toContainText("this wedding only");
+  // The long form is behind an Info button, and the label stays in plain sight.
+  const info = scopes
+    .nth(0)
+    .getByRole("button", { name: /What “Just you, in this browser” means/ });
+  await expect(info).toHaveAttribute("aria-expanded", "false");
+  await expect(scopes.nth(0).getByText("every wedding you open in this browser")).toBeHidden();
+  await info.click();
+  await expect(scopes.nth(0).getByText("every wedding you open in this browser")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(info).toBeFocused();
+  await expect(scopes.nth(0).getByText("every wedding you open in this browser")).toBeHidden();
   await axeClean(page);
   await noOverflow(page);
   await page.screenshot({
@@ -358,7 +393,7 @@ test("Display says which choice follows the browser and which belongs to one wed
     "Saved. Lists now open as: Table.",
   );
   await page.goto(`/app/${second}/settings/display`);
-  await expect(page.getByTestId("settings-scope").nth(2)).toContainText("For Second Wedding.");
+  await expect(page.getByTestId("settings-scope").nth(1)).toContainText("For Second Wedding.");
   await expect(page.getByLabel(/Each page’s usual view/)).toBeChecked();
 
   // Each appearance applies at once, with nothing to save, and follows the person to the other wedding.
@@ -458,4 +493,55 @@ test("People and access describes each role, keeps invitations and revocation, a
   await page.getByRole("button", { name: "Leave", exact: true }).click();
   await page.getByRole("button", { name: "Yes, leave" }).click();
   await expect(page.locator('main [role="alert"]')).toContainText("at least one owner");
+});
+
+// RF-02C and RF-08A: Settings and Share draw their section headings as plain text, never in a card,
+// and say who sees a choice once.
+test("Settings sections are plain headings and each page says who it reaches once", async ({
+  page,
+}) => {
+  const owner = await appUser("set-plain");
+  const wedding = await createWedding(owner, { name: "Plain Wedding" });
+  await signInViaUi(page, owner);
+
+  const boxed = () =>
+    page.evaluate(() => {
+      const named = [...document.querySelectorAll("main section[aria-labelledby]")];
+      return named
+        .filter((el) => {
+          const style = getComputedStyle(el);
+          return parseFloat(style.borderTopWidth) > 0 || style.boxShadow !== "none";
+        })
+        .map((el) => el.getAttribute("aria-labelledby"));
+    });
+
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const path of [
+      "settings/event",
+      "settings/planning-preferences",
+      "settings/display",
+      "settings/members",
+      "share",
+    ]) {
+      await page.goto(`/app/${wedding}/${path}`);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      expect(await boxed(), `${path} at ${width}: a section is drawn as a card`).toEqual([]);
+    }
+  }
+
+  // Wedding details: the page header holds the sentence, the note says who sees it, once.
+  await page.goto(`/app/${wedding}/settings/event`);
+  await expect(page.getByTestId("settings-scope")).toHaveCount(1);
+  await expect(page.getByText("Leave anything blank until you know it.")).toHaveCount(1);
+  await expect(page.getByText("feed your checklist, events and countdown")).toHaveCount(0);
+  // Planning preferences repeat nothing the header already says.
+  await page.goto(`/app/${wedding}/settings/planning-preferences`);
+  await expect(page.getByText("checked against these")).toHaveCount(1);
+  // People and access: guest totals say what is shared; what they leave out is behind Info.
+  await page.goto(`/app/${wedding}/settings/members`);
+  const totals = page.getByTestId("share-totals");
+  await expect(totals.getByText("Totals only: never names")).toBeHidden();
+  await totals.getByRole("button", { name: "What guest totals leave out" }).click();
+  await expect(totals.getByText("Totals only: never names")).toBeVisible();
 });

@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { ChevronDown } from "lucide-react";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { CollectionView, Initials } from "@/components/ui/collection-view";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
+import { InfoNote } from "@/components/ui/info-note";
 import { TrayButton } from "@/components/ui/tray";
 import { ViewMenu } from "@/components/ui/view-menu";
 import {
@@ -64,15 +66,18 @@ export default async function MembersPage({
     m.display_name ?? m.email ?? "this person";
 
   return (
-    <div className="space-y-8">
-      <div className="space-y-3">
-        <WorkspacePageHeading
-          title="People and access"
-          description="Everyone here can open this wedding. What they can do depends on their role."
-        />
-        <SettingsScopeNote scope="wedding" />
-      </div>
-
+    <PageTemplate
+      kind={view === "table" ? "canvas" : "list"}
+      header={
+        <>
+          <PageHeader
+            title="People and access"
+            detail="Everyone here can open this wedding. What they can do depends on their role."
+          />
+          <SettingsScopeNote scope="wedding" />
+        </>
+      }
+    >
       <section aria-labelledby="members-heading" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="members-heading" className="font-serif text-headline-sm">
@@ -213,7 +218,7 @@ export default async function MembersPage({
                   <Card className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="truncate text-body-lg font-semibold">
+                        <p className="truncate text-body-md font-semibold">
                           {p.name}
                           {p.self && <span className="font-normal text-ink-muted"> (you)</span>}
                         </p>
@@ -258,22 +263,22 @@ export default async function MembersPage({
         <h2 id="totals-heading" className="font-serif text-headline-sm">
           Guest totals
         </h2>
-        <Card className="space-y-3" data-testid="share-totals">
+        <div className="space-y-3" data-testid="share-totals">
           <p className="text-body-md">
             {access.wedding.shareGuestTotals
               ? "Planners and family you have invited can see how many guests are attending, waiting and not attending for each event, and meal and seating totals."
-              : "Only you and your partner see how many guests are attending. Everyone else sees budget amounts but not the guest counts behind them."}
-          </p>
-          <p className="text-body-sm text-ink-muted">
-            Totals only: never names, addresses, dietary or access notes. Someone who can see an
-            item&apos;s price per guest and its total could still work out the count.
+              : "Only you and your partner see how many guests are attending. Everyone else sees budget amounts but not the guest counts behind them."}{" "}
+            <InfoNote label="What guest totals leave out">
+              Totals only: never names, addresses, dietary or access notes. Someone who can see an
+              item&apos;s price per guest and its total could still work out the count.
+            </InfoNote>
           </p>
           {isOwner ? (
             <ShareTotalsForm workspaceId={workspaceId} enabled={access.wedding.shareGuestTotals} />
           ) : (
             <p className="text-body-sm text-ink-muted">Only an owner can change this.</p>
           )}
-        </Card>
+        </div>
       </section>
 
       {canManage ? (
@@ -282,9 +287,7 @@ export default async function MembersPage({
             <h2 id="invite-heading" className="font-serif text-headline-sm">
               Invite someone
             </h2>
-            <Card>
-              <InviteForm workspaceId={workspaceId} roles={roles} />
-            </Card>
+            <InviteForm workspaceId={workspaceId} roles={roles} />
           </section>
 
           <section aria-labelledby="pending-heading" className="space-y-3">
@@ -292,7 +295,11 @@ export default async function MembersPage({
               Waiting invitations ({pending.length})
             </h2>
             {pending.length === 0 ? (
-              <p className="text-body-md text-ink-muted">No invitations are waiting.</p>
+              <CollectionEmpty
+                kind="none"
+                title="No invitations waiting"
+                help="Invite someone above. Their invitation shows here until they join."
+              />
             ) : view !== "list" ? (
               <CollectionView
                 view={view}
@@ -338,6 +345,6 @@ export default async function MembersPage({
           Only owners, and partners an owner has allowed, can invite people or change roles.
         </p>
       )}
-    </div>
+    </PageTemplate>
   );
 }

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { Card, CardTitle } from "@/components/ui/card";
 import { attentionSummary, pastDateSentence } from "@/domain/attention/attention";
 import { AttentionList } from "@/features/attention/attention-list";
 import { ReturnToRow } from "@/features/guests/return-to-row";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadAttention, loadAttentionHistory } from "@/server/attention/queries";
 import { loadPastDateCount } from "@/server/plan/progress";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 
 export const metadata: Metadata = { title: "Needs attention" };
 
@@ -24,41 +24,50 @@ export default async function AttentionPage({ params }: { params: Promise<{ w: s
   );
 
   return (
-    <div className="max-w-3xl space-y-6" data-testid="attention-page">
-      <ReturnToRow row="attention" />
-      <header className="workspace-page-summary space-y-2">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Needs attention
-        </h1>
-        <p className="text-body-lg text-ink-muted">
-          {attentionSummary(visible.length, pastDate)}{" "}
-          {visible.length > 0 && pastDate > 0 && `${pastDateSentence(pastDate)} `}Each item links to
-          where you can sort it out, and Details shows what it affects and what has happened so far.
-          Nothing here changes your wedding by itself.
-        </p>
-      </header>
-
-      <Card as="section" aria-labelledby="attention-open">
-        <CardTitle>
-          <span id="attention-open">To look at</span>
-        </CardTitle>
-        <div className="mt-3">
-          <AttentionList
-            items={visible}
-            base={base}
-            workspaceId={wid}
-            actKinds={actKinds}
-            history={history}
-            returnHere
+    <PageTemplate
+      kind="reading"
+      testId="attention-page"
+      header={
+        <>
+          <ReturnToRow row="attention" />
+          <PageHeader
+            title="Needs attention"
+            detail={
+              <>
+                {attentionSummary(visible.length, pastDate)}{" "}
+                {visible.length > 0 && pastDate > 0 && `${pastDateSentence(pastDate)} `}Nothing here
+                changes your wedding by itself.
+              </>
+            }
           />
-        </div>
-      </Card>
+        </>
+      }
+    >
+      <section aria-labelledby="attention-open" className="space-y-3">
+        <h2 id="attention-open" className="font-serif text-headline-sm">
+          To look at
+        </h2>
+        <AttentionList
+          items={visible}
+          base={base}
+          workspaceId={wid}
+          actKinds={actKinds}
+          history={history}
+          returnHere
+        />
+        {/* Not reference: it explains why this person's list may be shorter, so it stays in view. */}
+        {!hasCapability(access, "guests.manage") && (
+          <p className="text-body-sm text-ink-muted">
+            Items built from guest replies are shown to the owner and partners only.
+          </p>
+        )}
+      </section>
 
       {actKinds.length > 0 && (
-        <Card as="section" aria-labelledby="attention-hidden" className="space-y-2">
-          <CardTitle>
-            <span id="attention-hidden">Hidden</span>
-          </CardTitle>
+        <section aria-labelledby="attention-hidden" className="space-y-2">
+          <h2 id="attention-hidden" className="font-serif text-headline-sm">
+            Hidden
+          </h2>
           <p className="text-body-md text-ink-muted">
             You dismissed these. An item comes back by itself if it changes, for example when the
             number of guests moves.
@@ -74,14 +83,18 @@ export default async function AttentionPage({ params }: { params: Promise<{ w: s
             history={history}
             returnHere
           />
-        </Card>
+        </section>
       )}
 
-      <Card as="section" aria-labelledby="attention-how" className="space-y-2">
-        <CardTitle>
-          <span id="attention-how">What we watch</span>
-        </CardTitle>
-        <ul className="list-disc space-y-1 pl-5 text-body-md text-ink-muted">
+      {/* The list of checks is reference, not something to read every visit (RF-08A). */}
+      <details className="group space-y-2 border-t border-border-hairline pt-4">
+        <summary
+          id="attention-how"
+          className="flex min-h-11 cursor-pointer items-center font-serif text-headline-sm"
+        >
+          What we watch
+        </summary>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-body-md text-ink-muted">
           <li>More guests than the room holds.</li>
           <li>More guests attending than the caterer was told.</li>
           <li>Attending guests without a meal after the reply date.</li>
@@ -95,12 +108,7 @@ export default async function AttentionPage({ params }: { params: Promise<{ w: s
             and are not counted.
           </li>
         </ul>
-        {!hasCapability(access, "guests.manage") && (
-          <p className="text-body-sm text-ink-muted">
-            Items built from guest replies are shown to the owner and partners only.
-          </p>
-        )}
-      </Card>
-    </div>
+      </details>
+    </PageTemplate>
   );
 }

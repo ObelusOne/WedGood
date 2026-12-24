@@ -55,6 +55,59 @@ export function resolveView({
 }
 
 /**
+ * The screen a page is drawn for: "narrow" is a phone or a small tablet, "wide" a laptop or desktop
+ * (from 1024px, where the desktop sidebar appears). A page may usually show different views on the
+ * two (RF-07A): a table needs width, a list does not.
+ */
+export const SCREENS = ["narrow", "wide"] as const;
+export type Screen = (typeof SCREENS)[number];
+export const SCREEN_MIN_WIDTH = 1024;
+/** A per-browser display hint, like the saved view. It carries no wedding data. */
+export const SCREEN_COOKIE = "wg-screen";
+
+export function parseScreen(value: unknown): Screen | undefined {
+  return value === "narrow" || value === "wide" ? value : undefined;
+}
+
+/**
+ * The screen to draw for: the browser's own report (the cookie its script sets) when it has one,
+ * else a guess from the user agent so the first paint is right for most phones.
+ */
+export function screenOf({
+  cookie,
+  userAgent,
+}: {
+  cookie: unknown;
+  userAgent: string | null | undefined;
+}): Screen {
+  return (
+    parseScreen(cookie) ?? (/Mobi|Android|iPhone|iPod/i.test(userAgent ?? "") ? "narrow" : "wide")
+  );
+}
+
+/**
+ * The view for a page whose usual view depends on the screen. Anyone's own choice (`?layout=` or
+ * the saved default) always wins; `adaptive` says nobody has chosen, so the screen decided.
+ */
+export function resolveResponsiveView({
+  requested,
+  saved,
+  usual,
+  screen,
+}: {
+  requested: unknown;
+  saved: unknown;
+  usual: Readonly<Record<Screen, ListView>>;
+  screen: Screen;
+}): { view: ListView; adaptive: boolean } {
+  const wanted = Array.isArray(requested) ? requested[0] : requested;
+  const chosen = isListView(wanted) ? wanted : isListView(saved) ? saved : null;
+  return chosen
+    ? { view: chosen, adaptive: false }
+    : { view: usual[screen], adaptive: usual.narrow !== usual.wide };
+}
+
+/**
  * The link for one view, keeping every other query value (filters, tabs, archived) as it is.
  * Params that are empty or absent are dropped.
  */

@@ -194,7 +194,7 @@ test("the event page has a header of key facts and tabs that swap the panel belo
     "Budget",
   ]);
   await expect(tabs.getByRole("link", { name: "Venue" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByTestId("where-empty")).toContainText("No place chosen yet.");
+  await expect(page.getByTestId("where-empty")).toContainText("No venue chosen yet");
 
   // Guests tab. Counts: 3 invited, 2 attending, 1 waiting; planning number is yes plus waiting until
   // the reply date.
@@ -353,7 +353,7 @@ test("the event chooser keeps the open tool, and an event can be edited on its p
     .click();
   await expect(page).toHaveURL(new RegExp(`/plan/events/${f.ceremony}/agenda$`));
   await expect(page.getByRole("heading", { name: "Ceremony", level: 1 })).toBeVisible();
-  await expect(page.getByText("Nothing on this agenda yet.")).toBeVisible();
+  await expect(page.getByText("Nothing on this agenda yet")).toBeVisible();
   await expect(page.getByTestId("fact-time")).toContainText("Time set by the agenda");
 
   // Change how the Reception counts guests: the planning number follows, in the header and the tab.
@@ -420,7 +420,10 @@ test("a viewer sees only what their role allows, until the owner shares guest to
   // The viewer cannot change the setting.
   await page.goto(`/app/${f.w}/settings/members`);
   await expect(page.getByTestId("share-totals")).toContainText("Only an owner can change this.");
-  await expect(page.getByRole("button", { name: /guest totals/ })).toHaveCount(0);
+  // No way to change it (the Info button that explains what totals leave out is still there).
+  await expect(
+    page.getByRole("button", { name: /(sharing|collaborators see) guest totals/ }),
+  ).toHaveCount(0);
 
   // The owner turns sharing on from People and access.
   await page.context().clearCookies();

@@ -17,6 +17,7 @@ export function CollectionPhoto({
   alt = "",
   loading = "lazy",
   collapseWhenMissing = false,
+  natural = false,
 }: {
   src?: string | undefined;
   className?: string;
@@ -25,6 +26,11 @@ export function CollectionPhoto({
   loading?: "lazy" | "eager";
   /** A cover that repeats a photo shown elsewhere takes no space when it can't load. */
   collapseWhenMissing?: boolean;
+  /**
+   * Keep the photo's own shape (a masonry board, RF-07F): the image sets the height instead of
+   * filling a fixed box. The placeholder, before or instead of the photo, is 4:3.
+   */
+  natural?: boolean;
 }) {
   // Failure is remembered for the address that failed, so a new photo gets a fresh try.
   const [failed, setFailed] = useState<string | null>(null);
@@ -37,10 +43,17 @@ export function CollectionPhoto({
   );
   const missing = failed === src;
   if (missing && collapseWhenMissing) return null;
+  const shown = src !== undefined && src !== "" && !missing;
 
   return (
-    <div className={cn("relative overflow-hidden bg-surface-sunken", className)}>
-      {src && !missing ? (
+    <div
+      className={cn(
+        "relative overflow-hidden bg-surface-sunken",
+        natural && !shown && "aspect-[4/3]",
+        className,
+      )}
+    >
+      {shown ? (
         // Authenticated routes stream private images with the viewer's cookies.
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -50,7 +63,7 @@ export function CollectionPhoto({
           loading={loading}
           onError={() => setFailed(src)}
           className={cn(
-            "absolute inset-0 size-full",
+            natural ? "block h-auto w-full" : "absolute inset-0 size-full",
             fit === "contain" ? "object-contain" : "object-cover",
           )}
         />

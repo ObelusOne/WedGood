@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
+import { ButtonLink } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
+import { InfoNote } from "@/components/ui/info-note";
 import { EventSwitcher } from "@/features/events/event-switcher";
 import { MessageActions, PrepareMessages } from "@/features/guests/message-controls";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
@@ -74,17 +78,12 @@ export default async function GuestMessagesPage({
 
   if (!hasCapability(access, "guests.manage")) {
     return (
-      <div className="max-w-3xl space-y-4">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Guest emails
-        </h1>
-        <Card>
-          <p className="text-body-md">
-            Guest emails hold guests&apos; addresses and replies, so they are limited to people who
-            manage guests.
-          </p>
-        </Card>
-      </div>
+      <PageTemplate kind="reading" header={<PageHeader title="Guest emails" />}>
+        <p className="text-body-md">
+          Guest emails hold guests&apos; addresses and replies, so they are limited to people who
+          manage guests.
+        </p>
+      </PageTemplate>
     );
   }
 
@@ -110,26 +109,30 @@ export default async function GuestMessagesPage({
   const done = messages.filter((m) => m.status === "sent" || m.status === "cancelled");
 
   return (
-    <div className="max-w-3xl space-y-8">
-      <header className="workspace-page-summary space-y-3">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Guest emails
-        </h1>
-        <p className="text-body-lg text-ink-muted">
-          Prepare reply confirmations and reminders, read each one, then approve it. Nothing goes
-          out until the workspace owner approves that email.
-        </p>
-        <p className="text-body-md" data-testid="guest-mail-status">
-          {guestEmailNote(mailMode(provider))}
-        </p>
-      </header>
+    <PageTemplate
+      kind="reading"
+      header={
+        <PageHeader
+          title="Guest emails"
+          detail="Prepare reply confirmations and reminders, read each one, then approve it."
+        />
+      }
+    >
+      <p className="text-body-md" data-testid="guest-mail-status">
+        {guestEmailNote(mailMode(provider))}
+      </p>
 
       {!event ? (
-        <Card>
-          <p className="text-body-md">
-            Add an event and invite guests first. Emails are prepared per event.
-          </p>
-        </Card>
+        <CollectionEmpty
+          kind="none"
+          title="No events yet"
+          help="Emails are prepared for one event at a time. Add an event and invite guests first."
+          action={
+            <ButtonLink href={`${base}/plan/events?add=1`} variant="outline">
+              Add your first event
+            </ButtonLink>
+          }
+        />
       ) : (
         <>
           <section aria-labelledby="prepare-heading" className="space-y-4">
@@ -168,9 +171,11 @@ export default async function GuestMessagesPage({
               )}
               <p className="text-body-sm text-ink-muted">
                 One email per address. Preparing again skips anyone who already has an email for the
-                same replies (or a reminder today). Emails don&apos;t contain the reply link,
-                because a link is shown only once when you make it; they ask guests to use the link
-                from their invitation.
+                same replies (or a reminder today).{" "}
+                <InfoNote label="Why the emails have no reply link">
+                  A reply link is shown only once, when you make it, so these emails ask guests to
+                  use the link from their invitation.
+                </InfoNote>
               </p>
               <PrepareMessages workspaceId={wid} eventId={event.id} eventName={event.name} />
             </Card>
@@ -185,15 +190,12 @@ export default async function GuestMessagesPage({
                 Only the workspace owner can approve sending. You can read and discard emails.
               </p>
             )}
-            {canSend && !provider.configured && open.length > 0 && (
-              <p className="text-body-md text-ink-muted">
-                Email sending isn&apos;t set up, so these can be read and discarded but not sent.
-              </p>
-            )}
             {open.length === 0 ? (
-              <p className="text-body-md text-ink-muted">
-                Nothing waiting. Prepared emails appear here.
-              </p>
+              <CollectionEmpty
+                kind="none"
+                title="No emails waiting"
+                help="Emails you prepare above appear here to read and approve one at a time."
+              />
             ) : (
               <ul className="space-y-4">
                 {open.map((m) => (
@@ -249,7 +251,7 @@ export default async function GuestMessagesPage({
           )}
         </>
       )}
-    </div>
+    </PageTemplate>
   );
 }
 

@@ -15,13 +15,27 @@ export function dayLabel(iso: string, timeZone: string): string {
 export function rangeLabel(startsAt: string, endsAt: string | null, timeZone: string): string {
   const start = timeLabel(startsAt, timeZone);
   if (!endsAt) return start;
+  return `${start} – ${endLabel(startsAt, endsAt, timeZone)}`;
+}
+
+/** The end of an entry: "4:30 PM", or "Sun 1:00 AM" when it falls on another local day. */
+export function endLabel(startsAt: string, endsAt: string, timeZone: string): string {
   const sameDay =
     instantToLocal(new Date(startsAt), timeZone).date ===
     instantToLocal(new Date(endsAt), timeZone).date;
-  const end = sameDay
+  return sameDay
     ? timeLabel(endsAt, timeZone)
     : `${new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short" }).format(new Date(endsAt))} ${timeLabel(endsAt, timeZone)}`;
-  return `${start} – ${end}`;
+}
+
+/** "Sat, Jun 12" for a date-only value (YYYY-MM-DD), with no zone to shift it. */
+export function shortDateLabel(date: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(`${date}T12:00:00Z`));
 }
 
 export function zoneName(timeZone: string, at: Date = new Date()): string {

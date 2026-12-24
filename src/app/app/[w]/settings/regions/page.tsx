@@ -1,15 +1,16 @@
 import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
 import { TrayButton } from "@/components/ui/tray";
 import { SettingsScopeNote } from "@/features/workspace/settings-scope-note";
 import { RegionForm, RemoveRegionForm } from "@/features/discover/region-forms";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadCandidates } from "@/server/candidates/queries";
 import { loadRegions } from "@/server/places/regions";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
+import { ButtonLink } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Regions" };
 
@@ -32,28 +33,40 @@ export default async function RegionsPage({ params }: { params: Promise<{ w: str
   }
 
   return (
-    <div className="max-w-3xl space-y-6">
-      <WorkspacePageHeading
-        title="Regions"
-        description="Your own names for groups of places, such as “Wine country” or “Up the coast”. Choose one on each venue or vendor; a place's city and state stay separate."
-        actions={
-          canManage && (
-            <TrayButton label="Add a region" title="Add a region">
-              <RegionForm workspaceId={wid} regionId={randomUUID()} />
-            </TrayButton>
-          )
-        }
-      />
+    <PageTemplate
+      kind="reading"
+      header={
+        <PageHeader
+          title="Regions"
+          detail="Your own names for groups of places, such as “Wine country” or “Up the coast”."
+          action={
+            canManage && (
+              <TrayButton label="Add a region" title="Add a region" openOnParam="add">
+                <RegionForm workspaceId={wid} regionId={randomUUID()} />
+              </TrayButton>
+            )
+          }
+        />
+      }
+    >
       <SettingsScopeNote scope="wedding" />
       {regions.length === 0 ? (
-        <Card className="space-y-2">
-          <p className="text-body-md">
-            No regions yet.{" "}
-            {canManage
-              ? "Add one here, or create one while editing a venue or vendor."
-              : "The owner or a planner can add them."}
-          </p>
-        </Card>
+        <CollectionEmpty
+          kind="none"
+          title="No regions yet."
+          help={
+            canManage
+              ? "Name a group of places, then choose it on each venue or vendor."
+              : "Regions the owner or a planner adds will appear here."
+          }
+          action={
+            canManage && (
+              <ButtonLink href={`${base}/settings/regions?add=1`} variant="outline">
+                Add your first region
+              </ButtonLink>
+            )
+          }
+        />
       ) : (
         <ul
           className="divide-y divide-border-hairline rounded-card border border-border-hairline bg-surface"
@@ -120,6 +133,6 @@ export default async function RegionsPage({ params }: { params: Promise<{ w: str
           })}
         </ul>
       )}
-    </div>
+    </PageTemplate>
   );
 }

@@ -214,7 +214,7 @@ test("My team leads with what's still to choose, then chosen, then booked; a pas
     await page.setViewportSize({ width, height });
     await page.goto(`/app/${w}/vendors`);
     await expect(page.getByRole("heading", { level: 1, name: "My team" })).toBeVisible();
-    const summary = page.getByRole("heading", { level: 1 }).locator("xpath=following-sibling::p");
+    const summary = page.getByRole("heading", { level: 1 }).locator("xpath=following-sibling::*");
     await expect(summary).toHaveText(/^\d+ still to choose · 2 chosen · 1 booked$/);
     // Page order: gaps, chosen, booked, then every need.
     const order = await page

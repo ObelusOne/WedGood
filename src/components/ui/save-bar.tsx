@@ -53,6 +53,7 @@ export function SaveBar({
       role="region"
       aria-label="Save"
       data-testid="save-bar"
+      data-sticky-bar
       className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 rounded-card border border-border-hairline bg-surface p-3 shadow-ambient-sm sm:p-4 lg:bottom-4 print:hidden"
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

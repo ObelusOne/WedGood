@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardTitle } from "@/components/ui/card";
+import { CardTitle } from "@/components/ui/card";
 import { CollectionPhoto } from "@/components/ui/collection-photo";
 import { Palette } from "lucide-react";
 import { CollectionView, IconTile } from "@/components/ui/collection-view";
@@ -16,6 +16,8 @@ import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadBoards } from "@/server/design/queries";
 import { unscannedDownloadsAllowed } from "@/server/supabase/admin";
 import { pageView } from "@/server/display/view";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
+import { ButtonLink } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Mood boards" };
 
@@ -38,19 +40,22 @@ export default async function DesignIndexPage({
   const view = await pageView(wid, query, "grid");
 
   return (
-    <div className={view === "table" ? "space-y-6" : "max-w-5xl space-y-6"}>
-      <WorkspacePageHeading
-        title="Mood boards"
-        description="Save photos, links, notes and palettes as your wedding style takes shape."
-        actions={
-          canEdit && (
-            <TrayButton label="New board" title="New board">
-              <NewBoardForm workspaceId={wid} categories={categories.map(({ label }) => label)} />
-            </TrayButton>
-          )
-        }
-      />
-
+    <PageTemplate
+      kind={view === "table" ? "canvas" : "list"}
+      header={
+        <PageHeader
+          title="Mood boards"
+          detail="Save photos, links, notes and palettes as your wedding style takes shape."
+          action={
+            canEdit && (
+              <TrayButton label="New board" title="New board" openOnParam="new">
+                <NewBoardForm workspaceId={wid} categories={categories.map(({ label }) => label)} />
+              </TrayButton>
+            )
+          }
+        />
+      }
+    >
       {(categories.length > 0 || boards.length > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           {categories.length > 0 ? (
@@ -86,14 +91,22 @@ export default async function DesignIndexPage({
       )}
 
       {boards.length === 0 ? (
-        <Card className="space-y-2">
-          <CardTitle>No boards yet</CardTitle>
-          <p className="text-body-md text-ink-muted">
-            {canEdit
+        <CollectionEmpty
+          kind="none"
+          title="No boards yet"
+          help={
+            canEdit
               ? "Start with a board for the ceremony, attire or the overall feel."
-              : "Ask someone who can edit the plan to add a board."}
-          </p>
-        </Card>
+              : "Boards of photos, links, notes and palettes appear here once someone adds them."
+          }
+          action={
+            canEdit && (
+              <ButtonLink href={`${base}?new=1`} variant="outline">
+                Start your first board
+              </ButtonLink>
+            )
+          }
+        />
       ) : view !== "grid" ? (
         <CollectionView
           view={view}
@@ -165,6 +178,6 @@ export default async function DesignIndexPage({
           ))}
         </ul>
       )}
-    </div>
+    </PageTemplate>
   );
 }

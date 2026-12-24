@@ -123,7 +123,7 @@ test("choose a zone for one event: the preview, the Event page, the agenda and t
   await expect(
     page.getByText(/times are local to Europe\/Rome \(GMT\+2\), this event's own zone/),
   ).toBeVisible();
-  await page.getByText("Edit", { exact: false }).filter({ hasText: "Toasts" }).first().click();
+  await page.getByRole("button", { name: "Edit Toasts" }).click();
   await expect(page.getByText("Local time, GMT+2").first()).toBeVisible();
   await expect(page.getByLabel("Starts").first()).toHaveValue("23:00");
   await page.goto(`/app/${f.w}/plan/day-of/${f.reception}/handoff`);

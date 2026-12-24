@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Card, CardTitle } from "@/components/ui/card";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 import { liveMealNote } from "@/domain/seating/overview";
 import { actorFor } from "@/domain/attention/history";
 import { todayInZone } from "@/domain/dates/date-only";
@@ -172,14 +172,19 @@ export default async function EventMealPlanPage({
   if (!canManage) {
     return (
       <div className="max-w-3xl space-y-5" data-testid="meal-plan">
-        <Card as="section" aria-labelledby="meals-heading" className="space-y-3">
-          <CardTitle id="meals-heading">Meals</CardTitle>
+        <section aria-labelledby="meals-heading" className="space-y-3">
+          <h2 id="meals-heading" className="font-serif text-headline-sm">
+            Meals
+          </h2>
           {!counts ? (
             <TotalsHidden />
           ) : counts.meals.length === 0 ? (
-            <p className="text-body-md text-ink-muted">
-              No meal choices yet. Guests won&apos;t be asked about a meal for this event.
-            </p>
+            <CollectionEmpty
+              kind="none"
+              variant="plain"
+              title="No meal choices yet"
+              help="Meal totals appear here once meals are offered and guests choose."
+            />
           ) : (
             <>
               <ul className="text-body-md" data-testid="meal-totals">
@@ -205,7 +210,7 @@ export default async function EventMealPlanPage({
           <p className="text-body-sm text-ink-muted">
             Guest names and meal choices are limited to people who manage guests.
           </p>
-        </Card>
+        </section>
         {guarantee}
       </div>
     );
@@ -236,8 +241,10 @@ export default async function EventMealPlanPage({
   ].filter((g) => g.guests.length > 0 || g.id !== "none");
 
   const setupCard = (
-    <Card key="setup" as="section" aria-labelledby="meals-heading" className="space-y-4">
-      <CardTitle id="meals-heading">Meal choices</CardTitle>
+    <section key="setup" aria-labelledby="meals-heading" className="space-y-3">
+      <h2 id="meals-heading" className="font-serif text-headline-sm">
+        Meal choices
+      </h2>
       <p className="text-body-md text-ink-muted">
         Every guest invited to {label.name} is asked to pick one of these on their RSVP. With no
         choices, guests aren&apos;t asked about a meal.
@@ -252,12 +259,14 @@ export default async function EventMealPlanPage({
         </ul>
       )}
       <MealOptionForm workspaceId={wid} eventId={eventId} />
-    </Card>
+    </section>
   );
 
   const eatingCard = (
-    <Card key="eating" as="section" aria-labelledby="who-eats-heading" className="space-y-4">
-      <CardTitle id="who-eats-heading">Who&apos;s eating what</CardTitle>
+    <section key="eating" aria-labelledby="who-eats-heading" className="space-y-3">
+      <h2 id="who-eats-heading" className="font-serif text-headline-sm">
+        Who&apos;s eating what
+      </h2>
       <p className="text-body-sm text-ink-muted" data-testid="live-meal-note">
         {liveMealNote(currentGuarantee?.count ?? null)}
       </p>
@@ -301,7 +310,7 @@ export default async function EventMealPlanPage({
           Change a guest&apos;s answer on Invitations &amp; RSVPs
         </Link>
       </p>
-    </Card>
+    </section>
   );
 
   // RD-05F: once meals are offered, the live counts lead, then the locked caterer count, then the

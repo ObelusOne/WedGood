@@ -213,7 +213,7 @@ test("Money leads with the next confirmed payment; Money, Budget and Bookings ag
     await page.goto(`/app/${f.w}/money`);
     const next = page.getByTestId("next-payment");
     await expect(next.getByRole("heading", { name: "Past due" })).toBeVisible();
-    await expect(page.getByTestId("next-payment-amount")).toHaveText("$1,000.00");
+    await expect(page.getByTestId("next-payment-amount")).toHaveText("$1,000");
     await expect(next).toContainText("Garden House · Deposit");
     await expect(next).toContainText(/Was due/);
     // The next payment comes before the figures, and both before the tools list.
@@ -229,19 +229,19 @@ test("Money leads with the next confirmed payment; Money, Budget and Bookings ag
     );
     // Then the next two, by date.
     await expect(next.getByRole("listitem")).toHaveText([
-      /Bloom Studio · In full\s*\$3,000\.00 · Due/,
-      /Garden House · Balance\s*\$8,000\.00 · Due/,
+      /Bloom Studio · In full\s*\$3,000 · Due/,
+      /Garden House · Balance\s*\$8,000 · Due/,
     ]);
     await noOverflow(page);
     await axe(page);
   }
 
   // Forecast: booked $13,000 + dinner $9,500 (officiant unknown) + 10% reserve = at least $24,750.
-  await expect(fig(page, "money-standing", "forecast")).toHaveText("At least $24,750.00");
+  await expect(fig(page, "money-standing", "forecast")).toHaveText("At least $24,750");
   await expect(
     page.getByTestId("money-standing").locator('[data-figure="forecast"]'),
-  ).toContainText("At most $25,250.00 below your $50,000.00 target.");
-  await expect(fig(page, "money-standing", "reserve")).toHaveText("$2,250.00");
+  ).toContainText("At most $25,250 below your $50,000 target.");
+  await expect(fig(page, "money-standing", "reserve")).toHaveText("$2,250");
   await expect(page.getByTestId("money-unknowns")).toContainText(
     "1 cost has no amount yet, so the forecast is a lower bound.",
   );
@@ -249,12 +249,12 @@ test("Money leads with the next confirmed payment; Money, Budget and Bookings ag
   await expect(page).toHaveURL(new RegExp(`/app/${f.w}/plan/budget#cats$`));
 
   await reconcile(page, f.w, {
-    forecast: "At least $24,750.00",
-    paid: "$1,000.00",
-    outstanding: "$12,000.00",
+    forecast: "At least $24,750",
+    paid: "$1,000",
+    outstanding: "$12,000",
   });
   // The bookings list leads with the same payment and has no in-page back link.
-  await expect(page.getByTestId("next-payment-amount")).toHaveText("$1,000.00");
+  await expect(page.getByTestId("next-payment-amount")).toHaveText("$1,000");
   await expect(page.getByRole("link", { name: "Back to your budget" })).toHaveCount(0);
 });
 
@@ -271,9 +271,9 @@ test("count change, amendment, refund and cancellation: the three pages stay rec
   );
   // $13,000 booked + $11,400 = $24,400, + $2,440 reserve.
   await reconcile(page, f.w, {
-    forecast: "At least $26,840.00",
-    paid: "$1,000.00",
-    outstanding: "$12,000.00",
+    forecast: "At least $26,840",
+    paid: "$1,000",
+    outstanding: "$12,000",
   });
 
   // 2. Amendment: the review compares the current version with the new one before saving.
@@ -309,9 +309,9 @@ test("count change, amendment, refund and cancellation: the three pages stay rec
   const amended = page.url().split("/").pop()!;
   expect(amended).not.toBe(f.garden);
   await reconcile(page, f.w, {
-    forecast: "At least $27,940.00", // +$1,000 booked, +$100 reserve
-    paid: "$1,000.00",
-    outstanding: "$13,000.00",
+    forecast: "At least $27,940", // +$1,000 booked, +$100 reserve
+    paid: "$1,000",
+    outstanding: "$13,000",
   });
 
   // 3. Refund: the tray reviews what it records; one above what's paid is flagged first.
@@ -332,12 +332,12 @@ test("count change, amendment, refund and cancellation: the three pages stay rec
   await tray.getByRole("button", { name: "Record this" }).click();
   await expect(tray).toBeHidden();
   await reconcile(page, f.w, {
-    forecast: "At least $27,940.00",
-    paid: "$500.00",
-    outstanding: "$13,500.00",
+    forecast: "At least $27,940",
+    paid: "$500",
+    outstanding: "$13,500",
   });
   // The past-due deposit grew back to $1,500 after the refund.
-  await expect(page.getByTestId("next-payment-amount")).toHaveText("$1,500.00");
+  await expect(page.getByTestId("next-payment-amount")).toHaveText("$1,500");
 
   // 4. Cancellation with the amount unknown: held in the forecast, never owed or due.
   await page.goto(`/app/${f.w}/plan/budget/bookings/${f.bloom}`);
@@ -348,13 +348,13 @@ test("count change, amendment, refund and cancellation: the three pages stay rec
   await expect(page.getByText("Booking cancelled. Nothing was sent to them.")).toBeVisible();
   // Bloom's $3,000 is held (its cost is free again, so its $3,000 estimate counts too, as before).
   await reconcile(page, f.w, {
-    forecast: "At least $31,240.00",
-    paid: "$500.00",
-    outstanding: "$10,500.00",
+    forecast: "At least $31,240",
+    paid: "$500",
+    outstanding: "$10,500",
   });
   await page.goto(`/app/${f.w}/money`);
   await expect(page.getByTestId("money-unknowns")).toContainText(
-    "Cancellation amount not confirmed: $3,000.00 is held in the forecast, not owed.",
+    "Cancellation amount not confirmed: $3,000 is held in the forecast, not owed.",
   );
   // Bloom's installment is no longer due anywhere.
   await expect(page.getByTestId("next-payment")).not.toContainText("Bloom Studio");
@@ -368,9 +368,9 @@ test("count change, amendment, refund and cancellation: the three pages stay rec
   await owed.getByRole("button", { name: "Save", exact: true }).click();
   await expect(owed).toBeHidden();
   await reconcile(page, f.w, {
-    forecast: "At least $28,490.00",
-    paid: "$500.00",
-    outstanding: "$11,000.00",
+    forecast: "At least $28,490",
+    paid: "$500",
+    outstanding: "$11,000",
   });
   await expect(page.getByTestId("money-unknowns")).toHaveCount(1); // the officiant only
   await expect(page.getByTestId("money-unknowns")).not.toContainText("Cancellation");
@@ -401,8 +401,10 @@ test("budget rows: compact categories and costs with contextual actions; a viewe
 
   // A booked cost shows its booked amount and goes to its booking; it can't be removed here.
   const venueFee = page.getByTestId("budget-cost").filter({ hasText: "Venue fee" });
-  await expect(venueFee.getByTestId("budget-cost-amount")).toHaveText("$10,000.00");
+  await expect(venueFee.getByTestId("budget-cost-amount")).toHaveText("$10,000");
   await expect(venueFee).toContainText("Booked");
+  // A booked cost takes its amount from the booking, so it has no in-place edit (RF-07C).
+  await expect(venueFee.getByRole("button", { name: /^Change the amount/ })).toHaveCount(0);
   await venueFee.getByRole("button", { name: "More actions for Venue fee" }).click();
   await expect(page.getByRole("menuitem")).toHaveText(["Open the booking", "Edit cost"]);
   await page.keyboard.press("Escape");
@@ -410,7 +412,7 @@ test("budget rows: compact categories and costs with contextual actions; a viewe
 
   // An unbooked cost: Edit, then Remove set apart, with its consequence before confirming.
   const dinner = page.getByTestId("budget-cost").filter({ hasText: "Dinner" });
-  await expect(dinner.getByTestId("budget-cost-amount")).toHaveText("$9,500.00");
+  await expect(dinner.getByTestId("budget-cost-amount")).toHaveText("$9,500");
   await dinner.getByRole("button", { name: "More actions for Dinner" }).click();
   await expect(page.getByRole("menuitem")).toHaveText(["Edit cost", "Remove cost"]);
   await page.getByRole("menuitem", { name: "Remove cost" }).click();
@@ -434,10 +436,10 @@ test("budget rows: compact categories and costs with contextual actions; a viewe
     breakdown
       .locator("dt", { hasText: new RegExp(`^${label}$`) })
       .locator("xpath=following-sibling::dd[1]");
-  await expect(row("Signed bookings")).toHaveText("$13,000.00");
-  await expect(row("Not booked yet")).toHaveText("At least $9,500.00");
-  await expect(row("Planned costs")).toHaveText("At least $22,500.00");
-  await expect(row("Reserve")).toHaveText("$2,250.00");
+  await expect(row("Signed bookings")).toHaveText("$13,000");
+  await expect(row("Not booked yet")).toHaveText("At least $9,500");
+  await expect(row("Planned costs")).toHaveText("At least $22,500");
+  await expect(row("Reserve")).toHaveText("$2,250");
 
   // A viewer: no page actions, no edits; only the way to a booked cost's booking.
   const viewer = await appUser("money-viewer");

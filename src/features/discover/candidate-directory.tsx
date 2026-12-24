@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { fitTargets } from "./fit-targets";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
+import { ButtonLink } from "@/components/ui/button";
 import { ActionMenu, type ActionCommand } from "@/components/ui/action-menu";
 import { FilterBar, type FilterChip } from "@/components/ui/filter-bar";
 import { formatMinor } from "@/domain/money/money";
@@ -13,16 +14,13 @@ import { TextField } from "@/components/ui/text-field";
 import { ViewMenu } from "@/components/ui/view-menu";
 import { CollectionEmpty } from "@/components/ui/collection-empty";
 import { Plus } from "lucide-react";
-import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
-import { availabilityRank } from "@/domain/candidates/input";
-import { nextSort, parseSort, sortRows, type SortValue } from "@/domain/display/sort";
 import { stageLabel } from "@/domain/proposals/stages";
-import { cn } from "@/lib/cn";
 import { isListView, parseSpacing } from "@/domain/display/view";
 import { rowLabels } from "@/domain/candidates/row-label";
 import { categoryLabel } from "@/domain/candidates/categories";
 import { displayLocation } from "@/features/discover/format";
-import { pageView } from "@/server/display/view";
+import { pageView, responsivePageView } from "@/server/display/view";
+import { ScreenHint } from "@/components/ui/screen-hint";
 import { type CandidateKind, VENDOR_CATEGORIES } from "@/domain/candidates/categories";
 import { categoryOptions } from "@/domain/collections/categories";
 import { unscannedDownloadsAllowed } from "@/server/supabase/admin";
@@ -30,6 +28,8 @@ import { filterCandidates, parseFilters } from "@/domain/candidates/filter";
 import { MOVABLE_STAGES, PIPELINE_STAGES, isPipelineStage } from "@/domain/proposals/stages";
 import { parseMajorToMinor } from "@/domain/wedding/settings";
 import { CandidateRow } from "@/features/discover/candidate-row";
+import { candidateColumns, candidateTableItems } from "@/features/discover/candidate-table";
+import { CollectionView } from "@/components/ui/collection-view";
 import { candidateBack, candidateListQuery } from "@/domain/candidates/list-return";
 import { VendorsTabs } from "@/features/vendors/vendors-tabs";
 import {
@@ -103,11 +103,20 @@ export async function CandidateDirectory({
   const venueCategories = kind === "venue" ? categoryOptions(all.map((c) => c.venueCategory)) : [];
   const selectedCategory = venueCategories.find(({ key }) => key === query.venueCategory)?.key;
   // `?view=grid` was the old venue grid link; it still opens the grid.
-  const layout = await pageView(
-    access.wedding.id,
-    { layout: query.layout ?? (query.view === "grid" ? "grid" : undefined) },
-    "list",
-  );
+  // Venues open as a photo grid on a phone and a list on a laptop until someone chooses a view
+  // (RF-07E); everything else keeps its usual list.
+  const layoutQuery = { layout: query.layout ?? (query.view === "grid" ? "grid" : undefined) };
+  const {
+    view: layout,
+    screen,
+    adaptive,
+  } = kind === "venue"
+    ? await responsivePageView(access.wedding.id, layoutQuery, { narrow: "grid", wide: "list" })
+    : {
+        view: await pageView(access.wedding.id, layoutQuery, "list"),
+        screen: "wide" as const,
+        adaptive: false,
+      };
   const layoutParam =
     typeof query.layout === "string" && isListView(query.layout) ? query.layout : null;
   // Row spacing is for this visit only (RD-01D); grid and table have none.
@@ -146,35 +155,20 @@ export async function CandidateDirectory({
   const viewQuery = Object.fromEntries(activeQuery);
   // Record links carry this list and its query, so the record's back link returns here (RD-04A).
   const back = candidateBack(kind ? `${kind}s` : "saved", candidateListQuery(viewQuery));
-  // Table sorting (`?sort=&dir=`). Prices in another currency can't be compared, so they go last.
-  const sortReaders: Record<string, (c: (typeof matches)[number]) => SortValue> = {
-    name: (c) => c.name,
-    stage: (c) => stageLabel(c.stage),
-    availability: (c) => availabilityRank(c.availability),
-    price: (c) => (c.priceCurrency && c.priceCurrency !== currency ? null : c.priceMinor),
-    ...(kind !== "vendor" && {
-      score: (c) => (c.kind === "venue" ? weightedScore(c.scores, weights).tenths : null),
-    }),
-  };
-  const tableSort = parseSort(query, new Set(Object.keys(sortReaders)));
-  const tableRows = tableSort
-    ? sortRows(matches, sortReaders[tableSort.key]!, tableSort.dir)
-    : matches;
-  const sortHref = (set: { sort: string | null; dir: string | null }) => {
-    const next = new URLSearchParams(activeQuery);
-    if (layoutParam) next.set("layout", layoutParam);
-    for (const [k, v] of Object.entries(set)) {
-      if (v) next.set(k, v);
-      else next.delete(k);
-    }
-    return next.size ? `${path}?${next}` : path;
+  // The table sorts through the shared table (`?sort=&dir=`). Older links used `name` and `stage`
+  // for the first two columns; they still sort.
+  const sortParam = typeof query.sort === "string" ? query.sort : undefined;
+  const sortDir = typeof query.dir === "string" ? query.dir : undefined;
+  const tableQuery = {
+    ...query,
+    sort: sortParam === "name" ? "title" : sortParam === "stage" ? "status" : sortParam,
   };
   // The view and table sort survive filtering and Clear all.
   const keep = {
     layout: layoutParam,
     spacing: spacing === "compact" ? spacing : null,
-    sort: tableSort?.key,
-    dir: tableSort?.dir,
+    sort: sortParam,
+    dir: sortDir,
   };
   const kept = new URLSearchParams(
     Object.entries(keep).filter((e): e is [string, string] => typeof e[1] === "string"),
@@ -299,70 +293,77 @@ export async function CandidateDirectory({
   const picked = parseSideBySideIds(query.picked);
 
   return (
-    <div className="space-y-6">
-      {kind && <VendorsTabs base={base} active={kind === "venue" ? "venues" : "vendors"} />}
-      <WorkspacePageHeading
-        variant="collection"
-        title={title}
-        description={all.length > 0 ? savedCount : undefined}
-        actions={
-          canManage && (
-            <>
-              {kind !== "vendor" && (
-                <TrayButton
-                  label={addLabel("venue", kind === undefined)}
-                  className="gap-2 px-4 sm:px-6"
-                  title="Add a venue"
-                  description="Paste their website and we fill in what we can. Only the name is required; add the rest on its page."
-                  openOnParam="addVenue"
-                >
-                  <CandidateForm
-                    action={createCandidate}
-                    kind="venue"
-                    currency={currency}
-                    defaults={EMPTY_CANDIDATE}
-                    lookupWorkspaceId={access.wedding.id}
-                    venueCategories={venueCategories.map(({ label }) => label)}
-                    regions={regions}
-                    hidden={{ workspaceId: access.wedding.id, idempotencyKey: randomUUID() }}
-                    submitLabel="Save"
-                    pendingLabel="Saving…"
-                    quick
-                  />
-                </TrayButton>
-              )}
-              {kind !== "venue" && (
-                <TrayButton
-                  label={addLabel("vendor", kind === undefined)}
-                  className="gap-2 px-4 sm:px-6"
-                  variant={kind ? "primary" : "outline"}
-                  title="Add a vendor"
-                  description="Paste their website and we fill in what we can. Only the name and what they do are required."
-                  openOnParam="addVendor"
-                >
-                  <CandidateForm
-                    action={createCandidate}
-                    kind="vendor"
-                    currency={currency}
-                    defaults={EMPTY_CANDIDATE}
-                    lookupWorkspaceId={access.wedding.id}
-                    regions={regions}
-                    hidden={{ workspaceId: access.wedding.id, idempotencyKey: randomUUID() }}
-                    submitLabel="Save"
-                    pendingLabel="Saving…"
-                    quick
-                  />
-                </TrayButton>
-              )}
-              {/* Venues and Vendors only: All saved's two Add buttons fill a phone's row. */}
-              {kind && (
+    <PageTemplate
+      kind={layout === "table" ? "canvas" : "list"}
+      header={
+        <>
+          {kind && <VendorsTabs base={base} active={kind === "venue" ? "venues" : "vendors"} />}
+          <PageHeader
+            title={title}
+            detail={all.length > 0 ? savedCount : undefined}
+            inline
+            action={
+              canManage && (
+                <>
+                  {kind !== "vendor" && (
+                    <TrayButton
+                      label={addLabel("venue", kind === undefined)}
+                      className="gap-2 px-4 sm:px-6"
+                      title="Add a venue"
+                      description="Paste their website and we fill in what we can. Only the name is required; add the rest on its page."
+                      openOnParam="addVenue"
+                    >
+                      <CandidateForm
+                        action={createCandidate}
+                        kind="venue"
+                        currency={currency}
+                        defaults={EMPTY_CANDIDATE}
+                        lookupWorkspaceId={access.wedding.id}
+                        venueCategories={venueCategories.map(({ label }) => label)}
+                        regions={regions}
+                        hidden={{ workspaceId: access.wedding.id, idempotencyKey: randomUUID() }}
+                        submitLabel="Save"
+                        pendingLabel="Saving…"
+                        quick
+                      />
+                    </TrayButton>
+                  )}
+                  {kind !== "venue" && (
+                    <TrayButton
+                      label={addLabel("vendor", kind === undefined)}
+                      className="gap-2 px-4 sm:px-6"
+                      variant={kind ? "primary" : "outline"}
+                      title="Add a vendor"
+                      description="Paste their website and we fill in what we can. Only the name and what they do are required."
+                      openOnParam="addVendor"
+                    >
+                      <CandidateForm
+                        action={createCandidate}
+                        kind="vendor"
+                        currency={currency}
+                        defaults={EMPTY_CANDIDATE}
+                        lookupWorkspaceId={access.wedding.id}
+                        regions={regions}
+                        hidden={{ workspaceId: access.wedding.id, idempotencyKey: randomUUID() }}
+                        submitLabel="Save"
+                        pendingLabel="Saving…"
+                        quick
+                      />
+                    </TrayButton>
+                  )}
+                </>
+              )
+            }
+            menu={
+              canManage && kind ? (
                 <ActionMenu name={title} label={`${title} actions`} groups={[pageActions]} />
-              )}
-            </>
-          )
-        }
-      />
-
+              ) : undefined
+            }
+          />
+        </>
+      }
+    >
+      {adaptive && <ScreenHint drawn={screen} />}
       {all.length > 0 && (
         <FilterBar
           action={path}
@@ -589,25 +590,28 @@ export async function CandidateDirectory({
                 ? "No vendors saved yet"
                 : "No venues or vendors saved yet"
           }
+          help={
+            canManage
+              ? "Save one with a link to their website, or just a name. Everything here comes from you; we don’t list or rate businesses."
+              : `Every ${noun} the people planning save will appear here. We don’t list or rate businesses.`
+          }
+          action={
+            canManage && (
+              <>
+                <ButtonLink
+                  href={`${path}?${kind === "vendor" ? "addVendor" : "addVenue"}=1`}
+                  variant="outline"
+                >
+                  {kind === "vendor" ? "Save your first vendor" : "Save your first venue"}
+                </ButtonLink>
+                <Link href={importHref} className={`${link} inline-flex min-h-11 items-center`}>
+                  Import a spreadsheet
+                </Link>
+              </>
+            )
+          }
           testId="candidate-empty"
-        >
-          <p>
-            {canManage
-              ? `Save one with a link to their website, or just a name. We don’t list or rate businesses, so everything here comes from you.`
-              : "We don’t list or rate businesses, so everything here comes from the people planning."}
-          </p>
-          {canManage && (
-            <p className="mt-2">
-              Already keep a list?{" "}
-              <Link href={importHref} className={`${link} inline-flex min-h-11 items-center`}>
-                Import a spreadsheet
-              </Link>
-            </p>
-          )}
-          {!canManage && (
-            <p className="mt-2">You can view this list. Ask the workspace owner to add {noun}s.</p>
-          )}
-        </CollectionEmpty>
+        />
       ) : (
         <SelectionScope
           enabled={comparable}
@@ -615,7 +619,12 @@ export async function CandidateDirectory({
           options={selectOptions}
           initial={picked}
         >
-          <section aria-labelledby="results-heading" className="space-y-3">
+          <section
+            aria-labelledby="results-heading"
+            className="space-y-3"
+            data-testid="candidate-results"
+            data-view={layout}
+          >
             {/* The heading's count line already says how many are saved, so the list heading is
                 spoken only, unless a filter narrows the list. */}
             <div className="flex flex-wrap items-center justify-between gap-3 empty:hidden">
@@ -629,9 +638,7 @@ export async function CandidateDirectory({
                 </span>
               </h2>
               <div className="flex min-w-0 basis-full flex-col items-start">
-                {comparable && layout !== "table" && matches.length > 0 && (
-                  <SelectAllCheckbox shownIds={shownIds} />
-                )}
+                {comparable && matches.length > 0 && <SelectAllCheckbox shownIds={shownIds} />}
                 {comparable && kind && matches.length > 0 && (
                   <SelectionHint kind={kind} saved={all.length} canManage={canManage} />
                 )}
@@ -657,144 +664,41 @@ export async function CandidateDirectory({
                 testId="candidate-empty"
               />
             ) : layout === "table" ? (
-              <div className="space-y-2">
-                {tableSort && (
-                  <p
-                    role="status"
-                    className="flex flex-wrap items-center gap-x-3 text-body-sm text-ink-muted"
-                  >
-                    <span>
-                      Sorted by{" "}
-                      {
-                        {
-                          name: "name",
-                          stage: "status",
-                          availability: "availability",
-                          price: "price",
-                          score: "score",
-                        }[tableSort.key]
-                      }
-                      , {tableSort.dir === "asc" ? "ascending" : "descending"}
-                    </span>
-                    <Link
-                      href={sortHref({ sort: null, dir: null })}
-                      scroll={false}
-                      className="inline-flex min-h-11 items-center font-semibold text-action-emphasis underline underline-offset-4"
-                    >
-                      Clear sort
-                    </Link>
-                  </p>
-                )}
-                <div
-                  role="region"
-                  aria-label={`${title} table`}
-                  tabIndex={0}
-                  data-view="table"
-                  className="relative overflow-x-auto rounded-card border border-border-hairline bg-surface"
-                >
-                  <table className="w-full min-w-[52rem] border-collapse text-left text-body-sm">
-                    <caption className="sr-only">{title}</caption>
-                    <thead>
-                      <tr className="border-b-2 border-border-control">
-                        {comparable && (
-                          <th
-                            scope="col"
-                            className="w-14 py-2.5 pl-3 text-label-sm font-semibold text-ink-muted uppercase"
-                          >
-                            <SelectAllCheckbox shownIds={shownIds} compact />
-                          </th>
-                        )}
-                        {(
-                          [
+              <CollectionView
+                view="table"
+                label={title}
+                titleLabel={kind ? (kind === "venue" ? "Venue" : "Vendor") : "Venue or vendor"}
+                testId="candidate-table"
+                wideTitle
+                sorting={{ path, query: tableQuery }}
+                columns={candidateColumns(kind)}
+                items={candidateTableItems({
+                  candidates: matches,
+                  workspaceId: access.wedding.id,
+                  base,
+                  currency,
+                  canManage,
+                  targets: fitTargets(settings),
+                  scorecards: new Map(
+                    matches.flatMap((c) =>
+                      c.kind === "venue"
+                        ? [
                             [
-                              "name",
-                              kind ? (kind === "venue" ? "Venue" : "Vendor") : "Venue or vendor",
-                            ],
-                            ["stage", "Status"],
-                            ["availability", "Availability"],
-                            ["price", "Price and capacity"],
-                            ["score", kind === "vendor" ? "Fit" : "Score and fit"],
-                            ["source", "Source"],
-                          ] as const
-                        ).map(([key, label], i) => {
-                          const on = tableSort?.key === key;
-                          const canSort = key in sortReaders;
-                          const next = nextSort(tableSort, key);
-                          const Icon = on
-                            ? tableSort.dir === "asc"
-                              ? ArrowUp
-                              : ArrowDown
-                            : ChevronsUpDown;
-                          return (
-                            <th
-                              key={key}
-                              scope="col"
-                              aria-sort={
-                                on
-                                  ? tableSort.dir === "asc"
-                                    ? "ascending"
-                                    : "descending"
-                                  : undefined
-                              }
-                              className={cn(
-                                "px-3 text-label-sm font-semibold text-ink-muted uppercase",
-                                i === 0 && "pl-4",
-                                !canSort && "py-2.5",
-                              )}
-                            >
-                              {canSort ? (
-                                <Link
-                                  href={sortHref({ sort: key, dir: next.dir })}
-                                  scroll={false}
-                                  className={cn(
-                                    "inline-flex min-h-11 items-center gap-1 whitespace-nowrap uppercase hover:text-ink",
-                                    on && "text-ink",
-                                  )}
-                                >
-                                  {label}
-                                  <Icon
-                                    aria-hidden="true"
-                                    className={cn("size-3.5", !on && "opacity-50")}
-                                  />
-                                </Link>
-                              ) : (
-                                label
-                              )}
-                            </th>
-                          );
-                        })}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tableRows.map((c) => (
-                        <CandidateRow
-                          key={c.id}
-                          candidate={c}
-                          workspaceId={access.wedding.id}
-                          base={base}
-                          currency={currency}
-                          canManage={canManage}
-                          layout="table"
-                          showKind={kind === undefined}
-                          comparable={comparable}
-                          back={back}
-                          label={labels.get(c.id)}
-                          photoPreviews={photoPreviews}
-                          targets={fitTargets(settings)}
-                          scorecard={
-                            c.kind === "venue"
-                              ? {
-                                  score: weightedScore(c.scores, weights),
-                                  rank: ranks.get(c.id) ?? null,
-                                }
-                              : undefined
-                          }
-                        />
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+                              c.id,
+                              {
+                                score: weightedScore(c.scores, weights),
+                                rank: ranks.get(c.id) ?? null,
+                              },
+                            ] as const,
+                          ]
+                        : [],
+                    ),
+                  ),
+                  comparable,
+                  back,
+                  labels,
+                })}
+              />
             ) : (
               <div
                 className={
@@ -835,6 +739,7 @@ export async function CandidateDirectory({
                       back={back}
                       label={labels.get(c.id)}
                       spacing={spacing}
+                      short={kind === "venue"}
                       photoPreviews={photoPreviews}
                       targets={fitTargets(settings)}
                       scorecard={
@@ -865,7 +770,7 @@ export async function CandidateDirectory({
           </section>
         </SelectionScope>
       )}
-    </div>
+    </PageTemplate>
   );
 }
 

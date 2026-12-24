@@ -9,7 +9,7 @@ import {
   withSuperuser,
   type TestUser,
 } from "../integration/helpers";
-import { openFilters, openView } from "./pick";
+import { openFilters, openView, pinLayout } from "./pick";
 
 // Drives the real app against the real local Supabase stack (see membership.spec.ts).
 let stackUp = true;
@@ -97,6 +97,7 @@ test("adds multiple guests to a household and preserves a guest needing correcti
   const owner = await appUser("guest-multiple");
   const wedding = await createWedding(owner, { name: "Guests" });
   await signInViaUi(page, owner);
+  await pinLayout(page, wedding, "list");
   await page.goto(`/app/${wedding}/guests`);
   await page.getByRole("button", { name: "Add a guest" }).click();
   // The household applies to every guest in the sheet; it sits under its own fold, after the guests.
@@ -138,6 +139,7 @@ test("add a guest, find it, edit it with private details, archive and restore it
   const owner = await appUser("guest-flow");
   const wedding = await createWedding(owner, { name: "Guests" });
   await signInViaUi(page, owner);
+  await pinLayout(page, wedding, "list");
   await page.goto(`/app/${wedding}/guests`);
   await expect(page.getByRole("heading", { level: 1, name: "Guest list" })).toBeVisible();
   await expect(page.getByText("No guests yet")).toBeVisible();
@@ -430,6 +432,7 @@ test("each guest row has a three-dot menu: Edit guest, then Remove from wedding"
   ]);
   await signInViaUi(page, owner);
   await page.setViewportSize({ width: 1280, height: 900 });
+  await pinLayout(page, wedding, "list");
   await page.goto(`/app/${wedding}/guests`);
   await expect(page.getByTestId("guest-row")).toHaveCount(2);
 
@@ -630,6 +633,7 @@ test("the last row's menu opens above it and stays on screen, in a list and a ta
 test("on a phone the row menu is a sheet titled with the guest (RD-01C)", async ({ page }) => {
   const owner = await appUser("guest-menu-sheet");
   const wedding = await createWedding(owner, { name: "Menu Sheet" });
+  await pinLayout(page, wedding, "list");
   const long = "Alexandra Bartholomew-Castellanos de la Fuente y Montgomery-Whitfield";
   await seedGuests(owner, wedding, [
     { name: long },
@@ -850,6 +854,7 @@ test("RD-01D: View, spacing, sort, scope and filters keep each other through bac
   const { owner, wedding, reception } = await toolbarWedding("toolbar-keep");
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInViaUi(page, owner);
+  await pinLayout(page, wedding, "list");
   await page.goto(`/app/${wedding}/guests`);
 
   // One View control showing the current layout; its choices hide until asked for.
@@ -1321,6 +1326,7 @@ test("RD-01E: on a phone Save and the discard choice stay on screen above the ke
   });
   await signInViaUi(page, owner);
   await page.setViewportSize({ width: 320, height: 640 });
+  await pinLayout(page, wedding, "list");
   await page.goto(`/app/${wedding}/guests`);
 
   const tray = await openEdit(page, "Ada Example");

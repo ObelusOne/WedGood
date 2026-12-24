@@ -3,7 +3,6 @@ import { CalendarDays, ChevronDown, Users } from "lucide-react";
 import { notFound } from "next/navigation";
 import { NavRecord } from "@/components/shell/nav-record";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
 import { TrayButton } from "@/components/ui/tray";
 import { forEvent } from "@/domain/attention/attention";
 import { formatEventDateMedium, formatEventDateShort } from "@/domain/events/event";
@@ -15,7 +14,7 @@ import { AttentionList } from "@/features/attention/attention-list";
 import { RelatedTasks } from "@/features/plan/related-tasks";
 import { loadTasks } from "@/server/plan/queries";
 import { EventForm } from "@/features/events/event-forms";
-import { EVENT_TABS } from "@/features/events/event-tab-list";
+import { CANVAS_TOOLS, EVENT_TABS } from "@/features/events/event-tab-list";
 import { EventTabNav } from "@/features/events/event-tabs";
 import { ZonedDate } from "@/features/events/zoned-date";
 import { kindLabel, rangeLabel, zoneName } from "@/features/timeline/format";
@@ -28,6 +27,8 @@ import { loadReplyDeadlines } from "@/server/events/reply-dates";
 import { shuttlesEnabled } from "@/server/shuttles/flag";
 import { loadEventLabels, loadTimeline } from "@/server/timeline/queries";
 import { loadWeddingSettings } from "@/server/workspace/queries";
+import { PageHeader } from "@/components/shell/page-template";
+import { EventFrame } from "@/features/events/event-frame";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -184,196 +185,227 @@ export default async function EventLayout({
       ? [...EVENT_TABS, { segment: "shuttles", label: "Shuttles" }]
       : EVENT_TABS;
 
-  return (
-    <div className="max-w-5xl space-y-4" data-testid="event-page">
-      {/* The trail names this event instead of "Event details" (RF-01B). */}
-      <NavRecord labels={{ [`plan/events/${eventId}`]: label.name }} />
-      <Card as="div" className="space-y-3" data-testid="event-header">
-        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-          <div className="min-w-0">
-            <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-              {label.name}
-            </h1>
-            {subtitle && <p className="text-body-md text-ink-muted">{subtitle}</p>}
-          </div>
-          {record && (
-            <TrayButton
-              label="Edit event"
-              variant="outline"
-              size="sm"
-              title="Edit event"
-              description={record.name}
-            >
-              <EventForm
-                workspaceId={wid}
-                event={{ id: record.id, version: record.version }}
-                initial={{
-                  name: record.name,
-                  kind: record.kind,
-                  localDate: record.localDate ?? "",
-                  targetAttendance:
-                    record.targetAttendance === null ? "" : String(record.targetAttendance),
-                  capacity: record.capacity === null ? "" : String(record.capacity),
-                  planningBasis: record.planningBasis,
-                  planOpenPlusOnes: record.planOpenPlusOnes ? "true" : "",
-                  invitationsFinal: record.invitationsFinal ? "true" : "",
-                  timeZone: record.timeZone ?? "",
-                  startTime: record.startTime ?? "",
-                }}
-                submitLabel="Save event"
-                weddingZone={settings.timezone}
-                timeZones={listTimeZones()}
-                agenda={
-                  first
-                    ? { count: scheduled.length, title: first.title, startsAt: first.startsAt }
-                    : null
-                }
-              />
-            </TrayButton>
-          )}
-        </div>
+  // The one-line header on a canvas tool from 768px (RF-06C): name, date, time and replies.
+  const slimLine = [
+    date ?? "Date not set yet",
+    timeFrame,
+    counts && counts.invited > 0 ? `${counts.yes} attending of ${counts.invited} invited` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const slimHeader = (
+    // The full header, mounted beside it for phones, names the trail.
+    <header
+      className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5"
+      data-testid="event-header-slim"
+    >
+      <h1 className="font-serif text-headline-sm wrap-anywhere">{label.name}</h1>
+      <p className="text-body-sm text-ink-muted">{slimLine}</p>
+    </header>
+  );
 
-        <ul className="space-y-1.5 text-body-md" aria-label="At a glance">
-          <li className="flex items-start gap-2">
-            <CalendarDays aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink-muted" />
-            <span className="min-w-0 wrap-anywhere">
-              <span className="sr-only">When: </span>
-              <span data-testid="fact-date">{date ?? "Date not set yet"}</span>
-              {" · "}
-              <span data-testid="fact-time">
-                {timeFrame ?? <span className="text-ink-muted">Time set by the agenda</span>}
+  return (
+    <EventFrame
+      canvasTools={hasCapability(access, "seating.manage") ? CANVAS_TOOLS : []}
+      header={
+        <>
+          {/* The trail names this event instead of "Event details" (RF-01B). */}
+          <NavRecord labels={{ [`plan/events/${eventId}`]: label.name }} />
+          <PageHeader
+            title={label.name}
+            detail={subtitle || undefined}
+            action={
+              record && (
+                <TrayButton
+                  label="Edit event"
+                  variant="outline"
+                  size="sm"
+                  title="Edit event"
+                  description={record.name}
+                >
+                  <EventForm
+                    workspaceId={wid}
+                    event={{ id: record.id, version: record.version }}
+                    initial={{
+                      name: record.name,
+                      kind: record.kind,
+                      localDate: record.localDate ?? "",
+                      targetAttendance:
+                        record.targetAttendance === null ? "" : String(record.targetAttendance),
+                      capacity: record.capacity === null ? "" : String(record.capacity),
+                      planningBasis: record.planningBasis,
+                      planOpenPlusOnes: record.planOpenPlusOnes ? "true" : "",
+                      invitationsFinal: record.invitationsFinal ? "true" : "",
+                      timeZone: record.timeZone ?? "",
+                      startTime: record.startTime ?? "",
+                    }}
+                    submitLabel="Save event"
+                    weddingZone={settings.timezone}
+                    timeZones={listTimeZones()}
+                    agenda={
+                      first
+                        ? { count: scheduled.length, title: first.title, startsAt: first.startsAt }
+                        : null
+                    }
+                  />
+                </TrayButton>
+              )
+            }
+          />
+        </>
+      }
+      slimHeader={slimHeader}
+      glance={
+        <div className="space-y-3" data-testid="event-header">
+          <ul className="space-y-1.5 text-body-md" aria-label="At a glance">
+            <li className="flex items-start gap-2">
+              <CalendarDays aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink-muted" />
+              <span className="min-w-0 wrap-anywhere">
+                <span className="sr-only">When: </span>
+                <span data-testid="fact-date">{date ?? "Date not set yet"}</span>
+                {" · "}
+                <span data-testid="fact-time">
+                  {timeFrame ?? <span className="text-ink-muted">Time set by the agenda</span>}
+                </span>
               </span>
-            </span>
-          </li>
-          <li className="flex items-start gap-2">
-            <Users aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink-muted" />
-            <span className="min-w-0 wrap-anywhere">
-              <span className="sr-only">Replies: </span>
-              {!counts ? (
-                <span data-testid="fact-rsvps" className="text-ink-muted">
-                  Totals not shared with you
-                </span>
-              ) : counts.invited === 0 ? (
-                <span data-testid="fact-rsvps" className="text-ink-muted">
-                  No one invited yet
-                </span>
-              ) : (
-                <span data-testid="fact-rsvps">
-                  {counts.yes} attending · {counts.waiting} waiting · {counts.no} not attending
-                  <span className="text-ink-muted">
-                    {" "}
-                    of {counts.invited} invited
-                    {replyBy && (
-                      <>
-                        {" "}
-                        · {replyByLabel(replyBy)}{" "}
-                        <ZonedDate iso={replyBy.nextReplyBy!} timeZone={tz} month="short" />
-                      </>
+            </li>
+            <li className="flex items-start gap-2">
+              <Users aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink-muted" />
+              <span className="min-w-0 wrap-anywhere">
+                <span className="sr-only">Replies: </span>
+                {!counts ? (
+                  <span data-testid="fact-rsvps" className="text-ink-muted">
+                    Totals not shared with you
+                  </span>
+                ) : counts.invited === 0 ? (
+                  <span data-testid="fact-rsvps" className="text-ink-muted">
+                    No one invited yet
+                  </span>
+                ) : (
+                  <span data-testid="fact-rsvps">
+                    {counts.yes} attending · {counts.waiting} waiting · {counts.no} not attending
+                    <span className="text-ink-muted">
+                      {" "}
+                      of {counts.invited} invited
+                      {replyBy && (
+                        <>
+                          {" "}
+                          · {replyByLabel(replyBy)}{" "}
+                          <ZonedDate iso={replyBy.nextReplyBy!} timeZone={tz} month="short" />
+                        </>
+                      )}
+                    </span>
+                  </span>
+                )}
+                {counts && (
+                  <span data-testid="fact-planning" className="mt-0.5 block">
+                    Planning for {counts.planningNumber}{" "}
+                    {counts.planningNumber === 1 ? "person" : "people"}
+                    {capacity !== null && (
+                      <span className="text-ink-muted">, room for {capacity.value}</span>
+                    )}
+                    {capacity !== null && planning !== null && fit.state === "fits" && (
+                      <Badge tone="confirmed" className="ml-2 py-0 align-[1px]">
+                        Fits
+                      </Badge>
                     )}
                   </span>
-                </span>
-              )}
-              {counts && (
-                <span data-testid="fact-planning" className="mt-0.5 block">
-                  Planning for {counts.planningNumber}{" "}
-                  {counts.planningNumber === 1 ? "person" : "people"}
-                  {capacity !== null && (
-                    <span className="text-ink-muted">, room for {capacity.value}</span>
-                  )}
-                  {capacity !== null && planning !== null && fit.state === "fits" && (
-                    <Badge tone="confirmed" className="ml-2 py-0 align-[1px]">
-                      Fits
-                    </Badge>
-                  )}
-                </span>
-              )}
-            </span>
-          </li>
-        </ul>
-
-        {conflicts.length > 0 && (
-          <ul className="flex flex-wrap gap-2" aria-label="Conflicts" data-testid="event-conflicts">
-            {conflicts.map((c) => (
-              <li key={c}>
-                <Badge tone="pending" sentence>
-                  {c}
-                </Badge>
-              </li>
-            ))}
+                )}
+              </span>
+            </li>
           </ul>
-        )}
 
-        {eventAttention.length > 0 && (
+          {conflicts.length > 0 && (
+            <ul
+              className="flex flex-wrap gap-2"
+              aria-label="Conflicts"
+              data-testid="event-conflicts"
+            >
+              {conflicts.map((c) => (
+                <li key={c}>
+                  <Badge tone="pending" sentence>
+                    {c}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {eventAttention.length > 0 && (
+            <details
+              className="rounded-control border border-border-hairline px-4"
+              data-testid="event-attention"
+            >
+              <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold">
+                <Badge tone="pending">{eventAttention.length}</Badge>
+                {eventAttention.length === 1 ? "Thing needs attention" : "Things need attention"}
+              </summary>
+              <div className="pb-4">
+                <AttentionList
+                  items={eventAttention}
+                  base={base}
+                  workspaceId={wid}
+                  actKinds={attention.actKinds}
+                  testId="event-attention-list"
+                />
+              </div>
+            </details>
+          )}
+
           <details
             className="rounded-control border border-border-hairline px-4"
-            data-testid="event-attention"
+            data-testid="event-details"
           >
-            <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold">
-              <Badge tone="pending">{eventAttention.length}</Badge>
-              {eventAttention.length === 1 ? "Thing needs attention" : "Things need attention"}
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 py-2 [&::-webkit-details-marker]:hidden">
+              <span className="min-w-0">
+                <span className="font-semibold">Event details</span>
+                <span className="text-body-sm text-ink-muted"> · {detailsSummary}</span>
+              </span>
+              <ChevronDown aria-hidden="true" className="size-5 shrink-0" />
             </summary>
-            <div className="pb-4">
-              <AttentionList
-                items={eventAttention}
-                base={base}
-                workspaceId={wid}
-                actKinds={attention.actKinds}
-                testId="event-attention-list"
-              />
+            <div className="space-y-4 pb-4">
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-3 min-[400px]:grid-cols-2 lg:grid-cols-3">
+                {details.map((f) => (
+                  <div key={f.term} className="min-w-0" data-testid={f.testId}>
+                    <dt className="text-label-lg font-semibold text-ink-muted uppercase">
+                      {f.term}
+                    </dt>
+                    <dd className="text-body-md wrap-anywhere">{f.detail}</dd>
+                  </div>
+                ))}
+              </dl>
+              <section aria-labelledby="event-todos-heading" data-testid="event-todos">
+                <h2 id="event-todos-heading" className="mb-2 text-label-lg font-semibold">
+                  {openTodos === 1 ? "To-do for this event" : "To-dos for this event"}
+                </h2>
+                <RelatedTasks
+                  access={access}
+                  about={about}
+                  name={label.name}
+                  group="Events"
+                  showHeading={false}
+                  tasks={todos}
+                />
+              </section>
             </div>
           </details>
-        )}
-
-        <details
-          className="rounded-control border border-border-hairline px-4"
-          data-testid="event-details"
-        >
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 py-2 [&::-webkit-details-marker]:hidden">
-            <span className="min-w-0">
-              <span className="font-semibold">Event details</span>
-              <span className="text-body-sm text-ink-muted"> · {detailsSummary}</span>
-            </span>
-            <ChevronDown aria-hidden="true" className="size-5 shrink-0" />
-          </summary>
-          <div className="space-y-4 pb-4">
-            <dl className="grid grid-cols-1 gap-x-6 gap-y-3 min-[400px]:grid-cols-2 lg:grid-cols-3">
-              {details.map((f) => (
-                <div key={f.term} className="min-w-0" data-testid={f.testId}>
-                  <dt className="text-label-md font-semibold text-ink-muted uppercase">{f.term}</dt>
-                  <dd className="text-body-md wrap-anywhere">{f.detail}</dd>
-                </div>
-              ))}
-            </dl>
-            <section aria-labelledby="event-todos-heading" data-testid="event-todos">
-              <h2 id="event-todos-heading" className="mb-2 text-label-lg font-semibold">
-                {openTodos === 1 ? "To-do for this event" : "To-dos for this event"}
-              </h2>
-              <RelatedTasks
-                access={access}
-                about={about}
-                name={label.name}
-                group="Events"
-                showHeading={false}
-                tasks={todos}
-              />
-            </section>
-          </div>
-        </details>
-      </Card>
-
-      <EventTabNav
-        base={base}
-        eventId={eventId}
-        eventName={label.name}
-        tabs={tabs}
-        events={labels.map((e) => ({
-          id: e.id,
-          name: e.name,
-          date: formatEventDateShort(e.localDate),
-        }))}
-      />
-
-      <div data-testid="event-panel">{children}</div>
-    </div>
+        </div>
+      }
+      switcher={
+        <EventTabNav
+          base={base}
+          eventId={eventId}
+          eventName={label.name}
+          tabs={tabs}
+          events={labels.map((e) => ({
+            id: e.id,
+            name: e.name,
+            date: formatEventDateShort(e.localDate),
+          }))}
+        />
+      }
+    >
+      {children}
+    </EventFrame>
   );
 }

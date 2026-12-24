@@ -11,10 +11,13 @@ import {
   type CollectionColumn,
   type CollectionGroup,
 } from "@/components/ui/collection-view";
+import { ButtonLink } from "@/components/ui/button";
 import { CollectionEmpty } from "@/components/ui/collection-empty";
+import { ScreenHint } from "@/components/ui/screen-hint";
 import { ViewMenu } from "@/components/ui/view-menu";
 import { parseSpacing, queryHref } from "@/domain/display/view";
 import { nameKey } from "@/domain/guests/import";
+import { householdTones } from "@/domain/guests/household-tone";
 import { guestHref, guestRowId, listQueryString } from "@/domain/guests/list-return";
 import {
   ANSWER_LABELS,
@@ -37,12 +40,13 @@ import {
 import { plainNote } from "@/domain/notes/rich-notes";
 import { GuestFilters } from "@/features/guests/guest-filters";
 import { GuestRowMenu } from "@/features/guests/guest-row-menu";
+import { ReplyButtons, type ReplyButton } from "@/features/guests/reply-buttons";
 import { ReturnToRow } from "@/features/guests/return-to-row";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadEventRecords } from "@/server/events/queries";
 import { loadGuestNotes, loadGuests, type GuestRecord } from "@/server/guests/queries";
 import { loadGuestEventAnswers, loadGuestReplies } from "@/server/guests/replies";
-import { pageView } from "@/server/display/view";
+import { responsivePageView } from "@/server/display/view";
 
 export const metadata: Metadata = { title: "Guest list" };
 
@@ -76,7 +80,12 @@ export default async function GuestsPage({
   const access = await requireWorkspace(w);
   const wid = access.wedding.id;
   const base = `/app/${wid}`;
-  const layout = await pageView(wid, query, "list");
+  // A table on a laptop, a list on a phone, until someone chooses a view (RF-07A).
+  const {
+    view: layout,
+    screen,
+    adaptive,
+  } = await responsivePageView(wid, query, { narrow: "list", wide: "table" });
   const spacing = parseSpacing(query.spacing);
 
   if (!hasCapability(access, "guests.manage")) {
@@ -141,6 +150,10 @@ export default async function GuestsPage({
     if (b === "") return -1;
     return (households.get(a)?.name ?? "").localeCompare(households.get(b)?.name ?? "");
   });
+  // Every household in the order the list shows them, so a filter never changes a colour.
+  const tones = householdTones(
+    [...data.households].sort((a, b) => a.name.localeCompare(b.name)).map((h) => h.id),
+  );
   const adults = active.filter((g) => g.ageGroup === "adult").length;
   const children = active.filter((g) => g.ageGroup === "child").length;
   const totals = replies
@@ -199,6 +212,40 @@ export default async function GuestsPage({
     tag && `Tag: ${tag}`,
   ].filter((c): c is string => Boolean(c));
 
+  // The reply buttons (RF-07A): All, Attending, Waiting and Declined with their counts, each a link
+  // that keeps search, tag, age, event and the view. With an event they count that event's answers;
+  // with none, each guest's answers across events ("Declined" is then declined every event).
+  const counts = totals ?? overallTotals;
+  const replyHrefFor = (value: string) => {
+    const params = new URLSearchParams();
+    const keep: Record<string, string | undefined> = {
+      view: showArchived ? "archived" : undefined,
+      ...presentation,
+      q: q || undefined,
+      event: event?.id,
+      age: age || undefined,
+      tag: tag || undefined,
+      reply: value || undefined,
+    };
+    for (const [k, v] of Object.entries(keep)) if (v) params.set(k, v);
+    return params.size ? `${base}/guests?${params}` : `${base}/guests`;
+  };
+  const replyButtons: ReplyButton[] | null =
+    counts && !showArchived
+      ? [
+          { key: "", label: "All", count: active.length },
+          { key: "yes", label: "Attending", count: counts.yes },
+          { key: "waiting", label: "Waiting", count: counts.waiting },
+          { key: "no", label: "Declined", count: counts.no },
+        ].map((b) => ({
+          key: b.key || "all",
+          label: b.label,
+          count: b.count,
+          href: replyHrefFor(b.key),
+          active: reply === b.key,
+        }))
+      : null;
+
   // Import and download are page actions (RD-05A); an empty list also offers import in its body.
   const pageActions: ActionCommand[] = [
     { key: "import", label: "Import a spreadsheet", href: `${base}/guests/import` },
@@ -219,6 +266,8 @@ export default async function GuestsPage({
   return (
     <PageTemplate
       kind="list"
+      // A phone keeps the list's first row above the bottom bar (RD-05A), so the gap is tighter.
+      tightOnPhone
       header={
         <PageHeader
           title="Guest list"
@@ -269,8 +318,9 @@ export default async function GuestsPage({
       }
     >
       <ReturnToRow />
+      {adaptive && <ScreenHint drawn={screen} />}
 
-      <section aria-labelledby="list" className="space-y-3 sm:space-y-4">
+      <section aria-labelledby="list" className="space-y-2 sm:space-y-4">
         {data.guests.length > 0 && (
           <>
             <GuestFilters
@@ -297,45 +347,29 @@ export default async function GuestsPage({
               }
             />
 
-            {overallTotals && (
-              <p className="-mt-1 text-body-sm text-ink-muted sm:-mt-2">
-                {/* A guest can be in more than one group (attending one event, waiting on another). */}
-                <span className="sm:hidden">
-                  Across events: {overallTotals.yes} attending · {overallTotals.waiting} waiting ·{" "}
-                  {overallTotals.no} not attending any · {overallTotals.not_invited} not invited
-                </span>
-                <span className="hidden sm:inline">
-                  All events: {overallTotals.yes} attending an event · {overallTotals.waiting}{" "}
-                  waiting on an answer · {overallTotals.no} not attending any ·{" "}
-                  {overallTotals.not_invited} not invited to any
-                </span>
-              </p>
+            {replyButtons && (
+              <ReplyButtons
+                label={event ? `Guests by answer to ${event.name}` : "Guests by answer"}
+                buttons={replyButtons}
+              />
             )}
-            {event && totals && (
-              <div className="-mt-1 flex flex-wrap items-center gap-x-4 text-body-sm sm:-mt-2">
-                <p className="text-ink-muted">
-                  {event.name}: {totals.yes} attending · {totals.waiting} waiting · {totals.no} not
-                  attending · {totals.not_invited} not invited
-                </p>
-                {/* Separate 44px targets: inline links on wrapped lines would overlap. */}
-                {exceptions.length > 0 && (
-                  <ul
-                    className="flex flex-wrap gap-x-4"
-                    aria-label={`Needs attention for ${event.name}`}
-                  >
-                    {exceptions.map((x) => (
-                      <li key={x.filter}>
-                        <Link
-                          href={replyHref(x.filter)}
-                          className={`${link} inline-flex min-h-11 items-center`}
-                        >
-                          {x.label}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+            {event && exceptions.length > 0 && (
+              /* Separate 44px targets: inline links on wrapped lines would overlap. */
+              <ul
+                className="-mt-1 flex flex-wrap gap-x-4 text-body-sm sm:-mt-2"
+                aria-label={`Needs attention for ${event.name}`}
+              >
+                {exceptions.map((x) => (
+                  <li key={x.filter}>
+                    <Link
+                      href={replyHref(x.filter)}
+                      className={`${link} inline-flex min-h-11 items-center`}
+                    >
+                      {x.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             )}
           </>
         )}
@@ -359,17 +393,17 @@ export default async function GuestsPage({
 
         {ordered.length === 0 ? (
           data.guests.length === 0 ? (
-            <CollectionEmpty kind="none" title="No guests yet" testId="guest-empty">
-              <p>Add guests one at a time, or bring in a whole list from a spreadsheet.</p>
-              <p className="mt-2">
-                <Link
-                  href={`${base}/guests/import`}
-                  className={`${link} inline-flex min-h-11 items-center`}
-                >
+            <CollectionEmpty
+              kind="none"
+              title="No guests yet"
+              testId="guest-empty"
+              help="Add people one at a time, or bring in a whole list at once."
+              action={
+                <ButtonLink href={`${base}/guests/import`} variant="outline">
                   Import a spreadsheet
-                </Link>
-              </p>
-            </CollectionEmpty>
+                </ButtonLink>
+              }
+            />
           ) : filtering ? (
             <CollectionEmpty
               kind="no-matches"
@@ -379,14 +413,19 @@ export default async function GuestsPage({
               testId="guest-empty"
             />
           ) : showArchived ? (
-            <CollectionEmpty kind="none" title="No archived guests" testId="guest-empty">
-              Guests you remove from the wedding are kept here, with their history.
-            </CollectionEmpty>
+            <CollectionEmpty
+              kind="none"
+              title="No archived guests"
+              testId="guest-empty"
+              help="Guests you remove from the wedding are kept here, with their history."
+            />
           ) : (
-            <CollectionEmpty kind="none" title="No guests on the list" testId="guest-empty">
-              Everyone you added has been removed from the wedding. Add a guest, or restore one from
-              the archived guests.
-            </CollectionEmpty>
+            <CollectionEmpty
+              kind="none"
+              title="No guests on the list"
+              testId="guest-empty"
+              help="Everyone you added has been removed from the wedding. Restore someone from the archive, or add a new guest."
+            />
           )
         ) : (
           <CollectionView
@@ -455,7 +494,12 @@ export default async function GuestsPage({
                     testId: "guest-row",
                     title: g.fullName,
                     href: guestHref(base, g.id, listQuery),
-                    visual: <Initials name={g.fullName} />,
+                    visual: (
+                      <Initials
+                        name={g.fullName}
+                        tone={g.householdId ? tones.get(g.householdId) : undefined}
+                      />
+                    ),
                     status: replies ? [answerStatus(guestReply)] : undefined,
                     subtitle: [
                       guestReply?.isPlusOne ? "Plus-one" : null,

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Card, CardTitle } from "@/components/ui/card";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 import { previewReschedule } from "@/domain/tasks/schedule";
 import { shortDate } from "@/features/plan/format";
 import { toScheduled } from "@/features/plan/mappers";
@@ -8,6 +8,7 @@ import { ApplyRescheduleForm } from "@/features/plan/plan-actions";
 import { loadTasks } from "@/server/plan/queries";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadWeddingSettings } from "@/server/workspace/queries";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 
 export const metadata: Metadata = { title: "Review checklist dates" };
 
@@ -29,24 +30,28 @@ export default async function ReviewDatesPage({ params }: { params: Promise<{ w:
   const { moves, unchanged, kept } = previewReschedule(settings.date, tasks.map(toScheduled));
 
   return (
-    <div className="max-w-3xl space-y-6">
-      <header className="space-y-1">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Review checklist dates
-        </h1>
-        <p className="text-body-md text-ink-muted">
-          {settings.date
-            ? `Flexible tasks follow your wedding date, ${shortDate(settings.date)}.`
-            : "Your wedding date isn't set, so flexible tasks would become undated."}{" "}
-          Nothing changes until you confirm.
-        </p>
-      </header>
-
+    <PageTemplate
+      kind="reading"
+      header={
+        <PageHeader
+          title="Review checklist dates"
+          detail={
+            <>
+              {settings.date
+                ? `Flexible tasks follow your wedding date, ${shortDate(settings.date)}.`
+                : "Your wedding date isn't set, so flexible tasks would become undated."}{" "}
+              Nothing changes until you confirm.
+            </>
+          }
+        />
+      }
+    >
       {moves.length === 0 ? (
-        <Card>
-          <CardTitle>Everything is up to date</CardTitle>
-          <p className="mt-2 text-body-md text-ink-muted">No flexible task needs a new date.</p>
-        </Card>
+        <CollectionEmpty
+          kind="none"
+          title="Everything is up to date"
+          help="No flexible task needs a new date."
+        />
       ) : (
         <p
           data-testid="review-summary"
@@ -130,6 +135,6 @@ export default async function ReviewDatesPage({ params }: { params: Promise<{ w:
           Back to the checklist
         </Link>
       </p>
-    </div>
+    </PageTemplate>
   );
 }

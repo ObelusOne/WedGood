@@ -127,9 +127,7 @@ export function StandingFigures({
         {figures.map((f) => (
           <div key={f.key} className="space-y-1" data-figure={f.key}>
             <dt className="text-label-lg text-ink-muted">{f.label}</dt>
-            <dd className="font-serif text-headline-sm wrap-anywhere tabular-nums sm:text-headline-md">
-              {f.value}
-            </dd>
+            <dd className="font-serif text-headline-sm wrap-anywhere tabular-nums">{f.value}</dd>
             <dd className="text-body-sm text-ink-muted">{f.note}</dd>
           </div>
         ))}

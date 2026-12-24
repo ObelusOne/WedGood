@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { CalendarDays, MapPin, Users } from "lucide-react";
 import { type BadgeTone } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
-import { Card, CardTitle } from "@/components/ui/card";
 import { CollectionView, DateTile, type CollectionItem } from "@/components/ui/collection-view";
 import { ViewMenu } from "@/components/ui/view-menu";
 import { TrayButton } from "@/components/ui/tray";
@@ -20,6 +19,7 @@ import { loadEventDemand } from "@/server/events/demand";
 import { loadEventLocations } from "@/server/events/location";
 import { loadEventLabels } from "@/server/timeline/queries";
 import { pageView } from "@/server/display/view";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 
 export const metadata: Metadata = { title: "Events" };
 
@@ -68,38 +68,49 @@ export default async function EventsPage({
   const view = await pageView(wid, query, "grid");
 
   return (
-    <div className={view === "table" ? "space-y-5" : "max-w-5xl space-y-5"}>
-      <WorkspacePageHeading
-        title="Events"
-        description="Each event’s venue, guests, meals, seating, agenda and budget."
-        actions={
-          canManage && (
-            <TrayButton
-              label="Add an event"
-              title="Add an event"
-              openOnParam="add"
-              description="Such as your ceremony or reception. Guests are invited to each event separately."
-            >
-              <EventForm
-                workspaceId={wid}
-                submitLabel="Add event"
-                weddingZone={access.wedding.timezone}
-                timeZones={listTimeZones()}
-              />
-            </TrayButton>
-          )
-        }
-      />
-
+    <PageTemplate
+      kind={view === "table" ? "canvas" : "list"}
+      header={
+        <PageHeader
+          title="Events"
+          detail="Each event’s venue, guests, meals, seating, agenda and budget."
+          action={
+            canManage && (
+              <TrayButton
+                label="Add an event"
+                title="Add an event"
+                openOnParam="add"
+                description="Such as your ceremony or reception. Guests are invited to each event separately."
+              >
+                <EventForm
+                  workspaceId={wid}
+                  submitLabel="Add event"
+                  weddingZone={access.wedding.timezone}
+                  timeZones={listTimeZones()}
+                />
+              </TrayButton>
+            )
+          }
+        />
+      }
+    >
       {events.length === 0 ? (
-        <Card className="space-y-2">
-          <CardTitle>No events yet</CardTitle>
-          <p className="text-body-md text-ink-muted">
-            {canManage
+        <CollectionEmpty
+          kind="none"
+          title="No events yet"
+          help={
+            canManage
               ? "Add your first event, such as the ceremony or reception, to start inviting guests."
-              : "The owner or a partner can add them."}
-          </p>
-        </Card>
+              : "The ceremony, reception and other events your planners add will appear here."
+          }
+          action={
+            canManage && (
+              <ButtonLink href={`${base}/plan/events?add=1`} variant="outline">
+                Add your first event
+              </ButtonLink>
+            )
+          }
+        />
       ) : (
         <section aria-label="Your events" className="space-y-3">
           <div className="flex justify-end">
@@ -241,6 +252,6 @@ export default async function EventsPage({
           )}
         </section>
       )}
-    </div>
+    </PageTemplate>
   );
 }

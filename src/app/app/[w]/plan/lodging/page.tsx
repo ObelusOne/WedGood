@@ -24,6 +24,9 @@ import { lodgingEnabled } from "@/server/lodging/flag";
 import { loadLodging, type LodgingBlock, type LodgingHotel } from "@/server/lodging/queries";
 import { loadWeddingSettings } from "@/server/workspace/queries";
 import { pageView } from "@/server/display/view";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
+import { ButtonLink } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Lodging" };
 
@@ -149,17 +152,12 @@ export default async function LodgingPage({
 
   if (!hasCapability(access, "guests.manage")) {
     return (
-      <div className="max-w-3xl space-y-4">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Lodging
-        </h1>
-        <Card>
-          <p className="text-body-md">
-            Lodging shows who is attending and where they stay, so it is limited to people who
-            manage guests.
-          </p>
-        </Card>
-      </div>
+      <PageTemplate kind="reading" header={<PageHeader title="Lodging" />}>
+        <p className="text-body-md">
+          Lodging shows who is attending and where they stay, so it is limited to people who manage
+          guests.
+        </p>
+      </PageTemplate>
     );
   }
 
@@ -182,38 +180,38 @@ export default async function LodgingPage({
   const ordered = [...active, ...archived];
 
   return (
-    <div
-      className={view === "table" ? "max-w-5xl space-y-8" : "max-w-3xl space-y-8"}
-      data-testid="lodging-page"
+    <PageTemplate
+      kind={view === "table" ? "canvas" : "list"}
+      testId="lodging-page"
+      header={
+        <PageHeader
+          title="Lodging"
+          detail="Hotels you recommend, the rooms you're holding, and where guests are staying. Nothing here is sent to hotels or guests."
+        />
+      }
     >
-      <header className="workspace-page-summary space-y-3">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Lodging
-        </h1>
-        <p className="text-body-lg text-ink-muted">
-          Hotels you recommend, the rooms you&apos;re holding, and where guests are staying. Nothing
-          here is sent to hotels or guests.
-        </p>
-      </header>
-
       <section aria-labelledby="hotels-heading" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="hotels-heading" className="font-serif text-headline-sm">
             Hotels
           </h2>
           {active.length < 30 && (
-            <TrayButton label="Add a hotel" size="sm" title="Add a hotel">
+            <TrayButton label="Add a hotel" size="sm" title="Add a hotel" openOnParam="addHotel">
               <HotelForm workspaceId={wid} initial={hotelInitial()} vendors={data.vendors} />
             </TrayButton>
           )}
         </div>
         {ordered.length === 0 && (
-          <Card>
-            <p className="text-body-md">
-              No hotels yet. Add one to hold rooms for guests, track the hotel&apos;s pickup reports
-              and show it on your website.
-            </p>
-          </Card>
+          <CollectionEmpty
+            kind="none"
+            title="No hotels yet"
+            help="Add one to hold rooms for guests, track the hotel’s pickup reports and show it on your website."
+            action={
+              <ButtonLink href={`${base}/plan/lodging?addHotel=1`} variant="outline">
+                Add your first hotel
+              </ButtonLink>
+            }
+          />
         )}
         <ul className="space-y-4">
           {ordered.map((h) => {
@@ -549,6 +547,6 @@ export default async function LodgingPage({
           )}
         </Card>
       </section>
-    </div>
+    </PageTemplate>
   );
 }

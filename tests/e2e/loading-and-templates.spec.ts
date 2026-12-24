@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import {
@@ -149,7 +150,7 @@ test("Home and the Guest list use the page templates, with no heading in a card"
           italic,
           template: template?.dataset.pageTemplate,
           templateWidth: template?.getBoundingClientRect().width ?? 0,
-          h1InCard: !!h1?.closest(".rounded-card, .rounded-panel, .workspace-page-summary"),
+          h1InCard: !!h1?.closest(".rounded-card, .rounded-panel"),
         };
       });
       expect(m.template, `${path} at ${width}`).toBe("list");
@@ -162,6 +163,278 @@ test("Home and the Guest list use the page templates, with no heading in a card"
         m.sizes.length,
         `type sizes on ${path} at ${width}: ${m.sizes.join(", ")}`,
       ).toBeLessThanOrEqual(5);
+    }
+  }
+});
+
+// RF-02C, the Guests step: every Guests page draws its heading with the template, never in a card.
+test("the Guests pages use the page templates, with no heading in a card and no overflow", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const owner = await appUser("templates-guests");
+  const wedding = await createWedding(owner, { name: "Guests Templates" });
+  const rpc = async <T>(
+    p: PromiseLike<{ data: unknown; error: { message: string } | null }>,
+  ): Promise<T> => {
+    const r = await p;
+    if (r.error) throw new Error(r.error.message);
+    return r.data as T;
+  };
+  await rpc(
+    owner.client.rpc("create_event", {
+      p_wedding: wedding,
+      p_event: { name: "Reception", kind: "reception", localDate: "2027-06-12" },
+    }),
+  );
+  const guest = await rpc<string>(
+    owner.client.rpc("create_guest", { p_wedding: wedding, p_guest: { name: "Ada Example" } }),
+  );
+  await signInViaUi(page, owner);
+  const pages = [
+    { path: `/app/${wedding}/guests/import`, kind: "reading" },
+    { path: `/app/${wedding}/guests/invitations`, kind: "list" },
+    { path: `/app/${wedding}/guests/invitations/bulk`, kind: "reading" },
+    { path: `/app/${wedding}/guests/messages`, kind: "reading" },
+    { path: `/app/${wedding}/guests/${guest}`, kind: "reading" },
+  ] as const;
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const { path, kind } of pages) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      const m = await page.evaluate(() => {
+        const main = document.querySelector("main#main")!;
+        const sizes = new Set<number>();
+        let italic = 0;
+        const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const el = walker.currentNode.parentElement;
+          if (!walker.currentNode.textContent?.trim() || !el) continue;
+          const style = getComputedStyle(el);
+          const box = el.getBoundingClientRect();
+          if (style.visibility === "hidden" || !box.width || !box.height) continue;
+          if (el.closest("[hidden], .sr-only")) continue;
+          sizes.add(parseFloat(style.fontSize));
+          if (style.fontStyle === "italic") italic += 1;
+        }
+        const h1 = main.querySelector("h1");
+        const template = main.querySelector<HTMLElement>("[data-page-template]");
+        return {
+          sizes: [...sizes].sort((a, b) => a - b),
+          italic,
+          template: template?.dataset.pageTemplate,
+          templateWidth: template?.getBoundingClientRect().width ?? 0,
+          h1InCard: !!h1?.closest(".rounded-card, .rounded-panel"),
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      const where = `${path.replace(wedding, "w")} at ${width}`;
+      if (process.env.DEBUG_SIZES) {
+        const by = await page.evaluate(() => {
+          const out: Record<string, string[]> = {};
+          const walker = document.createTreeWalker(
+            document.querySelector("main#main")!,
+            NodeFilter.SHOW_TEXT,
+          );
+          while (walker.nextNode()) {
+            const el = walker.currentNode.parentElement;
+            if (!walker.currentNode.textContent?.trim() || !el || el.closest(".sr-only,[hidden]"))
+              continue;
+            const st = getComputedStyle(el);
+            if (!el.getBoundingClientRect().width) continue;
+            (out[st.fontSize] ??= []).push(
+              `${el.tagName}.${el.className.toString().slice(0, 60)}: ${walker.currentNode.textContent!.trim().slice(0, 30)}`,
+            );
+          }
+          return out;
+        });
+        console.log(where, JSON.stringify(by, null, 1));
+      }
+      expect(m.template, where).toBe(kind);
+      expect(m.templateWidth, where).toBeLessThanOrEqual(kind === "reading" ? 720 : 1120);
+      expect(m.h1InCard, where).toBe(false);
+      expect(m.italic, where).toBe(0);
+      expect(Math.min(...m.sizes), `${where}: ${m.sizes.join(", ")}`).toBeGreaterThanOrEqual(12);
+      expect(m.sizes.length, `type sizes ${where}: ${m.sizes.join(", ")}`).toBeLessThanOrEqual(5);
+      expect(m.overflow, where).toBeLessThanOrEqual(0);
+      const axe = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect(
+        axe.violations.map((v) => `${where}: ${v.id}`),
+        where,
+      ).toEqual([]);
+      await page.screenshot({
+        path: `test-results/screenshots/${width}/guests-${kind}-${path.split("/").slice(4).join("-") || "x"}.png`,
+      });
+    }
+  }
+});
+
+// RF-02C, the rest of the sections: Vendors, Plan, Money, Share and Settings draw their headings
+// with the templates too, never in a card.
+test("the Vendors, Plan, Money, Share and Settings pages use the page templates", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const owner = await appUser("templates-rest");
+  const wedding = await createWedding(owner, { name: "Sections Templates" });
+  const rpc = async <T>(
+    p: PromiseLike<{ data: unknown; error: { message: string } | null }>,
+  ): Promise<T> => {
+    const r = await p;
+    if (r.error) throw new Error(r.error.message);
+    return r.data as T;
+  };
+  const event = await rpc<string>(
+    owner.client.rpc("create_event", {
+      p_wedding: wedding,
+      p_event: { name: "Reception", kind: "reception", localDate: "2027-06-12" },
+    }),
+  );
+  await signInViaUi(page, owner);
+  const w = `/app/${wedding}`;
+  const pages: { path: string; kind: "reading" | "list" | "canvas" }[] = [
+    { path: `${w}/vendors`, kind: "list" },
+    { path: `${w}/discover/venues`, kind: "list" },
+    { path: `${w}/discover/vendors`, kind: "list" },
+    { path: `${w}/discover`, kind: "list" },
+    { path: `${w}/discover/compare`, kind: "list" },
+    { path: `${w}/discover/import`, kind: "reading" },
+    { path: `${w}/plan`, kind: "list" },
+    { path: `${w}/plan/overview`, kind: "list" },
+    { path: `${w}/plan/events`, kind: "list" },
+    { path: `${w}/plan/events/${event}`, kind: "list" },
+    { path: `${w}/plan/day-of`, kind: "list" },
+    { path: `${w}/plan/day-of/${event}`, kind: "reading" },
+    { path: `${w}/plan/attention`, kind: "reading" },
+    { path: `${w}/plan/review-dates`, kind: "reading" },
+    { path: `${w}/design`, kind: "list" },
+    { path: `${w}/money`, kind: "list" },
+    { path: `${w}/plan/budget`, kind: "list" },
+    { path: `${w}/plan/budget/bookings`, kind: "list" },
+    { path: `${w}/share`, kind: "list" },
+    { path: `${w}/plan/packages`, kind: "list" },
+    { path: `${w}/plan/packages/new`, kind: "reading" },
+    { path: `${w}/website`, kind: "reading" },
+    { path: `${w}/shared`, kind: "reading" },
+    { path: `${w}/seating`, kind: "list" },
+    { path: `${w}/plan/meals`, kind: "list" },
+    { path: `${w}/settings`, kind: "list" },
+    { path: `${w}/settings/event`, kind: "reading" },
+    { path: `${w}/settings/planning-preferences`, kind: "reading" },
+    { path: `${w}/settings/regions`, kind: "reading" },
+    { path: `${w}/settings/display`, kind: "reading" },
+    { path: `${w}/settings/members`, kind: "list" },
+  ];
+  const problems: string[] = [];
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const { path, kind } of pages) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+      const m = await page.evaluate(() => {
+        const main = document.querySelector("main#main")!;
+        const sizes = new Set<number>();
+        let italic = 0;
+        const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const el = walker.currentNode.parentElement;
+          if (!walker.currentNode.textContent?.trim() || !el) continue;
+          const style = getComputedStyle(el);
+          const box = el.getBoundingClientRect();
+          if (style.visibility === "hidden" || !box.width || !box.height) continue;
+          // Decorative samples (the website's template thumbnails) are hidden from assistive technology.
+          if (el.closest("[hidden], .sr-only, [aria-hidden='true']")) continue;
+          sizes.add(parseFloat(style.fontSize));
+          if (style.fontStyle === "italic") italic += 1;
+        }
+        const h1 = main.querySelector("h1");
+        const template = main.querySelector<HTMLElement>("[data-page-template]");
+        return {
+          sizes: [...sizes].sort((a, b) => a - b),
+          italic,
+          template: template?.dataset.pageTemplate,
+          templateWidth: template?.getBoundingClientRect().width ?? 0,
+          h1InCard: !!h1?.closest(".rounded-card, .rounded-panel"),
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      const where = `${path.replace(wedding, "w")} at ${width}`;
+      if (m.template !== kind) problems.push(`${where}: template ${m.template}, wanted ${kind}`);
+      if (m.templateWidth > (kind === "reading" ? 720 : 1120))
+        problems.push(`${where}: template ${m.templateWidth}px wide`);
+      if (m.h1InCard) problems.push(`${where}: heading inside a card`);
+      if (m.italic) problems.push(`${where}: italic text`);
+      if (Math.min(...m.sizes) < 12) problems.push(`${where}: type under 12px: ${m.sizes}`);
+      if (m.sizes.length > 5) problems.push(`${where}: ${m.sizes.length} type sizes: ${m.sizes}`);
+      if (m.overflow > 0) problems.push(`${where}: overflows by ${m.overflow}px`);
+      if (width === 390 || width === 1280) {
+        const axe = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+          .analyze();
+        for (const v of axe.violations) problems.push(`${where}: axe ${v.id}`);
+      }
+    }
+  }
+  expect(problems).toEqual([]);
+});
+
+test("the pages in the other sections say plainly when a role has no access", async ({ page }) => {
+  const owner = await appUser("templates-rest-owner");
+  const wedding = await createWedding(owner, { name: "Sections Viewer" });
+  const viewer = await appUser("templates-rest-viewer");
+  const added = await adminClient()
+    .from("memberships")
+    .insert({ wedding_id: wedding, user_id: viewer.id, role: "viewer" });
+  if (added.error) throw added.error;
+  await signInViaUi(page, viewer);
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [path, title, text] of [
+      ["discover/import", "Import venues and vendors", /limited to/],
+      ["plan/packages/new", "Create a package", /Only the workspace owner/],
+      ["website", "Guest website", /managed by the workspace owner/],
+    ] as const) {
+      await page.goto(`/app/${wedding}/${path}`);
+      await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+      await expect(page.locator("main#main [data-page-template='reading']")).toContainText(text);
+      const inCard = await page
+        .getByRole("heading", { level: 1 })
+        .evaluate((h) => !!h.closest(".rounded-card, .rounded-panel"));
+      expect(inCard, `${path} at ${width}`).toBe(false);
+    }
+  }
+});
+
+test("the Guests pages say plainly when a role has no access", async ({ page }) => {
+  const owner = await appUser("templates-guests-owner");
+  const wedding = await createWedding(owner, { name: "Guests Viewer" });
+  const viewer = await appUser("templates-guests-viewer");
+  const added = await adminClient()
+    .from("memberships")
+    .insert({ wedding_id: wedding, user_id: viewer.id, role: "viewer" });
+  if (added.error) throw added.error;
+  await signInViaUi(page, viewer);
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [path, title] of [
+      ["guests", "Guest list"],
+      ["guests/import", "Import guests"],
+      ["guests/invitations", "Events and invitations"],
+      ["guests/invitations/bulk", "Create links for everyone"],
+      ["guests/messages", "Guest emails"],
+    ] as const) {
+      await page.goto(`/app/${wedding}/${path}`);
+      await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+      await expect(page.locator("main#main [data-page-template='reading']")).toContainText(
+        /limited to/,
+      );
+      const inCard = await page
+        .getByRole("heading", { level: 1 })
+        .evaluate((h) => !!h.closest(".rounded-card, .rounded-panel"));
+      expect(inCard, `${path} at ${width}`).toBe(false);
     }
   }
 });

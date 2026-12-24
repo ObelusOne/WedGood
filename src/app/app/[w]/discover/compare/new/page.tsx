@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { Card } from "@/components/ui/card";
 import { formatMinor } from "@/domain/money/money";
 import { normalizeProposal } from "@/domain/proposals/normalize";
@@ -43,12 +44,7 @@ export default async function NewComparisonPage({ params }: { params: Promise<{ 
       };
     });
   return (
-    <div className="max-w-xl space-y-6">
-      <header className="workspace-page-summary">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          New comparison
-        </h1>
-      </header>
+    <PageTemplate kind="reading" header={<PageHeader title="New comparison" />}>
       {choices.length < 2 ? (
         <Card>
           <p className="text-body-md text-ink-muted">
@@ -73,6 +69,6 @@ export default async function NewComparisonPage({ params }: { params: Promise<{ 
           Back to comparisons
         </Link>
       </p>
-    </div>
+    </PageTemplate>
   );
 }

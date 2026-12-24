@@ -460,7 +460,9 @@ test("the most guests allowed is a limit: seats above it never read as fitting",
   // The list's fit line says it falls short, and never shows a percentage.
   await page.goto(`/app/${wedding}/discover/venues`);
   const row = (name: string) => page.getByRole("listitem").filter({ hasText: name });
-  await expect(row("Brick Hall").getByText("Below guest target")).toBeVisible();
+  await expect(
+    row("Brick Hall").getByText("Below guest target").filter({ visible: true }),
+  ).toBeVisible();
   await expect(row("Garden House").getByText("Meets 1 of 1 check")).toBeVisible();
   await expect(page.getByText(/% match/)).toHaveCount(0);
 

@@ -183,9 +183,10 @@ test("the event card shows replies, reply-by, links and email state with one mai
   await expect(glance.getByTestId("mail-status")).toContainText(
     "Email is in test mode and reaches no one",
   );
-  await expect(glance.getByTestId("mail-status")).toContainText(
-    "not that it was delivered or read",
-  );
+  // What "Shared" means is said once, behind an Info button on the Links line (RF-08A).
+  await expect(glance.getByText("not that it was delivered or read")).toBeHidden();
+  await glance.getByRole("button", { name: "What “Shared” means" }).click();
+  await expect(glance.getByText("not that it was delivered or read")).toBeVisible();
   await expect(
     glance.getByRole("link", { name: "Prepare reply confirmations and reminders for Reception" }),
   ).toHaveAttribute("href", `/app/${f.wedding}/guests/messages?event=${f.event}`);

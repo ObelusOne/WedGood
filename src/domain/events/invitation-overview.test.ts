@@ -3,6 +3,7 @@ import {
   guestEmailNote,
   invitationCommands,
   invitationMailNote,
+  SHARED_MEANING,
   invitationOverview,
   linkCountsText,
   mailMode,
@@ -145,7 +146,12 @@ describe("revocationEffects", () => {
 describe("mail wording", () => {
   it("never claims delivery in any mode", () => {
     for (const mode of ["off", "test", "live"] as const) {
-      expect(invitationMailNote(mode)).toMatch(/not that it was delivered or read/);
+      // The qualification lives in SHARED_MEANING, which the page shows once; the mail note says only
+      // how links reach guests and never claims a delivery.
+      expect(SHARED_MEANING).toMatch(/not that it was delivered or read/);
+      expect(invitationMailNote(mode)).toMatch(/share it yourself/);
+      expect(invitationMailNote(mode)).not.toMatch(/\bdelivered\b|\bsent to\b/i);
+      expect(invitationMailNote(mode)).not.toMatch(/Shared/);
       expect(guestEmailNote(mode)).not.toMatch(
         /\b(?:is|has been) delivered\b|delivered to (?!anyone)/,
       );

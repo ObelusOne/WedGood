@@ -198,10 +198,16 @@ test("a changed preview is refused instead of silently saved", async ({ page }) 
   await startPreview(page, wedding, "financial", /^Financial report/);
   await page.getByRole("button", { name: "Preview package" }).click();
   await expect(page.getByRole("heading", { name: "Preview" })).toBeVisible();
-  await page.evaluate(() => {
-    const input = document.querySelector<HTMLInputElement>('input[name="digest"]');
-    if (input) input.value = "0".repeat(64);
+  // Alter the field only once React has hydrated it, or hydration would put the real digest back
+  // and the server would rightly create the package (seen once under full-suite load, RF-08B).
+  const digest = page.locator('input[name="digest"]');
+  await expect
+    .poll(() => digest.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactFiber"))))
+    .toBe(true);
+  await digest.evaluate((el: HTMLInputElement) => {
+    el.value = "0".repeat(64);
   });
+  await expect(digest).toHaveValue("0".repeat(64));
   await page.getByRole("button", { name: "Create package" }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "plan changed since the preview" }),

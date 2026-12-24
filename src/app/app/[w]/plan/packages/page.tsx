@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ButtonLink } from "@/components/ui/button";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { Card } from "@/components/ui/card";
 import { Clock, FileText, UserRound } from "lucide-react";
 import { CollectionView, IconTile } from "@/components/ui/collection-view";
@@ -11,6 +11,7 @@ import { downloadHref, freshCopyHref, madeOn } from "@/features/packages/links";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadPackages, packageFreshness } from "@/server/packages/queries";
 import { pageView } from "@/server/display/view";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 
 export const metadata: Metadata = { title: "Packages" };
 
@@ -32,14 +33,18 @@ export default async function PackagesPage({
   const freshness = allowed ? await packageFreshness(access.wedding.id, packages) : new Map();
 
   return (
-    <div className="space-y-6">
-      <WorkspacePageHeading
-        title="Packages"
-        description="Dated PDF and CSV copies of your plan for family, vendors and planners."
-        actions={
-          allowed && <ButtonLink href={`${base}/plan/packages/new`}>Create a package</ButtonLink>
-        }
-      />
+    <PageTemplate
+      kind={view === "table" ? "canvas" : "list"}
+      header={
+        <PageHeader
+          title="Packages"
+          detail="Dated PDF and CSV copies of your plan for family, vendors and planners."
+          action={
+            allowed && <ButtonLink href={`${base}/plan/packages/new`}>Create a package</ButtonLink>
+          }
+        />
+      }
+    >
       {!allowed ? (
         <Card>
           <p className="text-body-md">Only the workspace owner or a partner can see packages.</p>
@@ -47,15 +52,16 @@ export default async function PackagesPage({
       ) : (
         <>
           {packages.length === 0 ? (
-            <Card>
-              <p className="text-body-md text-ink-muted">
-                No packages yet. Create one to hand a caterer their headcount, or keep a dated copy
-                of your budget.{" "}
-                <Link href={`${base}/plan/packages/new`} className={link}>
-                  Choose who it&apos;s for
-                </Link>
-              </p>
-            </Card>
+            <CollectionEmpty
+              kind="none"
+              title="No packages yet"
+              help="Create one to hand a caterer their headcount, or keep a dated copy of your budget."
+              action={
+                <ButtonLink href={`${base}/plan/packages/new`} variant="outline">
+                  Choose who it’s for
+                </ButtonLink>
+              }
+            />
           ) : (
             <>
               <div className="flex justify-end">
@@ -137,6 +143,6 @@ export default async function PackagesPage({
           )}
         </>
       )}
-    </div>
+    </PageTemplate>
   );
 }

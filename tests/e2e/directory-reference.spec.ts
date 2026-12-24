@@ -145,7 +145,8 @@ test("the toolbar and the first rows fit the first screen at 320, 390 and 1280",
     [1280, 800, 3, 4],
   ] as const) {
     await page.setViewportSize({ width, height });
-    await page.goto(`/app/${w}/discover/venues`);
+    // The rows measured here are the list's: a phone's usual view is the photo grid (RF-07E).
+    await page.goto(`/app/${w}/discover/venues?layout=list`);
     await expect(page.getByRole("heading", { level: 1, name: "Venues" })).toBeVisible();
     await expect(page.getByText("4 saved", { exact: true })).toBeVisible();
     // Add, search, Filters and View: each in reach and not covered (by Quick add, for one).
@@ -181,7 +182,7 @@ test("the toolbar and the first rows fit the first screen at 320, 390 and 1280",
     }
     await noOverflow(page);
     await axe(page, `venues at ${width}`);
-    await page.goto(`/app/${w}/discover/venues?spacing=compact`);
+    await page.goto(`/app/${w}/discover/venues?layout=list&spacing=compact`);
     await whole(compactRows, "compact");
     await noOverflow(page);
   }
@@ -352,7 +353,10 @@ test("photo and fallback in every layout", async ({ page }) => {
       layout === "table"
         ? page.locator(`tr#candidate-${long}`)
         : page.locator(`#candidate-${long}`);
-    await expect(row.locator(`img[src*="/${barn}/photo/"]`), layout).toHaveCount(1);
+    // The table is for comparing figures, like the others in the app, so it carries no photo.
+    await expect(row.locator(`img[src*="/${barn}/photo/"]`), layout).toHaveCount(
+      layout === "table" ? 0 : 1,
+    );
     // No photo: the placeholder, never a broken image, and the long name wraps in place.
     await expect(plain.locator("img"), layout).toHaveCount(0);
     await expect(plain.getByRole("link", { name: LONG })).toBeVisible();

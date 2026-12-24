@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Card, CardTitle } from "@/components/ui/card";
 import {
   guestArrivalSentence,
   summarizeGuestArrivals,
@@ -14,6 +13,7 @@ import { checkInEnabled } from "@/server/checkin/flag";
 import { loadGuestArrivals, loadVendorArrivals } from "@/server/checkin/queries";
 import { NowStrip } from "@/features/timeline/now-strip";
 import { loadEventLabels, loadTimeline } from "@/server/timeline/queries";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 
 export const metadata: Metadata = { title: "Check-in" };
 
@@ -52,24 +52,28 @@ export default async function CheckInPage({
   );
 
   return (
-    <div className="max-w-3xl space-y-6" data-testid="checkin-page">
-      <header className="workspace-page-summary space-y-3">
-        <p>
-          <Link href={`${base}/plan/day-of/${eventId}`} className={linkRow}>
-            Back to the {label.name} agenda
-          </Link>
-        </p>
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Check-in for {label.name}
-        </h1>
-        <NowStrip items={items} timeZone={tz} />
-      </header>
-
+    <PageTemplate
+      kind="reading"
+      testId="checkin-page"
+      header={
+        <>
+          <p>
+            <Link href={`${base}/plan/day-of/${eventId}`} className={linkRow}>
+              Back to the {label.name} agenda
+            </Link>
+          </p>
+          <PageHeader
+            title={`Check-in for ${label.name}`}
+            meta={<NowStrip items={items} timeZone={tz} />}
+          />
+        </>
+      }
+    >
       {canGuests ? (
-        <Card as="section" aria-labelledby="guests-heading" className="space-y-4">
-          <CardTitle>
-            <span id="guests-heading">Guests</span>
-          </CardTitle>
+        <section aria-labelledby="guests-heading" className="space-y-4">
+          <h2 id="guests-heading" className="font-serif text-headline-sm">
+            Guests
+          </h2>
           <GuestCheckInList
             workspaceId={wid}
             eventId={eventId}
@@ -91,19 +95,17 @@ export default async function CheckInPage({
               </a>
             </p>
           )}
-        </Card>
+        </section>
       ) : (
-        <Card>
-          <p className="text-body-md">
-            Guest check-in shows who was invited, so it is limited to people who manage guests.
-          </p>
-        </Card>
+        <p className="text-body-md text-ink-muted">
+          Guest check-in shows who was invited, so it is limited to people who manage guests.
+        </p>
       )}
 
-      <Card as="section" aria-labelledby="vendors-heading" className="space-y-4">
-        <CardTitle>
-          <span id="vendors-heading">Vendors</span>
-        </CardTitle>
+      <section aria-labelledby="vendors-heading" className="space-y-4">
+        <h2 id="vendors-heading" className="font-serif text-headline-sm">
+          Vendors
+        </h2>
         <p className="text-body-lg font-semibold" data-testid="checkin-vendor-summary">
           {vendorArrivalSentence(vendors)}
         </p>
@@ -122,7 +124,7 @@ export default async function CheckInPage({
         {!canVendors && vendorRows.length > 0 && (
           <p className="text-body-sm text-ink-muted">You can see arrivals but not record them.</p>
         )}
-      </Card>
-    </div>
+      </section>
+    </PageTemplate>
   );
 }

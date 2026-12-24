@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { BreadcrumbTrail } from "@/components/shell/breadcrumb-trail";
 import { NavRecord } from "@/components/shell/nav-record";
 import { Button } from "@/components/ui/button";
@@ -69,18 +70,22 @@ export default async function BookPage({
 
   if (!hasCapability(access, "budget.manage") || !hasCapability(access, "vendors.manage")) {
     return (
-      <div className="max-w-xl space-y-4">
-        {crumbs}
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Record a booking
-        </h1>
+      <PageTemplate
+        kind="reading"
+        header={
+          <>
+            {crumbs}
+            <PageHeader title="Record a booking" />
+          </>
+        }
+      >
         <p className="text-body-md text-ink-muted">
           You can view this, but only the workspace owner or partner can record a booking.
         </p>
         <Link href={back} className={link}>
           Back to {candidate.name}
         </Link>
-      </div>
+      </PageTemplate>
     );
   }
   const existing = ledger.commitments.find(
@@ -88,11 +93,15 @@ export default async function BookPage({
   );
   if (candidate.stage === "booked" || existing) {
     return (
-      <div className="max-w-xl space-y-4">
-        {crumbs}
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Already booked
-        </h1>
+      <PageTemplate
+        kind="reading"
+        header={
+          <>
+            {crumbs}
+            <PageHeader title="Already booked" />
+          </>
+        }
+      >
         <p className="text-body-md text-ink-muted">
           {candidate.name} is already recorded as booked. To change the amount or schedule, amend
           the booking.
@@ -102,16 +111,20 @@ export default async function BookPage({
             Open the booking
           </Link>
         )}
-      </div>
+      </PageTemplate>
     );
   }
   if (candidate.stage === "declined" || candidate.stage === "cancelled") {
     return (
-      <div className="max-w-xl space-y-4">
-        {crumbs}
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Can&apos;t book yet
-        </h1>
+      <PageTemplate
+        kind="reading"
+        header={
+          <>
+            {crumbs}
+            <PageHeader title="Can’t book yet" />
+          </>
+        }
+      >
         <p className="text-body-md text-ink-muted">
           {candidate.stage === "cancelled"
             ? `A booking with ${candidate.name} was cancelled, so it can't be booked again from here.`
@@ -120,7 +133,7 @@ export default async function BookPage({
         <Link href={back} className={link}>
           Back to {candidate.name}
         </Link>
-      </div>
+      </PageTemplate>
     );
   }
 
@@ -196,17 +209,18 @@ export default async function BookPage({
   );
 
   return (
-    <div className="max-w-5xl space-y-6">
-      {crumbs}
-      <header className="space-y-1">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          Record your booking with {candidate.name}
-        </h1>
-        <p className="text-body-md text-ink-muted">
-          Use this once you&apos;ve signed or explicitly agreed. Choosing a quote doesn&apos;t book
-          anything; this step does.
-        </p>
-      </header>
+    <PageTemplate
+      kind="list"
+      header={
+        <>
+          {crumbs}
+          <PageHeader
+            title={`Record your booking with ${candidate.name}`}
+            detail="Use this once you’ve signed or explicitly agreed. Choosing a quote doesn’t book anything; this step does."
+          />
+        </>
+      }
+    >
       <BookingForm
         // A different quote starts a fresh form with its own figures.
         key={selected?.id ?? "none"}
@@ -252,6 +266,6 @@ export default async function BookPage({
             ) : undefined,
         }}
       />
-    </div>
+    </PageTemplate>
   );
 }

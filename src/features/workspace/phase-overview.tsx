@@ -1,10 +1,11 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { planningPhases, type PhaseKey } from "@/components/shell/nav-groups";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
-import { Card } from "@/components/ui/card";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
+import { ButtonLink } from "@/components/ui/button";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 import { formatDateOnly, parseDateOnly, todayInZone } from "@/domain/dates/date-only";
-import { formatMinor } from "@/domain/money/money";
+import { formatMinorDisplay } from "@/domain/money/money";
 import { nextSteps, progress } from "@/domain/tasks/summary";
 import { moneyStanding } from "@/domain/budget/standing";
 import { paymentsDue } from "@/domain/ledger/payments-due";
@@ -42,8 +43,10 @@ export async function PhaseOverview({
   const tools = workspaceNavigation(access)[phase] ?? [];
 
   return (
-    <div className="space-y-6">
-      <WorkspacePageHeading title={planningPhases[phase].label} description={descriptions[phase]} />
+    <PageTemplate
+      kind="list"
+      header={<PageHeader title={planningPhases[phase].label} detail={descriptions[phase]} />}
+    >
       {phase === "plan" && <PlanSummary id={id} base={base} timezone={access.wedding.timezone} />}
       {phase === "money" && <MoneySummary id={id} base={base} />}
       {phase === "share" && hasCapability(access, "exports.create") && (
@@ -72,14 +75,14 @@ export async function PhaseOverview({
           ))}
         </ul>
       ) : (
-        <Card>
-          <p className="text-body-md text-ink-muted">
-            Ask a workspace owner for access to these tools.
-          </p>
-        </Card>
+        <CollectionEmpty
+          kind="none"
+          title="No tools for your role here"
+          help="Ask a workspace owner if you need access to this section."
+        />
       )}
       {phase === "share" && <EventLinks id={id} base={base} handoff />}
-    </div>
+    </PageTemplate>
   );
 }
 
@@ -99,7 +102,7 @@ async function ShareSummary({ id, base }: { id: string; base: string }) {
         headingId="share-recent"
         heading="Recent packages"
       />
-      <Card as="section" aria-labelledby="share-recipients" className="space-y-2">
+      <section aria-labelledby="share-recipients" className="space-y-2">
         <h2 id="share-recipients" className="font-serif text-headline-sm">
           Make a package for
         </h2>
@@ -118,7 +121,7 @@ async function ShareSummary({ id, base }: { id: string; base: string }) {
             </li>
           ))}
         </ul>
-      </Card>
+      </section>
     </>
   );
 }
@@ -130,7 +133,7 @@ async function PlanSummary({ id, base, timezone }: { id: string; base: string; t
   return (
     <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
       <EventLinks id={id} base={base} />
-      <Card as="section" aria-labelledby="plan-progress" className="space-y-2">
+      <section aria-labelledby="plan-progress" className="space-y-2">
         <h2 id="plan-progress" className="font-serif text-headline-sm">
           Checklist progress
         </h2>
@@ -154,7 +157,7 @@ async function PlanSummary({ id, base, timezone }: { id: string; base: string; t
           </a>{" "}
           A snapshot of your event dates and agenda for your own calendar app.
         </p>
-      </Card>
+      </section>
     </div>
   );
 }
@@ -168,9 +171,10 @@ async function EventLinks({
   base: string;
   handoff?: boolean;
 }) {
-  const events = await loadEventLabels(id);
+  const [events, access] = await Promise.all([loadEventLabels(id), requireWorkspace(id)]);
+  const canAddEvent = hasCapability(access, "guests.manage");
   return (
-    <Card as="section" aria-labelledby="phase-events" className="space-y-2">
+    <section aria-labelledby="phase-events" className="space-y-2">
       <h2 id="phase-events" className="font-serif text-headline-sm">
         {handoff ? "Coordinator handoffs" : "Your events"}
       </h2>
@@ -199,9 +203,28 @@ async function EventLinks({
           ))}
         </ul>
       ) : (
-        <p className="text-body-md text-ink-muted">No wedding events yet.</p>
+        <CollectionEmpty
+          kind="none"
+          title="No events yet"
+          help={
+            canAddEvent
+              ? handoff
+                ? "Add an event, such as your ceremony or reception, and its coordinator handoff appears here."
+                : "Add an event, such as your ceremony or reception."
+              : handoff
+                ? "Each event's coordinator handoff appears here once the owner or a partner adds the event."
+                : "Events appear here once the owner or a partner adds them."
+          }
+          action={
+            canAddEvent && (
+              <ButtonLink href={`${base}/plan/events?add=1`} variant="outline">
+                Add an event
+              </ButtonLink>
+            )
+          }
+        />
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -213,7 +236,7 @@ async function MoneySummary({ id, base }: { id: string; base: string }) {
   const [settings, inputs] = await Promise.all([loadWeddingSettings(id), loadBudgetInputs(id)]);
   const summary = summarizeBudgetInputs(inputs, settings);
   const due = paymentsDue(scheduledPayments(inputs.ledger, todayInZone(settings.timezone)));
-  const money = (amount: number) => formatMinor(amount, settings.baseCurrency);
+  const money = (amount: number) => formatMinorDisplay(amount, settings.baseCurrency);
   const standing = moneyStanding(summary, money);
   const started =
     inputs.budget.items.length > 0 ||
@@ -256,21 +279,18 @@ async function MoneySummary({ id, base }: { id: string; base: string }) {
           )}
         </section>
       ) : (
-        <Card as="section" aria-labelledby="money-start" className="space-y-2">
-          <h2 id="money-start" className="font-serif text-headline-sm">
-            Start with your costs
-          </h2>
-          <p className="text-body-md text-ink-muted">
-            Add what you expect to spend. Leave an amount blank until you know it; it&apos;s never
-            counted as zero.
-          </p>
-          <Link
-            href={`${base}/plan/budget`}
-            className="tool-link inline-flex min-h-11 items-center font-semibold text-action-emphasis"
-          >
-            Open the budget
-          </Link>
-        </Card>
+        <CollectionEmpty
+          kind="none"
+          headingLevel={2}
+          title="Start with your costs"
+          help="Add what you expect to spend. Leave an amount blank until you know it; it’s never counted as zero."
+          action={
+            <ButtonLink href={`${base}/plan/budget`} variant="outline">
+              Open the budget
+            </ButtonLink>
+          }
+          testId="money-start"
+        />
       )}
     </>
   );

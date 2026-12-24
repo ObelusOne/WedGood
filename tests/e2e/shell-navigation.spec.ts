@@ -193,7 +193,7 @@ test.describe("RF-01B record pages mark the right menu page and name the record"
 });
 
 test.describe("RF-06A phone bar, masthead and account menu", () => {
-  test("the bar holds Home, Vendors, Plan, Guests and Money; the masthead holds the name, Quick add and the avatar", async ({
+  test("the bar holds Home, Vendors, Plan, Guests and Money; the masthead holds the name, Search, Quick add and the avatar", async ({
     page,
   }) => {
     const owner = await appUser("shell-bar");
@@ -215,11 +215,12 @@ test.describe("RF-06A phone bar, masthead and account menu", () => {
       await expect(bar.getByRole("link", { name: "Home" })).toHaveAttribute("href", base);
       const masthead = page.getByRole("banner");
       await expect(masthead).toContainText("Bar, Test");
+      await expect(masthead.getByRole("button", { name: "Search everything" })).toBeVisible();
       await expect(masthead.getByRole("button", { name: "Quick add" })).toBeVisible();
       await expect(masthead.getByRole("button", { name: "Account menu" })).toBeVisible();
       // Home, Settings, the theme switch and the role badge moved out of the masthead.
       await expect(masthead.getByRole("link")).toHaveCount(0);
-      await expect(masthead.getByRole("button")).toHaveCount(2);
+      await expect(masthead.getByRole("button")).toHaveCount(3);
       const box = await masthead.getByRole("button", { name: "Account menu" }).boundingBox();
       expect(box!.width).toBeGreaterThanOrEqual(44);
       expect(box!.height).toBeGreaterThanOrEqual(44);

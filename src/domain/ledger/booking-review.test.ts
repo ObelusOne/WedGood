@@ -241,4 +241,20 @@ describe("reviewBooking", () => {
       expect(r.checks.some((c) => c.id === "history")).toBe(false);
     });
   });
+
+  it("does not repeat the form's own note that nothing is sent and no money moves", () => {
+    // The booking form says it once, under its fields (RF-08A); the review lines stay about figures.
+    const r = reviewBooking(
+      { ...base, depositMinor: 100_000, depositOn: d("2026-12-17") },
+      ctx,
+      fmt,
+    );
+    const current = { contractMinor: 900_000, paidMinor: 0 };
+    const amended = reviewBooking(base, { ...ctx, current }, fmt);
+    for (const check of [...r.checks, ...amended.checks]) {
+      expect(check.text).not.toMatch(/nothing is sent|no money moves/i);
+    }
+    expect(r.checks.some((c) => c.id === "deposit")).toBe(true);
+    expect(amended.checks.some((c) => c.id === "history")).toBe(true);
+  });
 });

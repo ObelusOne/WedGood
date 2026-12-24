@@ -632,7 +632,7 @@ export function EditElementForm({
           />
         </div>
         <p className="text-body-sm text-ink-muted">
-          Sizes are in floor-plan units (the room is 120 by 80). It is a sketch, not to scale.
+          Sizes are in floor-plan units (the room is 120 by 80).
         </p>
         <TrayFooter>
           <Button type="submit" variant="primary" disabled={pending}>

@@ -5,12 +5,13 @@ import { CalendarClock, Receipt, Store } from "lucide-react";
 import { CollectionView, IconTile } from "@/components/ui/collection-view";
 import { ViewMenu } from "@/components/ui/view-menu";
 import { formatDateOnly, todayInZone } from "@/domain/dates/date-only";
-import { formatMinor } from "@/domain/money/money";
+import { formatMinor, formatMinorDisplay } from "@/domain/money/money";
+import { InfoNote } from "@/components/ui/info-note";
 import { PaymentForm } from "@/features/ledger/ledger-forms";
 import { netPaid, payableCosts, viewCommitment } from "@/features/ledger/view";
 import { cancellationOutcome } from "@/domain/ledger/cancellation";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { moneyStanding } from "@/domain/budget/standing";
 import { paymentsDue } from "@/domain/ledger/payments-due";
 import { NextPayment, StandingFigures } from "@/features/budget/money-standing";
@@ -19,6 +20,8 @@ import { loadBudgetInputs, summarizeBudgetInputs } from "@/server/budget/view";
 import { loadCandidatesByIds } from "@/server/candidates/queries";
 import { loadWeddingSettings } from "@/server/workspace/queries";
 import { pageView } from "@/server/display/view";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
+import { ButtonLink } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Bookings and payments" };
 
@@ -43,7 +46,10 @@ export default async function BookingsPage({
   ]);
   const { budget, ledger } = inputs;
   const cur = settings.baseCurrency;
-  const money = (n: number) => formatMinor(n, cur);
+  // Cards and the summary drop ".00" on whole amounts (RF-07G); the table keeps both digits so its
+  // right-aligned columns line up.
+  const money = (n: number) =>
+    view === "table" ? formatMinor(n, cur) : formatMinorDisplay(n, cur);
   const today = todayInZone(settings.timezone);
   const active = ledger.commitments.filter((c) => c.status === "active");
   const views = active.map((c) => viewCommitment(ledger, c, today));
@@ -87,12 +93,22 @@ export default async function BookingsPage({
   const closedName = (id: string | null) => candidatesAll.find((c) => c.id === id)?.name ?? null;
 
   return (
-    <div className="space-y-6">
-      <WorkspacePageHeading
-        title="Bookings and payments"
-        description={`What you've signed, paid and still owe, in ${cur}. Payments are records you enter; the app never moves money.`}
-      />
-
+    <PageTemplate
+      kind={view === "table" ? "canvas" : "list"}
+      header={
+        <PageHeader
+          title="Bookings and payments"
+          detail={
+            <>
+              What you&apos;ve signed, paid and still owe, in {cur}.
+              <InfoNote label="What a payment record means">
+                Payments are records you enter. The app never moves money.
+              </InfoNote>
+            </>
+          }
+        />
+      }
+    >
       <NextPayment
         due={due}
         money={money}
@@ -124,18 +140,16 @@ export default async function BookingsPage({
           )}
         </div>
         {views.length === 0 ? (
-          <Card>
-            <p className="text-body-md text-ink-muted">
-              {cancelled.length > 0
-                ? "No active bookings. Cancelled bookings are listed below. "
-                : "Nothing booked yet. "}
-              Once you&apos;ve signed with someone, open them from{" "}
-              <Link href={`${base}/vendors`} className={link}>
-                My team
-              </Link>{" "}
-              and choose “Record the booking”.
-            </p>
-          </Card>
+          <CollectionEmpty
+            kind="none"
+            title={cancelled.length > 0 ? "No active bookings" : "Nothing booked yet"}
+            help={`${cancelled.length > 0 ? "Cancelled bookings are listed below. " : ""}Once you’ve signed with someone, open them from My team and choose “Record the booking”.`}
+            action={
+              <ButtonLink href={`${base}/vendors`} variant="outline">
+                Go to My team
+              </ButtonLink>
+            }
+          />
         ) : (
           <CollectionView
             view={view}
@@ -305,6 +319,6 @@ export default async function BookingsPage({
           )}
         </section>
       )}
-    </div>
+    </PageTemplate>
   );
 }

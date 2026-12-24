@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { Card } from "@/components/ui/card";
 import { evaluateComparison } from "@/domain/comparison/evaluate";
 import { decisionWarnings } from "@/domain/comparison/figures";
@@ -174,20 +175,25 @@ export default async function ComparisonPage({
   ];
 
   return (
-    <div className="max-w-5xl space-y-8">
-      <header className="workspace-page-summary space-y-2">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          {cmp.title}
-        </h1>
-        <p className="text-body-md font-semibold" data-testid="comparison-scope">
-          {scope.join(" · ")}
-        </p>
-        <p className="text-body-md text-ink-muted">
-          Every option is priced for {cmp.guestCount} guests in {cmp.currency}.
-          {followed && ` The count started from replies to ${followed.eventName}.`}
-        </p>
-      </header>
-
+    <PageTemplate
+      kind="canvas"
+      header={
+        <PageHeader
+          title={cmp.title}
+          detail={
+            <>
+              <span className="block font-semibold text-ink" data-testid="comparison-scope">
+                {scope.join(" · ")}
+              </span>
+              <span className="block">
+                Every option is priced for {cmp.guestCount} guests in {cmp.currency}.
+                {followed && ` The count started from replies to ${followed.eventName}.`}
+              </span>
+            </>
+          }
+        />
+      }
+    >
       {followed && suggested !== null && (
         <Card as="section" aria-labelledby="reprice-heading" className="space-y-3">
           <h2 id="reprice-heading" className="font-serif text-headline-sm">
@@ -400,6 +406,6 @@ export default async function ComparisonPage({
           Back to comparisons
         </Link>
       </p>
-    </div>
+    </PageTemplate>
   );
 }

@@ -146,6 +146,16 @@ const pairs: Array<[string, string, number, string]> = [
 const badgePairs: Array<[string, string, number, string]> = [
   ["--color-status-info-fg", "--color-status-info-bg", TEXT, "info badge"],
   ["--color-status-danger-fg", "--color-status-danger-bg", TEXT, "danger badge"],
+  // RF-07A: the six household avatar colours. The initials are decorative, but they must read.
+  ...[1, 2, 3, 4, 5, 6].map(
+    (n) =>
+      [`--color-household-${n}-fg`, `--color-household-${n}-bg`, TEXT, `household colour ${n}`] as [
+        string,
+        string,
+        number,
+        string,
+      ],
+  ),
 ];
 
 describe("WCAG 2.2 AA contrast for semantic pairs", () => {

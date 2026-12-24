@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { Card, CardTitle } from "@/components/ui/card";
+import { ButtonLink } from "@/components/ui/button";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 import { TrayButton } from "@/components/ui/tray";
 import { todayInZone } from "@/domain/dates/date-only";
 import { CountStrip, TotalsHidden } from "@/features/events/count-strip";
@@ -64,14 +65,16 @@ export default async function EventGuestListPage({
   });
 
   const responses = (
-    <Card as="section" aria-labelledby="who-heading" className="space-y-4">
-      <CardTitle id="who-heading">Responses</CardTitle>
+    <section aria-labelledby="who-heading" className="space-y-3">
+      <h2 id="who-heading" className="font-serif text-headline-sm">
+        Responses
+      </h2>
       {counts ? (
         <CountStrip demand={counts} eventName={event.name} capacity={capacity?.value ?? null} />
       ) : (
         <TotalsHidden />
       )}
-    </Card>
+    </section>
   );
 
   if (!canManage) return <div className="max-w-4xl space-y-5">{responses}</div>;
@@ -125,14 +128,26 @@ export default async function EventGuestListPage({
             guests={roster}
           />
         ) : (
-          <Card className="space-y-2">
-            <CardTitle as="h3">No guests invited yet</CardTitle>
-            <p className="text-body-md text-ink-muted">
-              {masterCount
+          // RF-05C: with people on the guest list, "Add guests" above is the one way forward; with
+          // nobody yet, the way forward is the guest list itself.
+          <CollectionEmpty
+            kind="none"
+            headingLevel={3}
+            title="No guests invited yet"
+            testId="roster-empty"
+            help={
+              masterCount
                 ? "Add guests to start tracking replies for this event."
-                : "Add people to the master guest list first."}
-            </p>
-          </Card>
+                : "Add people to your guest list first, then invite them here."
+            }
+            action={
+              masterCount === 0 && (
+                <ButtonLink href={`${base}/guests`} variant="outline" size="sm">
+                  Open the guest list
+                </ButtonLink>
+              )
+            }
+          />
         )}
       </section>
     </div>

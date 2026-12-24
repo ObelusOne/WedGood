@@ -140,7 +140,7 @@ function NewLinkForm({
           : "A link is shown only once, when it is made. Make a new one to copy it now. Any earlier link stops working."}
       </p>
       <p className="text-body-sm text-ink-muted">
-        It works until the same date as before and keeps their answers. Nothing is sent.
+        It works until the same date as before and keeps their answers.
       </p>
       <Feedback state={state} />
       <div className="flex flex-wrap gap-3">

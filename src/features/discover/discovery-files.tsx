@@ -1,4 +1,5 @@
 import { FileText } from "lucide-react";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 import { TrayButton } from "@/components/ui/tray";
 import { ALLOWED_MIME_TYPES, DOCUMENT_KIND_LABELS, formatBytes } from "@/domain/documents/validate";
 import { AttachExistingDocumentForm, UploadForm } from "@/features/documents/document-forms";
@@ -84,13 +85,18 @@ export async function DiscoveryFiles({
         </div>
       </div>
       {attached.length === 0 ? (
-        <p className="text-body-md text-ink-muted">
-          {canUpload
-            ? isQuote
-              ? "No files attached to this quote yet."
-              : "Keep brochures, menus, floor plans and contracts here."
-            : "Private file uploads are unavailable on this server."}
-        </p>
+        <CollectionEmpty
+          kind="none"
+          variant="plain"
+          title={isQuote ? "No files on this quote yet" : "No files yet"}
+          help={
+            canUpload
+              ? isQuote
+                ? "Attach the quote as it was sent to you."
+                : "Keep brochures, menus, floor plans and contracts here."
+              : "Private file uploads are unavailable on this server."
+          }
+        />
       ) : (
         <ul className="record-list">
           {attached.map((document) => (

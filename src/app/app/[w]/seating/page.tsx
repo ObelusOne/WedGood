@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { Armchair, CalendarDays } from "lucide-react";
 import { type BadgeTone } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
-import { Card, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { CollectionView, DateTile, type CollectionItem } from "@/components/ui/collection-view";
 import { ViewMenu } from "@/components/ui/view-menu";
 import { todayInZone, type DateOnly } from "@/domain/dates/date-only";
@@ -17,6 +17,7 @@ import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadSeating, loadSeatingLayouts } from "@/server/seating/queries";
 import { loadEventLabels } from "@/server/timeline/queries";
 import { pageView } from "@/server/display/view";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 
 const COLUMNS = [
   { key: "date", label: "Date" },
@@ -110,15 +111,14 @@ export default async function SeatingIndexPage({
   const base = `/app/${wid}`;
   if (!hasCapability(access, "seating.manage")) {
     return (
-      <div className="max-w-3xl space-y-4">
-        <WorkspacePageHeading title="Seating" />
+      <PageTemplate kind="reading" header={<PageHeader title="Seating" />}>
         <Card>
           <p className="text-body-md">
             Seating shows guest names and answers. The owner and partner can open it, along with
             planners they have given seating access.
           </p>
         </Card>
-      </div>
+      </PageTemplate>
     );
   }
 
@@ -185,16 +185,20 @@ export default async function SeatingIndexPage({
   );
 
   return (
-    <div className={view === "table" ? "space-y-6" : "max-w-5xl space-y-6"}>
-      <WorkspacePageHeading
-        title="Seating"
-        description="Every event’s seating chart and who still needs a seat."
-        actions={
-          <ButtonLink href={`${base}/plan/events`} variant="outline" size="sm">
-            View events
-          </ButtonLink>
-        }
-      />
+    <PageTemplate
+      kind={view === "table" ? "canvas" : "list"}
+      header={
+        <PageHeader
+          title="Seating"
+          detail="Every event’s seating chart and who still needs a seat."
+          action={
+            <ButtonLink href={`${base}/plan/events`} variant="outline" size="sm">
+              View events
+            </ButtonLink>
+          }
+        />
+      }
+    >
       {events.length > 0 && (
         <div className="flex justify-end">
           <div className="relative">
@@ -220,14 +224,23 @@ export default async function SeatingIndexPage({
           items={[...chartItems, ...startItems]}
         />
       ) : started.length === 0 ? (
-        <Card className="space-y-2">
-          <CardTitle>No seating charts yet</CardTitle>
-          <p className="text-body-md text-ink-muted">
-            {events.length === 0
-              ? "Add an event, such as the reception, then start its seating chart."
-              : "Start a chart for any event below."}
-          </p>
-        </Card>
+        <CollectionEmpty
+          kind="none"
+          headingLevel={2}
+          title="No seating charts yet"
+          help={
+            events.length === 0
+              ? "Seating belongs to an event, so add one first, such as the reception."
+              : "Start a chart for any event below."
+          }
+          action={
+            events.length === 0 && (
+              <ButtonLink href={`${base}/plan/events?add=1`} variant="outline">
+                Add an event
+              </ButtonLink>
+            )
+          }
+        />
       ) : view !== "grid" ? (
         <CollectionView
           view={view}
@@ -296,6 +309,6 @@ export default async function SeatingIndexPage({
           )}
         </section>
       )}
-    </div>
+    </PageTemplate>
   );
 }

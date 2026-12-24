@@ -98,6 +98,7 @@ import { loadCoverage, loadInclusions } from "@/server/inclusions/queries";
 import { warningText, warningsFor } from "@/domain/inclusions/coverage";
 import { checkItems, itemSuggestions, shortfallText } from "@/domain/inclusions/shortfall";
 import { loadEventFigures } from "@/server/inclusions/figures";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 
 export const metadata: Metadata = { title: "Venue or vendor" };
 
@@ -1066,6 +1067,7 @@ export default async function CandidatePage({
                   label="Add a space"
                   variant="outline"
                   size="sm"
+                  openOnParam="addSpace"
                   title={`Add a space at ${c.name}`}
                   description="A room or area an event could use. Capacities are only what you were told."
                 >
@@ -1074,7 +1076,23 @@ export default async function CandidatePage({
               )}
             </div>
             {spaces.length === 0 ? (
-              <p className="text-body-md text-ink-muted">No spaces added yet.</p>
+              <CollectionEmpty
+                kind="none"
+                variant="plain"
+                title="No spaces added yet"
+                help={
+                  canManage
+                    ? "A room or area an event could use, with the capacities you were told."
+                    : "The rooms and areas an event could use will appear here."
+                }
+                action={
+                  canManage && (
+                    <ButtonLink href={`${tabHref("spaces")}&addSpace=1`} variant="outline">
+                      Add the first space
+                    </ButtonLink>
+                  )
+                }
+              />
             ) : (
               <ul className="space-y-3">
                 {spaces.map((sp) => (
@@ -1209,7 +1227,16 @@ export default async function CandidatePage({
             </div>
             {canManage && <AvailableDatesForm workspaceId={access.wedding.id} candidateId={c.id} />}
             {availableDates.length === 0 ? (
-              <p className="text-body-md text-ink-muted">No available dates added yet.</p>
+              <CollectionEmpty
+                kind="none"
+                variant="plain"
+                title="No available dates added yet"
+                help={
+                  canManage
+                    ? "Add the dates they have said are free, above."
+                    : "Dates the venue has said are free will appear here."
+                }
+              />
             ) : (
               <div className="space-y-4">
                 {groupByMonth(availableDates).map((group) => (
@@ -1313,14 +1340,22 @@ export default async function CandidatePage({
             )}
           </div>
           {quotes.length === 0 || !openQuote ? (
-            <Card className="space-y-2 text-center">
-              <p className="font-serif text-headline-sm">No quotes added yet.</p>
-              <p className="mx-auto max-w-prose text-body-md text-ink-muted">
-                When {c.name} sends prices, add their total or each cost here. Anything you
-                don&apos;t know yet stays marked as unknown, never zero, so you can compare honestly
-                later.
-              </p>
-            </Card>
+            <CollectionEmpty
+              kind="none"
+              title="No quotes added yet."
+              help={
+                canManage
+                  ? `When ${c.name} sends prices, add their total or each cost here. Anything you don’t know stays marked unknown, never zero.`
+                  : `Quotes from ${c.name} will appear here once someone adds them.`
+              }
+              action={
+                canManage && (
+                  <ButtonLink href={`${tabHref("quotes")}&addQuote=1`} variant="outline">
+                    Add the first quote
+                  </ButtonLink>
+                )
+              }
+            />
           ) : (
             <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] lg:gap-6">
               <div className={chosenQuote ? "hidden min-w-0 lg:block" : "min-w-0"}>
@@ -1491,8 +1526,7 @@ export default async function CandidatePage({
               </div>
             ) : (
               <p className="text-body-md text-ink-muted">
-                Nothing pinned. Keep the things that stay true about this {noun} here, and add dated
-                notes below as you go.
+                Nothing pinned. Keep what stays true about this {noun} here.
               </p>
             )}
           </Card>
@@ -1504,7 +1538,7 @@ export default async function CandidatePage({
               subjectId={c.id}
               title="Notes"
               noun="note"
-              empty="No notes yet. Add what you learn as you go, such as a call, a tour or an email. Everyone planning with you can read and add to them."
+              empty="No notes yet. Add what you learn as you go: a call, a tour, an email."
             />
           </Card>
         </div>

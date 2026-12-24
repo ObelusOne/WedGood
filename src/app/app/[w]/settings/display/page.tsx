@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { LayoutGrid, List, Sparkles, Table } from "lucide-react";
-import { WorkspacePageHeading } from "@/components/shell/workspace-page-heading";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { Button } from "@/components/ui/button";
-import { Card, CardTitle } from "@/components/ui/card";
 import { SettingsScopeNote } from "@/features/workspace/settings-scope-note";
 import { AppearanceChoice } from "@/components/theme/appearance-choice";
 import { CelebrationsChoice } from "@/components/celebration/celebrations-choice";
@@ -46,41 +45,45 @@ export default async function DisplaySettingsPage({
   const [current, query] = await Promise.all([readDefaultView(wid), searchParams]);
 
   return (
-    <div className="max-w-3xl space-y-6">
-      <WorkspacePageHeading
-        title="Display"
-        description="How the app looks to you. These choices are kept in this browser and change nothing for anyone else."
-      />
+    <PageTemplate
+      kind="reading"
+      header={
+        <PageHeader
+          title="Display"
+          detail="How the app looks to you. Appearance and celebrations apply as soon as you choose; the default view needs a save."
+        />
+      }
+    >
+      <SettingsScopeNote scope="browser" />
 
-      <Card as="section" aria-labelledby="appearance-heading" className="space-y-4">
+      <section aria-labelledby="appearance-heading" className="space-y-4">
         <div className="space-y-1">
-          <CardTitle id="appearance-heading">Appearance</CardTitle>
+          <h2 id="appearance-heading" className="font-serif text-headline-sm">
+            Appearance
+          </h2>
           <p className="text-body-md text-ink-muted">
-            Applies the moment you choose, with nothing to save. The account menu switches it
-            quickly. Guest pages use the look you choose on the Website page.
+            The account menu switches it quickly. Guest pages use the look you choose on the Guest
+            website page.
           </p>
-          <SettingsScopeNote scope="browser" />
         </div>
         <AppearanceChoice />
-      </Card>
+      </section>
 
-      <Card as="section" aria-labelledby="celebrations-heading" className="space-y-4">
-        <div className="space-y-1">
-          <CardTitle id="celebrations-heading">Celebrations</CardTitle>
-          <p className="text-body-md text-ink-muted">
-            Applies the moment you choose, with nothing to save.
-          </p>
-          <SettingsScopeNote scope="browser" />
-        </div>
+      <section aria-labelledby="celebrations-heading" className="space-y-4">
+        <h2 id="celebrations-heading" className="font-serif text-headline-sm">
+          Celebrations
+        </h2>
         <CelebrationsChoice />
-      </Card>
+      </section>
 
-      <Card as="section" aria-labelledby="default-view-heading" className="space-y-4">
+      <section aria-labelledby="default-view-heading" className="space-y-4">
         <div className="space-y-1">
-          <CardTitle id="default-view-heading">Default view</CardTitle>
+          <h2 id="default-view-heading" className="font-serif text-headline-sm">
+            Default view
+          </h2>
           <p className="text-body-md text-ink-muted">
-            Pages that list things (events, guests, seating, invitations and more) open in this
-            view. You can still switch between Table, List and Grid on any page. Choose, then save.
+            Pages that list things open in this view. You can still switch between Table, List and
+            Grid on any page.
           </p>
           <SettingsScopeNote scope="browser-wedding" name={access.wedding.name} />
         </div>
@@ -120,7 +123,7 @@ export default async function DisplaySettingsPage({
             </p>
           </div>
         </form>
-      </Card>
-    </div>
+      </section>
+    </PageTemplate>
   );
 }

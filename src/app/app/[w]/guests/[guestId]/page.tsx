@@ -1,10 +1,12 @@
 import { BreadcrumbTrail } from "@/components/shell/breadcrumb-trail";
+import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { RichNoteContent } from "@/components/ui/rich-note-content";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
+import { CollectionEmpty } from "@/components/ui/collection-empty";
 import { TrayButton } from "@/components/ui/tray";
 import { ZonedDate } from "@/features/events/zoned-date";
 import { ConsequencesPanel } from "@/features/guests/consequences-panel";
@@ -67,23 +69,26 @@ export default async function GuestPage({
     : [];
 
   return (
-    <div className="max-w-3xl space-y-8">
-      {/* The shell leaves this page's trail to it, so "Guest list" can return to the same view. */}
-      <BreadcrumbTrail
-        basePath={base}
-        crumbs={[
-          { path: "", label: "Home" },
-          { path: guestListReturn(back, guest.id), label: "Guest list" },
-          { path: `guests/${guest.id}`, label: guest.fullName },
-        ]}
-      />
-      <header className="workspace-page-summary space-y-2">
-        <h1 className="font-serif text-headline-mobile wrap-anywhere md:text-headline-lg">
-          {guest.fullName}
-        </h1>
-        {guest.archived && <Badge tone="pending">Archived</Badge>}
-      </header>
-
+    <PageTemplate
+      kind="reading"
+      header={
+        <>
+          {/* The shell leaves this page's trail to it, so "Guest list" can return to the same view. */}
+          <BreadcrumbTrail
+            basePath={base}
+            crumbs={[
+              { path: "", label: "Home" },
+              { path: guestListReturn(back, guest.id), label: "Guest list" },
+              { path: `guests/${guest.id}`, label: guest.fullName },
+            ]}
+          />
+          <PageHeader
+            title={guest.fullName}
+            meta={guest.archived ? <Badge tone="pending">Archived</Badge> : undefined}
+          />
+        </>
+      }
+    >
       <section aria-labelledby="details" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="details" className="font-serif text-headline-sm">
@@ -175,7 +180,7 @@ export default async function GuestPage({
                 ).map(([label, value, rich]) => (
                   <div key={label} className="min-w-0">
                     <dt className="text-label-lg text-ink-muted">{label}</dt>
-                    <dd className="text-body-lg break-words">
+                    <dd className="text-body-md break-words">
                       {rich ? <RichNoteContent value={value} /> : value}
                     </dd>
                   </div>
@@ -270,10 +275,12 @@ export default async function GuestPage({
           Reply history
         </h2>
         {replyGroups.length === 0 ? (
-          <p className="text-body-md text-ink-muted">
-            No answers have changed yet. Each time this guest&apos;s answer or meal changes, it is
-            recorded here.
-          </p>
+          <CollectionEmpty
+            kind="none"
+            variant="plain"
+            title="No answers have changed yet"
+            help="Each time this guest's answer or meal changes, it is recorded here."
+          />
         ) : (
           replyGroups.map((group) => (
             <Card key={group.eventId} className="space-y-2">
@@ -314,6 +321,6 @@ export default async function GuestPage({
           </TrayButton>
         </section>
       )}
-    </div>
+    </PageTemplate>
   );
 }
