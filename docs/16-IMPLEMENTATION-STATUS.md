@@ -2,6 +2,13 @@
 
 For redesign work, use the [RD implementation plan and next-session brief](20-UX-IMPLEMENTATION-PLAN.md#start-the-next-conversation). The dated entries below describe work actually performed and any outstanding reviews.
 
+### 2026-12-24 · Claude Code · The uncommitted work split into commits · branch `day-of-checkin-and-e2e-speed`
+
+- **Scope:** your "yes please" to splitting the mixed tree. **Nothing pushed.** Earlier entries that say "no commit" describe the tree at the time; all of it is now committed.
+- **Commits, in order (each one typechecks on its own, checked in a throwaway worktree):** the workspace pages refresh (templates, empty states, venues on phones, copy, timeline, budget chart, seating focus mode); search everything; the five-screen onboarding; the website refresh and couple photos (two migrations and `sharp`); the docs. The pages commit keeps the old `settings-form.tsx` and the onboarding commit swaps it in, because the old onboarding page still passes `detectTimeZone` to it.
+- **Limits of the split:** files shared by several sessions (a page, `globals.css`, a spec) went whole into one commit by theme, not by hunk, so a commit message can name a change whose test sits in another commit. The whole-suite and integration results above were taken on the combined tree, not per commit; only `tsc` was run per commit.
+- **Next:** the review of RF-04B by the other agent, then push when you approve.
+
 ### 2026-12-23 · Claude Code · Vendor gaps from the RF-02C/05C/08A/07E check: record tabs, cancel flow, word counts, whole suite (ADR-069) · branch `day-of-checkin-and-e2e-speed`
 
 - **Scope:** your "fill the gaps missed" after I listed what the 2026-12-21 vendor follow-up left undone. **No commit, no migration, no new dependency, no action or permission change.** The tree still holds earlier uncommitted work, so the diff is mixed.
