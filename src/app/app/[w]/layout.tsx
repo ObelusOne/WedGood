@@ -9,6 +9,8 @@ import { ROLE_LABELS } from "@/domain/permissions";
 import { signOut } from "@/server/auth/actions";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { QuickAddMenu, type QuickAddKey } from "@/features/workspace/quick-add-menu";
+import { WorkspaceSearch } from "@/features/workspace/workspace-search";
+import { searchableKinds } from "@/domain/search";
 import { loadOtherWorkspaces } from "@/server/workspace/memberships";
 import { workspaceNavigation } from "@/server/workspace/navigation";
 
@@ -70,9 +72,15 @@ export default async function WorkspaceLayout({
             ),
           }}
           mastheadAction={
-            quickAdd.length > 0 ? (
-              <QuickAddMenu workspaceId={access.wedding.id} items={quickAdd} />
-            ) : undefined
+            <>
+              <WorkspaceSearch
+                workspaceId={access.wedding.id}
+                kinds={searchableKinds({ guests: hasCapability(access, "guests.manage") })}
+              />
+              {quickAdd.length > 0 && (
+                <QuickAddMenu workspaceId={access.wedding.id} items={quickAdd} />
+              )}
+            </>
           }
         >
           <FormErrorFocus />
