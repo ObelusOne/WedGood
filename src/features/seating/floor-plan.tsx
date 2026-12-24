@@ -94,6 +94,7 @@ export function FloorPlan({
   seatCards,
   waitingForSeat,
   guestHrefBase,
+  viewSwitch,
 }: {
   workspaceId: string;
   tables: FloorTableNode[];
@@ -107,6 +108,8 @@ export function FloorPlan({
   waitingForSeat: number;
   /** Where a guest's own page lives, without the trailing id (for example `/app/<id>/guests`). */
   guestHrefBase: string;
+  /** The page's Floor plan / List switch, drawn on the zoom row so the plan starts sooner. */
+  viewSwitch?: ReactNode;
 }) {
   const { toast } = useToast();
   // False while the server HTML is being hydrated, true after: lets tests (and nothing else) know
@@ -341,36 +344,38 @@ export function FloorPlan({
 
   return (
     <div className="space-y-3">
+      {/* One row above the plan (owner's decision, 2026-12-24): the view switch, then how to move
+          things behind an Info button, then zoom. The marks' key sits under the plan. */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1">
-          <p className="text-body-sm text-ink-muted">
+        {viewSwitch}
+        <div className="ml-auto flex items-center gap-1">
+          <InfoNote label="How to use the floor plan" className="text-body-sm">
             Tap a table or a seat to see who is there. Drag a table or item to move it; with a
             keyboard, focus one and use the arrow keys (Shift for bigger steps).
-          </p>
-          <ChipKey cards={seatCards} />
-        </div>
-        <div className="flex items-center gap-1" role="group" aria-label="Zoom">
-          <button
-            type="button"
-            onClick={() => setZoomIndex((i) => Math.max(0, i - 1))}
-            disabled={zoomIndex === 0}
-            aria-label="Zoom out"
-            className="inline-flex size-11 items-center justify-center rounded-full border border-border-control disabled:opacity-40"
-          >
-            <Minus aria-hidden="true" className="size-4" />
-          </button>
-          <span aria-live="polite" className="min-w-12 text-center text-label-lg">
-            {Math.round(zoom * 100)}%
-          </span>
-          <button
-            type="button"
-            onClick={() => setZoomIndex((i) => Math.min(ZOOMS.length - 1, i + 1))}
-            disabled={zoomIndex === ZOOMS.length - 1}
-            aria-label="Zoom in"
-            className="inline-flex size-11 items-center justify-center rounded-full border border-border-control disabled:opacity-40"
-          >
-            <Plus aria-hidden="true" className="size-4" />
-          </button>
+          </InfoNote>
+          <div className="flex items-center gap-1" role="group" aria-label="Zoom">
+            <button
+              type="button"
+              onClick={() => setZoomIndex((i) => Math.max(0, i - 1))}
+              disabled={zoomIndex === 0}
+              aria-label="Zoom out"
+              className="inline-flex size-11 items-center justify-center rounded-full border border-border-control disabled:opacity-40"
+            >
+              <Minus aria-hidden="true" className="size-4" />
+            </button>
+            <span aria-live="polite" className="min-w-12 text-center text-label-lg">
+              {Math.round(zoom * 100)}%
+            </span>
+            <button
+              type="button"
+              onClick={() => setZoomIndex((i) => Math.min(ZOOMS.length - 1, i + 1))}
+              disabled={zoomIndex === ZOOMS.length - 1}
+              aria-label="Zoom in"
+              className="inline-flex size-11 items-center justify-center rounded-full border border-border-control disabled:opacity-40"
+            >
+              <Plus aria-hidden="true" className="size-4" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -576,6 +581,7 @@ export function FloorPlan({
       <p role="status" className="sr-only">
         {announcement}
       </p>
+      <ChipKey cards={seatCards} />
       <p className="text-body-sm text-ink-muted">
         A sketch to plan with, not to scale.
         <InfoNote label="What this sketch is not">

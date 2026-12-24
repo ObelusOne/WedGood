@@ -172,7 +172,13 @@ const fig = (page: Page, scope: string, key: string) =>
 
 type Figures = { forecast?: string; paid: string; outstanding: string };
 
-/** The same figures on Money, Budget and Bookings (Bookings shows paid and outstanding only). */
+/** "$1,000" as the Budget page writes it: the Budget page keeps cents (ADR-065 amendment). */
+const withCents = (text: string) => text.replace(/\$(\d{1,3}(?:,\d{3})*)(?![\d.,])/g, "$$$1.00");
+
+/**
+ * The same figures on Money, Budget and Bookings (Bookings shows paid and outstanding only).
+ * `want` is in the whole-amount form Money and the Bookings cards use; Budget adds ".00".
+ */
 async function reconcile(page: Page, w: string, want: Figures) {
   await page.goto(`/app/${w}/money`);
   if (want.forecast)
@@ -181,9 +187,9 @@ async function reconcile(page: Page, w: string, want: Figures) {
   await expect(fig(page, "money-standing", "outstanding")).toHaveText(want.outstanding);
   await page.goto(`/app/${w}/plan/budget`);
   if (want.forecast)
-    await expect(fig(page, "money-standing", "forecast")).toHaveText(want.forecast);
-  await expect(fig(page, "money-standing", "paid")).toHaveText(want.paid);
-  await expect(fig(page, "money-standing", "outstanding")).toHaveText(want.outstanding);
+    await expect(fig(page, "money-standing", "forecast")).toHaveText(withCents(want.forecast));
+  await expect(fig(page, "money-standing", "paid")).toHaveText(withCents(want.paid));
+  await expect(fig(page, "money-standing", "outstanding")).toHaveText(withCents(want.outstanding));
   await page.goto(`/app/${w}/plan/budget/bookings`);
   await expect(fig(page, "bookings-standing", "paid")).toHaveText(want.paid);
   await expect(fig(page, "bookings-standing", "outstanding")).toHaveText(want.outstanding);
@@ -401,7 +407,7 @@ test("budget rows: compact categories and costs with contextual actions; a viewe
 
   // A booked cost shows its booked amount and goes to its booking; it can't be removed here.
   const venueFee = page.getByTestId("budget-cost").filter({ hasText: "Venue fee" });
-  await expect(venueFee.getByTestId("budget-cost-amount")).toHaveText("$10,000");
+  await expect(venueFee.getByTestId("budget-cost-amount")).toHaveText("$10,000.00");
   await expect(venueFee).toContainText("Booked");
   // A booked cost takes its amount from the booking, so it has no in-place edit (RF-07C).
   await expect(venueFee.getByRole("button", { name: /^Change the amount/ })).toHaveCount(0);
@@ -412,7 +418,7 @@ test("budget rows: compact categories and costs with contextual actions; a viewe
 
   // An unbooked cost: Edit, then Remove set apart, with its consequence before confirming.
   const dinner = page.getByTestId("budget-cost").filter({ hasText: "Dinner" });
-  await expect(dinner.getByTestId("budget-cost-amount")).toHaveText("$9,500");
+  await expect(dinner.getByTestId("budget-cost-amount")).toHaveText("$9,500.00");
   await dinner.getByRole("button", { name: "More actions for Dinner" }).click();
   await expect(page.getByRole("menuitem")).toHaveText(["Edit cost", "Remove cost"]);
   await page.getByRole("menuitem", { name: "Remove cost" }).click();
@@ -436,10 +442,10 @@ test("budget rows: compact categories and costs with contextual actions; a viewe
     breakdown
       .locator("dt", { hasText: new RegExp(`^${label}$`) })
       .locator("xpath=following-sibling::dd[1]");
-  await expect(row("Signed bookings")).toHaveText("$13,000");
-  await expect(row("Not booked yet")).toHaveText("At least $9,500");
-  await expect(row("Planned costs")).toHaveText("At least $22,500");
-  await expect(row("Reserve")).toHaveText("$2,250");
+  await expect(row("Signed bookings")).toHaveText("$13,000.00");
+  await expect(row("Not booked yet")).toHaveText("At least $9,500.00");
+  await expect(row("Planned costs")).toHaveText("At least $22,500.00");
+  await expect(row("Reserve")).toHaveText("$2,250.00");
 
   // A viewer: no page actions, no edits; only the way to a booked cost's booking.
   const viewer = await appUser("money-viewer");

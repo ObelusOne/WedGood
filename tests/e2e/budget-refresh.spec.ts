@@ -111,21 +111,21 @@ test("the chart compares the forecast with the target, in words and as a table, 
   await signInViaUi(page, owner);
   await page.goto(page_(wedding));
 
-  // The forecast is a lower bound while a cost has no amount, and whole amounts lose ".00".
+  // The forecast is a lower bound while a cost has no amount. The Budget page keeps its cents.
   const chart = page.getByTestId("budget-chart");
   await expect(page.getByTestId("budget-chart-summary")).toHaveText(
-    "At least $600 planned of your $1,000 target.",
+    "At least $600.00 planned of your $1,000.00 target.",
   );
   await expect(chart.getByRole("img")).toHaveAttribute(
     "aria-label",
-    "At least $600 planned of your $1,000 target.",
+    "At least $600.00 planned of your $1,000.00 target.",
   );
 
   // The same facts as a table; a category with only unknown costs says so, never $0.
   await chart.getByText("Show as a table").click();
   const table = page.getByTestId("budget-chart-table");
-  await expect(table.getByRole("row", { name: /Music/ })).toContainText("$600");
-  await expect(table.getByRole("row", { name: /Music/ })).toContainText("$500");
+  await expect(table.getByRole("row", { name: /Music/ })).toContainText("$600.00");
+  await expect(table.getByRole("row", { name: /Music/ })).toContainText("$500.00");
   await expect(table.getByRole("row", { name: /Food/ })).toContainText("Not known yet");
   await expect(table.getByRole("row", { name: /Food/ })).toContainText("No target");
   await expect(table).not.toContainText("$0");
@@ -139,7 +139,7 @@ test("the chart compares the forecast with the target, in words and as a table, 
   });
   await page.reload();
   await expect(page.getByTestId("budget-chart-summary")).toContainText(
-    "At least $1,300 planned, at least $300 over your $1,000 target.",
+    "At least $1,300.00 planned, at least $300.00 over your $1,000.00 target.",
   );
   await expect(page.getByTestId("budget-chart-summary").getByText("Over")).toBeVisible();
 
@@ -170,7 +170,7 @@ test("no target, no chart; a category with no costs folds to one line", async ({
   await expect(page.getByTestId("budget-chart")).toHaveCount(0);
   for (const [name, text] of [
     ["Flowers", "No costs yet · No target"],
-    ["Cake", "No costs yet of $200 target"],
+    ["Cake", "No costs yet of $200.00 target"],
   ] as const) {
     const row = page.getByTestId("budget-category").filter({ hasText: name });
     await expect(row).toContainText(text);
@@ -214,7 +214,7 @@ test("an amount changes in place with the item's version, and everything else ke
   // A calculated cost keeps its tray; only a one-amount cost has the in-place button.
   await expect(page.getByRole("button", { name: /^Change the amount for Dinner/ })).toHaveCount(0);
   const button = page.getByRole("button", { name: /^Change the amount for DJ/ });
-  await expect(button).toHaveText("$1,000");
+  await expect(button).toHaveText("$1,000.00");
 
   // Escape cancels and puts focus back on the button.
   await button.click();
@@ -226,7 +226,7 @@ test("an amount changes in place with the item's version, and everything else ke
   await expect(button).toBeFocused();
   expect(await amountOf()).toBe(100_000);
 
-  // Enter saves, cents included; whole amounts then lose their ".00".
+  // Enter saves, cents included.
   await button.click();
   await page.getByLabel(/^Amount for DJ/).fill("900.50");
   await page.keyboard.press("Enter");
@@ -279,7 +279,9 @@ test("an amount changes in place with the item's version, and everything else ke
   await page.getByRole("button", { name: /^Change the amount for DJ/ }).click();
   await page.getByLabel(/^Amount for DJ/).fill("700");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: /^Change the amount for DJ/ })).toHaveText("$700");
+  await expect(page.getByRole("button", { name: /^Change the amount for DJ/ })).toHaveText(
+    "$700.00",
+  );
   expect(await amountOf()).toBe(70_000);
 
   await page.setViewportSize({ width: 320, height: 900 });
@@ -330,7 +332,7 @@ test("a viewer sees amounts as text; an empty budget leads with one action for t
     p_amount_minor: 100_000,
   });
   await vp.reload();
-  await expect(vp.getByTestId("budget-cost-amount")).toHaveText("$1,000");
+  await expect(vp.getByTestId("budget-cost-amount")).toHaveText("$1,000.00");
   await expect(vp.getByRole("button", { name: /^Change the amount/ })).toHaveCount(0);
   await ctx.close();
 });

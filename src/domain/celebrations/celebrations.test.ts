@@ -4,8 +4,11 @@ import {
   bookingCelebration,
   claimCelebration,
   isBookingCelebration,
+  newReplyMilestones,
   parseCelebrated,
   parseCelebrationsEnabled,
+  parseReplyCounts,
+  rememberReplyCounts,
   replyMilestones,
 } from "./celebrations";
 
@@ -119,5 +122,64 @@ describe("storage and cookie text", () => {
       expect(message.length).toBeGreaterThan(0);
       expect(message).not.toMatch(/paid|payment|money/i);
     }
+  });
+});
+
+describe("newReplyMilestones", () => {
+  const kinds = (ms: { kind: string }[]) => ms.map((m) => m.kind);
+
+  it("celebrates nothing the first time a browser sees a wedding, even one with replies", () => {
+    expect(newReplyMilestones(null, { invited: 20, replied: 0 })).toEqual([]);
+    expect(newReplyMilestones(null, { invited: 20, replied: 5 })).toEqual([]);
+    expect(newReplyMilestones(null, { invited: 20, replied: 20 })).toEqual([]);
+  });
+
+  it("celebrates the first reply only when it arrived after the last look", () => {
+    expect(
+      kinds(newReplyMilestones({ invited: 20, replied: 0 }, { invited: 20, replied: 1 })),
+    ).toEqual(["first-reply"]);
+    expect(newReplyMilestones({ invited: 20, replied: 3 }, { invited: 20, replied: 4 })).toEqual(
+      [],
+    );
+  });
+
+  it("celebrates everyone replying when it happened after the last look", () => {
+    expect(
+      kinds(newReplyMilestones({ invited: 5, replied: 3 }, { invited: 5, replied: 5 })),
+    ).toEqual(["all-replied"]);
+    expect(
+      kinds(newReplyMilestones({ invited: 5, replied: 0 }, { invited: 5, replied: 5 })),
+    ).toEqual(["first-reply", "all-replied"]);
+    expect(newReplyMilestones({ invited: 5, replied: 5 }, { invited: 5, replied: 5 })).toEqual([]);
+  });
+
+  it("makes everyone replying a new moment after more people are invited", () => {
+    expect(
+      kinds(newReplyMilestones({ invited: 5, replied: 5 }, { invited: 8, replied: 8 })),
+    ).toEqual(["all-replied"]);
+  });
+});
+
+describe("remembered reply counts", () => {
+  it("reads only well-formed counts", () => {
+    expect(parseReplyCounts(null)).toEqual({});
+    expect(parseReplyCounts("not json")).toEqual({});
+    expect(parseReplyCounts("[1,2]")).toEqual({});
+    expect(
+      parseReplyCounts(
+        JSON.stringify({ a: { invited: 3, replied: 1 }, b: { invited: "3", replied: 1 }, c: null }),
+      ),
+    ).toEqual({ a: { invited: 3, replied: 1 } });
+  });
+
+  it("replaces a wedding's counts and keeps at most 50 weddings, dropping the oldest", () => {
+    let all = {};
+    for (let i = 0; i < 55; i++)
+      all = rememberReplyCounts(all, `w${i}`, { invited: i, replied: 0 });
+    expect(Object.keys(all)).toHaveLength(50);
+    expect(Object.keys(all)[0]).toBe("w5");
+    all = rememberReplyCounts(all, "w5", { invited: 9, replied: 9 });
+    expect(Object.keys(all).at(-1)).toBe("w5");
+    expect(Object.keys(all)).toHaveLength(50);
   });
 });

@@ -165,10 +165,12 @@ test("compact rows: title, completion, owner and due date; first screen; axe and
     await page.goto(`/app/${w}/plan`);
     await expect(page.getByRole("heading", { level: 1, name: "Checklist" })).toBeVisible();
     // One real deadline is late. The two suggested tasks were already past their dates when the
-    // checklist was added, so they are Catch up and not counted (RF-01D).
+    // checklist was added, so they are not counted (RF-01D): the one the data says looks done has
+    // its own section, the other is Catch up.
     await expect(page.getByTestId("checklist-progress")).toHaveText(
-      /^0 of 7 done · 1 past their date · 2 to catch up$/,
+      /^0 of 7 done · 1 past their date · 1 looks done · 1 to catch up$/,
     );
+    await expect(page.getByRole("heading", { name: /^Looks done/ })).toBeVisible();
     await expect(page.getByRole("heading", { name: /^Catch up/ })).toBeVisible();
     for (const el of [
       page.getByRole("button", { name: "Add a task" }),

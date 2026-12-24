@@ -78,9 +78,9 @@ test("empty budget: suggested categories, add costs, T01 figures, unknown stays 
 
   await expect(page.getByRole("heading", { level: 1, name: "Budget" })).toBeVisible();
   await expect(page.getByText("Start with some categories")).toBeVisible();
-  await expect(figure(page, "Forecast")).toHaveText("$0");
+  await expect(figure(page, "Forecast")).toHaveText("$0.00");
   await expect(page.locator('[data-figure="forecast"]')).toContainText(
-    "$50,000 below your $50,000 target.",
+    "$50,000.00 below your $50,000.00 target.",
   );
   await page.getByRole("button", { name: "Add suggested categories" }).click();
   await expect(page.getByRole("heading", { level: 3, name: "Catering and bar" })).toBeVisible();
@@ -104,7 +104,7 @@ test("empty budget: suggested categories, add costs, T01 figures, unknown stays 
     await add.getByLabel(/^Price per guest/).fill("95");
     await add.getByLabel(/^Minimum guests/).fill("120");
   });
-  await expect(page.getByText("$95 × 120 guests")).toBeVisible();
+  await expect(page.getByText("$95.00 × 120 guests")).toBeVisible();
 
   // A bar at $30 per guest and a fixed venue hire of $20,000.
   await addCost(async (add) => {
@@ -116,7 +116,7 @@ test("empty budget: suggested categories, add costs, T01 figures, unknown stays 
       .click();
     await add.getByLabel(/^Price per guest/).fill("30");
   });
-  await expect(page.getByText("$30 × 120 guests")).toBeVisible();
+  await expect(page.getByText("$30.00 × 120 guests")).toBeVisible();
   await addCost(async (add) => {
     await add.getByLabel(/^What is this cost/).fill("Venue hire");
     await add.getByLabel(/^Category/).selectOption({ label: "Venue" });
@@ -125,14 +125,14 @@ test("empty budget: suggested categories, add costs, T01 figures, unknown stays 
 
   // $35,000 planned, no reserve yet.
   await page.getByText("How the forecast is built").click();
-  await expect(figure(page, "Planned costs")).toHaveText("$35,000");
+  await expect(figure(page, "Planned costs")).toHaveText("$35,000.00");
   await page.getByRole("button", { name: "Change the reserve" }).click();
   await page.getByLabel(/^Reserve for the unexpected/).fill("10");
   await page.getByRole("button", { name: "Save reserve" }).click();
-  await expect(figure(page, "Forecast")).toHaveText("$38,500");
+  await expect(figure(page, "Forecast")).toHaveText("$38,500.00");
   // 50,000 - 38,500, said beside the forecast.
   await expect(page.locator('[data-figure="forecast"]')).toContainText(
-    "$11,500 below your $50,000 target.",
+    "$11,500.00 below your $50,000.00 target.",
   );
 
   // A cost with no amount is flagged and never counted as zero.
@@ -141,7 +141,7 @@ test("empty budget: suggested categories, add costs, T01 figures, unknown stays 
     await add.getByLabel(/^Category/).selectOption({ label: "Photography and video" });
   });
   await expect(page.getByText(/1 cost has no amount yet/)).toBeVisible();
-  await expect(figure(page, "Forecast")).toHaveText("At least $38,500");
+  await expect(figure(page, "Forecast")).toHaveText("At least $38,500.00");
   // Shown in the cost's own amount button (and again in the chart's table, so not by text alone).
   await expect(
     page.getByRole("button", { name: /Change the amount for Photographer\. Now Not known yet\./ }),
@@ -176,7 +176,7 @@ test("a blank target shows 'Not set', not zero, and a category over its target i
   await signInViaUi(page, owner);
   await page.goto(page_(wedding));
   await expect(page.locator('[data-figure="forecast"]')).toContainText("No budget target set.");
-  await expect(page.getByText(/\$500 above this category's target/)).toBeVisible();
+  await expect(page.getByText(/\$500\.00 above this category's target/)).toBeVisible();
 });
 
 test("edit a cost, field errors keep input, a stale edit is refused without overwriting", async ({

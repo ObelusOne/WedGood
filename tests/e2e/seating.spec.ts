@@ -1262,6 +1262,19 @@ test("focus mode: the plan starts on the first laptop screen; Focus hides the ap
   expect(planBox.y + 120, "at least 120px of the plan is on the first screen").toBeLessThan(800);
   const queueBox = (await page.getByRole("heading", { name: /^Guests to seat/ }).boundingBox())!;
   expect(queueBox.x + queueBox.width).toBeLessThanOrEqual(planBox.x);
+  // One row above the plan: the view switch and zoom share it, and how to move things is behind
+  // an Info button rather than two lines of text (owner's decision, 2026-12-24).
+  const switchBox = (await page.getByRole("navigation", { name: "Seating view" }).boundingBox())!;
+  const zoomBox = (await page.getByRole("group", { name: "Zoom" }).boundingBox())!;
+  expect(
+    Math.abs(switchBox.y + switchBox.height / 2 - (zoomBox.y + zoomBox.height / 2)),
+  ).toBeLessThan(8);
+  expect(zoomBox.y + zoomBox.height).toBeLessThanOrEqual(planBox.y);
+  await expect(page.getByText(/Drag a table or item to move it/)).toBeHidden();
+  const howTo = page.getByRole("button", { name: "How to use the floor plan" });
+  await howTo.click();
+  await expect(page.getByText(/Drag a table or item to move it/)).toBeVisible();
+  await howTo.click();
 
   await page.screenshot({ path: "test-results/screenshots/1280/seating-canvas.png" });
   const html = page.locator("html");

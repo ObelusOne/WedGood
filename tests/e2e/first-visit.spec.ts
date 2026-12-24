@@ -197,9 +197,22 @@ test("a task the data says looks done is not called late, and is never completed
   await expect(row.getByTestId("task-looks-done")).toContainText("Your guest list has started.");
   await expect(row).toContainText("Date was");
   await expect(row).not.toContainText("Past suggested date");
+  // It has its own section, ahead of the slipped dates, and leaves its date group.
+  const looks = page.locator('section[aria-labelledby="h-looksDone"]');
+  await expect(looks.getByRole("heading", { level: 2 })).toHaveText(/^Looks done \(\d+\)$/);
+  await expect(looks).toContainText("Draft a first guest list");
   // The task that has no signal still slipped, and is the only one counted.
   const slipped = page.locator('section[aria-labelledby="h-pastSuggested"]');
   await expect(slipped).toContainText("Visit and compare venues");
+  await expect(slipped).not.toContainText("Draft a first guest list");
+  const headings = await page
+    .getByRole("main")
+    .getByRole("heading", { level: 2 })
+    .allTextContents();
+  expect(headings.findIndex((h) => h.startsWith("Looks done"))).toBeLessThan(
+    headings.findIndex((h) => h.startsWith("Past suggested date")),
+  );
+  await expect(page.getByTestId("checklist-progress")).toContainText(/\d+ looks? done/);
   await expect(page.getByTestId("checklist-progress")).toContainText("1 past their date");
   // Nothing was completed.
   await expect(row.getByRole("button", { name: /Mark ".*" done/ })).toBeVisible();
@@ -478,10 +491,9 @@ test("the off switch in Display settings turns celebrations off in this browser 
   await expect(page.getByTestId("celebration-status")).toHaveText("One more thing done.");
 });
 
-test("the first reply is celebrated on Home once, and not again on reload (RF-05D)", async ({
-  page,
-}) => {
-  const owner = await appUser("fv-first-reply");
+/** A wedding with three guests invited to one event, and a way to record a reply for each. */
+async function threeInvited(label: string) {
+  const owner = await appUser(label);
   const wedding = await createWedding(owner, { name: "Replies", date: daysFromToday(200) });
   const reception = await rpc<string>(
     owner.client.rpc("create_event", {
@@ -515,12 +527,6 @@ test("the first reply is celebrated on Home once, and not again on reload (RF-05
       .select("id, guest_id")
       .eq("invitation_id", created[0]!.o_invitation_id),
   );
-  await signInViaUi(page, owner);
-
-  // Nobody has replied yet: nothing to celebrate.
-  await page.goto(`/app/${wedding}`);
-  await expect(page.getByTestId("celebration-status")).toHaveText("");
-
   const reply = async (index: number, status: "accepted" | "declined") =>
     rpc(
       owner.client.rpc("override_rsvp_response", {
@@ -530,6 +536,19 @@ test("the first reply is celebrated on Home once, and not again on reload (RF-05
         p_reason: "test",
       }),
     );
+  return { owner, wedding, reply };
+}
+
+test("the first reply is celebrated on Home once, and not again on reload (RF-05D)", async ({
+  page,
+}) => {
+  const { owner, wedding, reply } = await threeInvited("fv-first-reply");
+  await signInViaUi(page, owner);
+
+  // Nobody has replied yet: nothing to celebrate.
+  await page.goto(`/app/${wedding}`);
+  await expect(page.getByTestId("celebration-status")).toHaveText("");
+
   await reply(0, "accepted");
   await page.goto(`/app/${wedding}`);
   await expect(page.getByTestId("celebration-status")).toHaveText("Your first reply is in.");
@@ -540,6 +559,29 @@ test("the first reply is celebrated on Home once, and not again on reload (RF-05
   // Everyone replying is its own moment, also shown once.
   await reply(1, "declined");
   await reply(2, "accepted");
+  await page.goto(`/app/${wedding}`);
+  await expect(page.getByTestId("celebration-status")).toHaveText("Everyone invited has replied.");
+  await page.reload();
+  await expect(page.getByTestId("celebration-status")).toHaveText("");
+});
+
+test("replies that came in before this browser first saw Home are not celebrated; later ones are", async ({
+  page,
+}) => {
+  const { owner, wedding, reply } = await threeInvited("fv-earlier-replies");
+  // Two replies arrive before the couple opens Home in this browser (as for a wedding whose
+  // replies came in before celebrations shipped).
+  await reply(0, "accepted");
+  await reply(1, "accepted");
+  await signInViaUi(page, owner);
+  await page.goto(`/app/${wedding}`);
+  await expect(page.getByTestId("celebration-status")).toHaveText("");
+  await expect(page.getByTestId("celebration")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("celebration-status")).toHaveText("");
+
+  // The last reply arrives afterwards, so everyone replying is new and celebrated once.
+  await reply(2, "declined");
   await page.goto(`/app/${wedding}`);
   await expect(page.getByTestId("celebration-status")).toHaveText("Everyone invited has replied.");
   await page.reload();

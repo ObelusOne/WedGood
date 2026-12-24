@@ -103,6 +103,8 @@ Unit `domain/display/view.test.ts` (`screenOf`: the cookie beats the user agent,
 
 ### Money pages (RF-02C/05C/08A), RF-07C budget chart and inline amounts, RF-07G whole amounts
 
+Amended 2026-12-24 (ADR-065): the Budget page keeps cents, so its assertions (including the chart examples below) expect "$600.00"; Money and the Bookings cards keep whole amounts.
+
 Unit `domain/money/money.test.ts`: `wholeAmounts` drops ".00" on a whole amount, keeps cents, handles negatives and zero, stays exact at the largest safe whole amount, leaves zero-decimal currencies alone, is off by default, and still rejects unsafe amounts. E2E `budget-refresh.spec.ts`: the chart's text, its `aria-label` and its table ("At least $600 planned of your $1,000 target."; a category of only unknown costs reads "Not known yet" and "$0" appears nowhere; past the target the text says by how much and the Over badge shows; axe and no overflow at 320 and 1280 with the table open); no target means no chart, and an empty category is one line under 80px with no list; an amount changes in place (Escape cancels and returns focus; Enter saves cents; a bad amount keeps the text and is announced; blank is "Not known yet" and null in the database; a stale version is refused and the stored amount is unchanged; a per-guest cost has no in-place button; the field is 44px and the page does not overflow at 320, axe clean); an empty budget gives the owner one action and a viewer help with no button, Money's empty state links to the budget, and a viewer has no in-place control. `money-reference` also checks that a booked cost has no in-place button. Copy and amount assertions updated in `budget`, `budget-counts`, `money-reference`, `ledger` and `invoices` (see ADR-065 for which pages keep cents).
 
 

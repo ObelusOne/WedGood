@@ -121,24 +121,48 @@ export default async function PlanPage({
   // Links out of a row carry the way back to this view and row (RD-03C).
   const listQuery = checklistQuery(query);
 
-  // Past a fixed deadline first (the only red), then suggested dates that slipped, then Catch up
-  // (suggested dates that had passed before the tasks were added), then one group per month.
+  // Open tasks the wedding's data says look done get their own section (owner's decision,
+  // 2026-12-24); they leave their date group, and their date is never called late. Each keeps its
+  // date bucket for the row's date line.
+  const isOpen = (t: SummaryTask) => !looksDone.has(t.id);
+  const looksDoneList = [
+    ...groups.overdue,
+    ...groups.pastSuggested,
+    ...groups.catchUp,
+    ...groups.upcoming,
+    ...groups.unscheduled,
+  ].filter((t) => looksDone.has(t.id));
+  const catchUp = groups.catchUp.filter(isOpen);
+
+  // Past a fixed deadline first (the only red), then what looks done, then suggested dates that
+  // slipped, then Catch up (suggested dates that had passed before the tasks were added), then one
+  // group per month.
   type Section = { key: string; title: string; note?: string; tasks: SummaryTask[] };
   const sections: Section[] = [
-    { key: "overdue", title: "Overdue", tasks: groups.overdue },
-    { key: "pastSuggested", title: "Past suggested date", tasks: groups.pastSuggested },
+    { key: "overdue", title: "Overdue", tasks: groups.overdue.filter(isOpen) },
+    {
+      key: "looksDone",
+      title: "Looks done",
+      note: "Your plans say these are done. Mark each complete when you agree; nothing is ticked for you.",
+      tasks: looksDoneList,
+    },
+    {
+      key: "pastSuggested",
+      title: "Past suggested date",
+      tasks: groups.pastSuggested.filter(isOpen),
+    },
     {
       key: "catchUp",
       title: "Catch up",
       note: "Suggested dates that had already passed when these were added. Nothing here is late.",
-      tasks: groups.catchUp,
+      tasks: catchUp,
     },
-    ...groupByMonth(groups.upcoming).map((m): Section => ({
+    ...groupByMonth(groups.upcoming.filter(isOpen)).map((m): Section => ({
       key: `month-${m.key}`,
       title: m.label,
       tasks: m.tasks,
     })),
-    { key: "unscheduled", title: "No date yet", tasks: groups.unscheduled },
+    { key: "unscheduled", title: "No date yet", tasks: groups.unscheduled.filter(isOpen) },
   ].filter((section) => section.tasks.length > 0);
 
   return (
@@ -157,7 +181,9 @@ export default async function PlanPage({
                 <span data-testid="checklist-progress">
                   {done} of {total} done
                   {pastDate > 0 && ` · ${pastDate} past their date`}
-                  {groups.catchUp.length > 0 && ` · ${groups.catchUp.length} to catch up`}
+                  {looksDoneList.length > 0 &&
+                    ` · ${looksDoneList.length} ${looksDoneList.length === 1 ? "looks" : "look"} done`}
+                  {catchUp.length > 0 && ` · ${catchUp.length} to catch up`}
                 </span>
               ) : settings.date ? (
                 "Suggested task dates follow your wedding date."

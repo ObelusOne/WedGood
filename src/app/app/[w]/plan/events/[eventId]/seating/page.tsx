@@ -328,6 +328,19 @@ export default async function SeatingPage({
     )),
   ];
 
+  // With a plan to draw, the switch shares the zoom row inside the floor plan; otherwise it stands
+  // alone under the counts.
+  const floorShown = !showList && (plan.tables.length > 0 || data.elements.length > 0);
+  const viewSwitch = (
+    <SegmentedControl
+      label="Seating view"
+      segments={[
+        { href: seatingPath, label: "Floor plan", active: !showList },
+        { href: `${seatingPath}?view=list`, label: "List", active: showList },
+      ]}
+    />
+  );
+
   const tablesSection = (
     <section aria-labelledby="tables" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -367,13 +380,7 @@ export default async function SeatingPage({
           </p>
         )}
       </div>
-      <SegmentedControl
-        label="Seating view"
-        segments={[
-          { href: seatingPath, label: "Floor plan", active: !showList },
-          { href: `${seatingPath}?view=list`, label: "List", active: showList },
-        ]}
-      />
+      {!floorShown && viewSwitch}
       {plan.tables.length === 0 && (
         // "Add a table" above is the one way forward.
         <CollectionEmpty
@@ -384,9 +391,10 @@ export default async function SeatingPage({
           testId="tables-empty"
         />
       )}
-      {!showList && (plan.tables.length > 0 || data.elements.length > 0) && (
+      {floorShown && (
         <>
           <FloorPlan
+            viewSwitch={viewSwitch}
             workspaceId={wid}
             tables={floorNodes}
             elements={data.elements}

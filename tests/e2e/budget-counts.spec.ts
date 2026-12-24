@@ -131,15 +131,15 @@ test("a new per-guest cost counts the reception and follows replies; the guest t
   await expect(add).toBeHidden();
 
   // Three invited and still deciding: planning number 3.
-  await expect(page.getByText("$95 × 3 guests · Reception planning number")).toBeVisible();
-  await expect(figure(page, "Forecast")).toHaveText("$285");
+  await expect(page.getByText("$95.00 × 3 guests · Reception planning number")).toBeVisible();
+  await expect(figure(page, "Forecast")).toHaveText("$285.00");
 
   // Replies move the cost, with no edit to the budget.
   await f.reply(0, "accepted");
   await f.reply(1, "declined");
   await page.reload();
-  await expect(page.getByText("$95 × 2 guests · Reception planning number")).toBeVisible();
-  await expect(figure(page, "Forecast")).toHaveText("$190");
+  await expect(page.getByText("$95.00 × 2 guests · Reception planning number")).toBeVisible();
+  await expect(figure(page, "Forecast")).toHaveText("$190.00");
 
   // A cost that predates replies (no source sent) keeps counting the guest target: no change on upgrade.
   await rpc(
@@ -152,8 +152,8 @@ test("a new per-guest cost counts the reception and follows replies; the guest t
     }),
   );
   await page.reload();
-  await expect(page.getByText("$10 × 100 guests")).toBeVisible();
-  await expect(figure(page, "Forecast")).toHaveText("$1,190");
+  await expect(page.getByText("$10.00 × 100 guests")).toBeVisible();
+  await expect(figure(page, "Forecast")).toHaveText("$1,190.00");
   await expect(
     page.getByText(/Per-guest costs that count your guest target use 100/),
   ).toBeVisible();
@@ -166,8 +166,8 @@ test("a new per-guest cost counts the reception and follows replies; the guest t
   await edit.getByLabel(/^Which guest count/).selectOption("typed");
   await edit.getByLabel(/^How many guests/).fill("80");
   await edit.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByText("$95 × 80 guests · typed")).toBeVisible();
-  await expect(figure(page, "Forecast")).toHaveText("$8,600");
+  await expect(page.getByText("$95.00 × 80 guests · typed")).toBeVisible();
+  await expect(figure(page, "Forecast")).toHaveText("$8,600.00");
 });
 
 test("a planned attendance prices the cost before anyone replies, and replies are tracked against it", async ({
@@ -191,7 +191,7 @@ test("a planned attendance prices the cost before anyone replies, and replies ar
   // No plan yet: the cost follows replies (3 invited) and asks for a plan.
   await page.goto(`/app/${f.w}/plan/budget`);
   await expect(page.getByTestId("plan-tracking")).toContainText("No plan yet");
-  await expect(figure(page, "Forecast")).toHaveText("$285");
+  await expect(figure(page, "Forecast")).toHaveText("$285.00");
 
   // Set the plan on the event page: 120 expected guests.
   await page.goto(`/app/${f.w}/plan/events/${f.reception}`);
@@ -203,14 +203,14 @@ test("a planned attendance prices the cost before anyone replies, and replies ar
 
   // Three invited, nobody answered: priced at the plan, with the tally beside it.
   await page.goto(`/app/${f.w}/plan/budget`);
-  await expect(page.getByText("$95 × 120 guests · Reception plan")).toBeVisible();
-  await expect(figure(page, "Forecast")).toHaveText("$11,400");
+  await expect(page.getByText("$95.00 × 120 guests · Reception plan")).toBeVisible();
+  await expect(figure(page, "Forecast")).toHaveText("$11,400.00");
   await expect(page.getByTestId("plan-tracking")).toHaveText(
-    "Plan: 120 guests, $11,400. So far: 3 guests, 117 below plan (−$11,115).",
+    "Plan: 120 guests, $11,400.00. So far: 3 guests, 117 below plan (−$11,115.00).",
   );
   await page.getByText("How the forecast is built").click();
   await expect(page.getByTestId("plan-summary")).toContainText(
-    "$11,400 planned, $285 at today's replies ($11,115 below plan)",
+    "$11,400.00 planned, $285.00 at today's replies ($11,115.00 below plan)",
   );
 
   // Mark the invitations complete: the cost follows replies alone, and the plan is still there.
@@ -221,10 +221,10 @@ test("a planned attendance prices the cost before anyone replies, and replies ar
   await again.getByRole("button", { name: "Save event" }).click();
   await expect(page.getByRole("dialog", { name: "Edit event" })).toHaveCount(0);
   await page.goto(`/app/${f.w}/plan/budget`);
-  await expect(page.getByText("$95 × 3 guests · Reception planning number")).toBeVisible();
-  await expect(figure(page, "Forecast")).toHaveText("$285");
+  await expect(page.getByText("$95.00 × 3 guests · Reception planning number")).toBeVisible();
+  await expect(figure(page, "Forecast")).toHaveText("$285.00");
   await expect(page.getByTestId("plan-tracking")).toHaveText(
-    "Plan: 120 guests, $11,400. Replies: 3 guests, 117 below plan (−$11,115).",
+    "Plan: 120 guests, $11,400.00. Replies: 3 guests, 117 below plan (−$11,115.00).",
   );
 });
 
@@ -251,7 +251,7 @@ test("an event with nobody invited leaves the cost unknown, not zero", async ({ 
   await page.goto(`/app/${f.w}/plan/budget`);
   await expect(page.getByText("No one invited yet")).toBeVisible();
   await expect(page.getByText(/nobody is invited to Brunch yet/)).toBeVisible();
-  await expect(figure(page, "Forecast")).toHaveText("At least $0");
+  await expect(figure(page, "Forecast")).toHaveText("At least $0.00");
   await expect(page.getByText(/1 cost has no amount yet/)).toBeVisible();
 });
 
@@ -286,15 +286,15 @@ test("a viewer sees the cost follow replies but not the count, until the owner s
   await signInViaUi(page, viewer);
   await page.goto(`/app/${f.w}/plan/budget`);
   // The amount follows replies for everyone ...
-  await expect(figure(page, "Forecast")).toHaveText("$285");
+  await expect(figure(page, "Forecast")).toHaveText("$285.00");
   // ... but the count and its arithmetic are not shown.
-  await expect(page.getByText("$95 per guest, based on replies to Reception")).toBeVisible();
+  await expect(page.getByText("$95.00 per guest, based on replies to Reception")).toBeVisible();
   await expect(page.getByText(/× 3 guests/)).toHaveCount(0);
   await expect(page.getByText(/planning number/)).toHaveCount(0);
 
   await rpc(f.owner.client.rpc("set_share_guest_totals", { p_wedding: f.w, p_enabled: true }));
   await page.reload();
-  await expect(page.getByText("$95 × 3 guests · Reception planning number")).toBeVisible();
+  await expect(page.getByText("$95.00 × 3 guests · Reception planning number")).toBeVisible();
 });
 
 test("the cost form and list have no accessibility violations and do not overflow at 320 and 1280", async ({
@@ -461,7 +461,7 @@ test("the event page shows the costs it prices, follows replies, and leaves othe
   // The link goes to the budget, which shows the same figure.
   await card.getByRole("link", { name: /Open the budget/ }).click();
   await expect(page).toHaveURL(new RegExp(`/app/${f.w}/plan/budget$`));
-  await expect(page.getByText("$95 × 2 guests · Reception planning number")).toBeVisible();
+  await expect(page.getByText("$95.00 × 2 guests · Reception planning number")).toBeVisible();
 
   // An event nobody's cost counts says so, never a made-up figure. Brunch has nobody invited yet.
   await page.goto(`/app/${f.w}/plan/events/${brunch}/budget`);

@@ -17,12 +17,9 @@ export type CountContext = {
   eventNames: ReadonlyMap<string, string>;
   /** False for collaborators while the owner has not shared guest totals. */
   showCounts: boolean;
-  /** Whole amounts without ".00" (RF-07G). Off where figures sit in aligned columns or ledgers. */
-  wholeAmounts?: boolean;
 };
 
-const fmt = (ctx: Pick<CountContext, "currency" | "wholeAmounts">, n: number) =>
-  formatMinor(n, ctx.currency, "en-US", { wholeAmounts: ctx.wholeAmounts ?? false });
+const fmt = (ctx: Pick<CountContext, "currency">, n: number) => formatMinor(n, ctx.currency);
 
 const guests = (n: number) => `${n} ${n === 1 ? "guest" : "guests"}`;
 
@@ -31,14 +28,9 @@ function eventName(item: BudgetItem, ctx: CountContext): string {
 }
 
 /** The estimate for one cost as words. Unknown is never shown as zero. */
-export function itemAmountLabel(
-  item: BudgetItem,
-  figure: ItemFigure,
-  currency: string,
-  wholeAmounts = false,
-) {
+export function itemAmountLabel(item: BudgetItem, figure: ItemFigure, currency: string) {
   const e = figure.estimate;
-  if (e.state === "known") return formatMinor(e.amountMinor, currency, "en-US", { wholeAmounts });
+  if (e.state === "known") return formatMinor(e.amountMinor, currency);
   switch (e.reason) {
     case "no_amount":
       return "Not known yet";

@@ -12,7 +12,7 @@ import { paymentsDue } from "@/domain/ledger/payments-due";
 import { NextPayment, StandingFigures } from "@/features/budget/money-standing";
 import { scheduledPayments, unconfirmedCancellationHref } from "@/features/ledger/view";
 import { newItemDefaults, reservePercentText } from "@/domain/budget/input";
-import { formatMinorDisplay } from "@/domain/money/money";
+import { formatMinor } from "@/domain/money/money";
 import { minorToMajorInput } from "@/domain/wedding/settings";
 import {
   ArchiveCategoryForm,
@@ -65,8 +65,9 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
     shareGuestTotals: access.wedding.shareGuestTotals,
   });
   const cur = settings.baseCurrency;
-  // Whole amounts without ".00" in summaries and lists (RF-07G); the forms still take cents.
-  const money = (n: number) => formatMinorDisplay(n, cur);
+  // The Budget page keeps its cents (owner's decision, 2026-12-24, ADR-065 amended); Money and the
+  // Bookings cards drop ".00" on whole amounts (RF-07G).
+  const money = (n: number) => formatMinor(n, cur);
   const guests = settings.targetGuestCount;
   const s = summarizeBudgetInputs(inputs, settings);
   // Reply counts follow ADR-031 D2: the number and its arithmetic are for owner and partner, or for
@@ -76,7 +77,6 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
     currency: cur,
     eventNames: new Map(events.map((e) => [e.id, e.name])),
     showCounts: hasCapability(access, "guests.manage") || access.wedding.shareGuestTotals,
-    wholeAmounts: true,
   };
   const figures = new Map(s.items.map((f) => [f.itemId, f]));
   // Plan against replies across reply-based costs, for those who may see counts. Prices as entered.
@@ -470,7 +470,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
                         const amountText =
                           figure.committedMinor !== null
                             ? money(figure.committedMinor)
-                            : itemAmountLabel(item, figure, cur, true);
+                            : itemAmountLabel(item, figure, cur);
                         // A one-amount cost that no booking covers can be changed in place; a
                         // booked or calculated one keeps its tray (RF-07C).
                         const inlineEditable = canEdit && !booking && item.costMode === "fixed";

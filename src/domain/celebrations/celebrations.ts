@@ -41,6 +41,59 @@ export function replyMilestones(counts: { invited: number; replied: number }): {
   return out;
 }
 
+export type ReplyCounts = { invited: number; replied: number };
+
+/** localStorage key for the reply counts this browser last saw on Home, per wedding. */
+export const REPLY_COUNTS_STORAGE_KEY = "wg-reply-counts";
+
+/**
+ * The milestones reached since this browser last saw the wedding's counts (owner's decision,
+ * 2026-12-24). With no earlier counts there is nothing to compare, so nothing fires and the counts
+ * become the starting point: a wedding whose replies came in before celebrations shipped, or
+ * before this browser first opened Home, never replays them.
+ */
+export function newReplyMilestones(
+  before: ReplyCounts | null,
+  now: ReplyCounts,
+): { kind: CelebrationKind; key: string }[] {
+  if (!before) return [];
+  const reached = new Set(replyMilestones(before).map((m) => m.key));
+  return replyMilestones(now).filter((m) => !reached.has(m.key));
+}
+
+const MAX_WEDDINGS_REMEMBERED = 50;
+
+/** Reads the remembered counts from storage text; anything unexpected is left out. */
+export function parseReplyCounts(raw: string | null): Record<string, ReplyCounts> {
+  if (!raw) return {};
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+    const out: Record<string, ReplyCounts> = {};
+    for (const [id, c] of Object.entries(value)) {
+      if (!c || typeof c !== "object") continue;
+      const { invited, replied } = c as Record<string, unknown>;
+      if (Number.isInteger(invited) && Number.isInteger(replied)) {
+        out[id] = { invited: invited as number, replied: replied as number };
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** The remembered counts with this wedding's latest last, capped so the list never grows unbounded. */
+export function rememberReplyCounts(
+  all: Readonly<Record<string, ReplyCounts>>,
+  weddingId: string,
+  now: ReplyCounts,
+): Record<string, ReplyCounts> {
+  const entries = Object.entries(all).filter(([id]) => id !== weddingId);
+  entries.push([weddingId, { invited: now.invited, replied: now.replied }]);
+  return Object.fromEntries(entries.slice(-MAX_WEDDINGS_REMEMBERED));
+}
+
 const MAX_REMEMBERED = 200;
 
 /**
