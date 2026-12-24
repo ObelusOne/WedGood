@@ -1453,14 +1453,14 @@ isOneToOne: false
                   ]
                 },"seating_layouts": {
                   Row: {
-                    "allow_tentative": boolean,"created_at": string,"event_id": string,"finalized_at": string | null,"finalized_by": string | null,"finalized_revision": number | null,"id": string,"revision": number,"snapshot": Json | null,"updated_at": string,"version": number,"wedding_id": string
+                    "created_at": string,"event_id": string,"finalized_at": string | null,"finalized_by": string | null,"finalized_revision": number | null,"id": string,"revision": number,"snapshot": Json | null,"updated_at": string,"version": number,"wedding_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "allow_tentative"?: boolean,"created_at"?: string,"event_id": string,"finalized_at"?: string | null,"finalized_by"?: string | null,"finalized_revision"?: number | null,"id"?: string,"revision"?: number,"snapshot"?: Json | null,"updated_at"?: string,"version"?: number,"wedding_id": string
+                    "created_at"?: string,"event_id": string,"finalized_at"?: string | null,"finalized_by"?: string | null,"finalized_revision"?: number | null,"id"?: string,"revision"?: number,"snapshot"?: Json | null,"updated_at"?: string,"version"?: number,"wedding_id": string
                   }
                   Update: {
-                    "allow_tentative"?: boolean,"created_at"?: string,"event_id"?: string,"finalized_at"?: string | null,"finalized_by"?: string | null,"finalized_revision"?: number | null,"id"?: string,"revision"?: number,"snapshot"?: Json | null,"updated_at"?: string,"version"?: number,"wedding_id"?: string
+                    "created_at"?: string,"event_id"?: string,"finalized_at"?: string | null,"finalized_by"?: string | null,"finalized_revision"?: number | null,"id"?: string,"revision"?: number,"snapshot"?: Json | null,"updated_at"?: string,"version"?: number,"wedding_id"?: string
                   }
                   Relationships: [
                     {
@@ -1900,6 +1900,9 @@ isOneToOne: true
 "bulk_update_candidates":
 { Args: { "p_action": string,"p_items": Json,"p_kind": string,"p_value"?: string,"p_wedding": string }; Returns: Json
                            },
+"bulk_update_guests":
+{ Args: { "p_action": string,"p_event"?: string,"p_items": Json,"p_reason"?: string,"p_value"?: string,"p_wedding": string }; Returns: Json
+                           },
 "cancel_commitment":
 { Args: { "p_archive_costs"?: (string)[],"p_commitment": string,"p_expected_version": number,"p_owed_minor"?: number,"p_owed_unknown": boolean,"p_reason": string,"p_wedding": string }; Returns: undefined
                            },
@@ -1964,6 +1967,9 @@ isOneToOne: true
                            },
 "create_household":
 { Args: { "p_address": string,"p_name": string,"p_notes": string,"p_wedding": string }; Returns: string
+                           },
+"create_household_with_guests":
+{ Args: { "p_address": string,"p_guests": Json,"p_idempotency_key": string,"p_name": string,"p_notes": string,"p_wedding": string }; Returns: string
                            },
 "create_invitations":
 { Args: { "p_deadline"?: string,"p_event_id": string,"p_expires_at": string,"p_groups": Json,"p_idempotency_key": string,"p_plus_one_quota": number,"p_token_hashes": (string)[],"p_wedding": string }; Returns: {
@@ -2294,9 +2300,6 @@ isOneToOne: true
                            },
 "set_proposal_status":
 { Args: { "p_expected_version": number,"p_proposal": string,"p_status": string,"p_wedding": string }; Returns: number
-                           },
-"set_seating_tentative":
-{ Args: { "p_allow": boolean,"p_expected_version": number,"p_layout": string,"p_wedding": string }; Returns: undefined
                            },
 "set_share_guest_totals":
 { Args: { "p_enabled": boolean,"p_wedding": string }; Returns: boolean

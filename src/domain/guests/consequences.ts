@@ -159,7 +159,12 @@ export function guestConsequences(input: ConsequenceInput): Consequences {
 
   // Seating, in the live plan.
   if (layout) {
-    if (change.toStatus !== "accepted" && seat?.tentative) {
+    if (change.toStatus === "declined" && seat) {
+      updated.push({
+        id: "seat",
+        text: `${place(seat)} keeps them, marked declined. The chair stays taken until you move them.`,
+      });
+    } else if (change.toStatus !== "accepted" && seat?.tentative) {
       updated.push({
         id: "seat",
         text: `${place(seat)} is held for them until they answer.`,

@@ -40,7 +40,6 @@ describe("buildSeatingPlan", () => {
         { guestId: "di", tableId: "t1", tentative: true, seatNumber: null },
       ],
       meals,
-      allowTentative: true,
     });
     expect(plan.issues).toEqual([]);
     expect(plan.totals).toMatchObject({
@@ -69,7 +68,6 @@ describe("buildSeatingPlan", () => {
       tables,
       assignments: [{ guestId: "ada", tableId: "t2", tentative: false, seatNumber: null }],
       meals,
-      allowTentative: false,
     });
     const line = (id: string | null) => plan.meals.find((l) => l.mealOptionId === id)?.confirmed;
     expect(line("m1")).toBe(2);
@@ -85,7 +83,6 @@ describe("buildSeatingPlan", () => {
       tables,
       assignments: [],
       meals,
-      allowTentative: false,
     };
     const a = buildSeatingPlan(base);
     const b = buildSeatingPlan({
@@ -107,28 +104,71 @@ describe("buildSeatingPlan", () => {
       ],
       tables: [{ id: "t1", label: "Table 1", capacity: 1 }],
       assignments: [
-        { guestId: "ada", tableId: "t1", tentative: false, seatNumber: null },
+        // Ada declined, so her seat cannot be tentative.
+        { guestId: "ada", tableId: "t1", tentative: true, seatNumber: null },
         { guestId: "bo", tableId: "t1", tentative: false, seatNumber: null },
         { guestId: "bo", tableId: "t1", tentative: false, seatNumber: null },
         { guestId: "cy", tableId: "gone", tentative: false, seatNumber: null },
       ],
       meals,
-      allowTentative: false,
     });
     expect(plan.issues.length).toBeGreaterThanOrEqual(3);
   });
 
-  it("hides the waiting queue unless tentative seating is on", () => {
-    const input = {
+  it("queues waiting and declined guests apart, and never counts a declined guest as seated", () => {
+    const plan = buildSeatingPlan({
       guests,
-      members: [member("di", "pending")],
+      members: [
+        member("ada", "accepted", "m1"),
+        member("bo", "declined"),
+        member("cy", "declined"),
+        member("di", "pending"),
+        member("ed", "pending"),
+      ],
       tables,
-      assignments: [],
+      assignments: [
+        { guestId: "ada", tableId: "t1", tentative: false, seatNumber: 1 },
+        { guestId: "bo", tableId: "t1", tentative: false, seatNumber: 2 },
+        { guestId: "di", tableId: "t2", tentative: true, seatNumber: null },
+      ],
       meals,
-      allowTentative: false,
-    };
-    expect(buildSeatingPlan(input).waitingQueue).toEqual([]);
-    expect(buildSeatingPlan({ ...input, allowTentative: true }).waitingQueue).toHaveLength(1);
+    });
+    expect(plan.issues).toEqual([]);
+    expect(plan.queue).toEqual([]);
+    expect(plan.waitingQueue.map((g) => g.id)).toEqual(["ed"]);
+    expect(plan.declinedQueue.map((g) => g.id)).toEqual(["cy"]);
+    // Bo declined but keeps the chair: the table is full and Bo is not seated or attending.
+    expect(plan.tables[0]).toMatchObject({ used: 2, open: 0 });
+    expect(plan.tables[0]?.declined.map((g) => g.id)).toEqual(["bo"]);
+    expect(plan.tables[0]?.confirmed.map((g) => g.id)).toEqual(["ada"]);
+    expect(plan.tables[0]?.stats).toMatchObject({ accepted: 1, waiting: 0, declined: 1 });
+    expect(plan.tables[0]?.seats.map((x) => x.reply)).toEqual(["accepted", "declined"]);
+    expect(plan.totals).toMatchObject({
+      accepted: 1,
+      confirmedSeated: 1,
+      tentativeSeated: 1,
+      declinedSeated: 1,
+      unassignedAccepted: 0,
+      openSeats: 3,
+    });
+    // A declined guest never reaches a meal line, at the table or for the event.
+    const tableMeals = plan.tables[0]!.meals.reduce((n, l) => n + l.confirmed + l.tentative, 0);
+    expect(tableMeals).toBe(1);
+    expect(plan.meals.reduce((n, l) => n + l.confirmed, 0)).toBe(1);
+  });
+
+  it("flags a seat whose tentative flag disagrees with the answer", () => {
+    const plan = buildSeatingPlan({
+      guests,
+      members: [member("ada", "accepted"), member("bo", "pending")],
+      tables,
+      assignments: [
+        { guestId: "ada", tableId: "t2", tentative: true, seatNumber: null },
+        { guestId: "bo", tableId: "t2", tentative: false, seatNumber: null },
+      ],
+      meals,
+    });
+    expect(plan.issues).toHaveLength(2);
   });
 });
 

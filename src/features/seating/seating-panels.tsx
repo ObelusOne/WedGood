@@ -26,8 +26,8 @@ export function GuestFlags({ view }: { view: GuestView }) {
   return (
     <>
       {view.table?.captain && <Badge tone="ceremony">Captain</Badge>}
-      {view.table?.tentative && <Badge tone="pending">Waiting</Badge>}
-      {!view.table && view.status === "pending" && <Badge tone="pending">Waiting</Badge>}
+      {view.status === "pending" && <Badge tone="pending">Waiting</Badge>}
+      {view.status === "declined" && <Badge tone="neutral">Declined</Badge>}
       {info?.isPlusOne && <Badge>Plus-one</Badge>}
       {info?.ageGroup === "child" && <Badge>Child</Badge>}
       {info?.dietary && <Badge>Dietary</Badge>}
@@ -58,29 +58,26 @@ export function GuestPanel({
   base,
   view,
   tables,
-  allowTentative,
 }: {
   workspaceId: string;
   layoutId: string;
   base: string;
   view: GuestView;
   tables: TableChoice[];
-  allowTentative: boolean;
 }) {
   const info = view.info;
-  const seatable = (status: string) =>
-    status === "accepted" || (status === "pending" && allowTentative);
+  // Anyone invited can be seated (ADR-070). "Seat together" brings only companions who are coming
+  // or may come; a companion who declined is seated on their own if at all.
   const group = [
     { id: view.id, name: view.name },
-    ...view.companions.filter((c) => seatable(c.status)).map((c) => ({ id: c.id, name: c.name })),
+    ...view.companions
+      .filter((c) => c.status !== "declined")
+      .map((c) => ({ id: c.id, name: c.name })),
   ];
-  const canSeat = seatable(view.status);
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap gap-2">
-        <Badge tone={view.status === "accepted" ? "confirmed" : "pending"}>
-          {STATUS_TEXT[view.status]}
-        </Badge>
+        {view.status === "accepted" && <Badge tone="confirmed">{STATUS_TEXT.accepted}</Badge>}
         <GuestFlags view={view} />
       </div>
 
@@ -90,7 +87,9 @@ export function GuestPanel({
             <>
               {view.table.label}
               {view.table.seatNumber !== null && `, seat ${view.table.seatNumber}`}
-              {view.table.tentative && " (held until they answer)"}
+              {view.status === "pending" && " (held until they answer)"}
+              {view.status === "declined" &&
+                " (declined; the chair stays taken until you move them)"}
             </>
           ) : (
             "Not seated yet"
@@ -145,7 +144,7 @@ export function GuestPanel({
         </section>
       )}
 
-      {canSeat && tables.length > 0 && (
+      {tables.length > 0 && (
         <section aria-label="Seating" className="space-y-3">
           <h3 className="text-label-lg font-semibold">
             {view.table ? "Move or remove" : "Seat this guest"}
@@ -225,6 +224,7 @@ export function TablePanel({
         <Row label="Answers">
           {s.accepted} attending
           {s.waiting > 0 && `, ${s.waiting} waiting to answer`}
+          {s.declined > 0 && `, ${s.declined} declined`}
         </Row>
         {(s.plusOnes > 0 || s.children > 0) && (
           <Row label="Includes">
@@ -283,8 +283,9 @@ export function TablePanel({
             ? {
                 id: slot.occupant.guest.id,
                 name: slot.occupant.guest.name,
-                tentative: slot.occupant.tentative,
+                reply: slot.occupant.reply,
                 captain: slot.occupant.captain,
+                child: slot.occupant.info?.ageGroup === "child",
               }
             : null,
         }))}

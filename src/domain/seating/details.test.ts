@@ -59,7 +59,6 @@ describe("table details", () => {
       { guestId: "cy", tableId: "t1", tentative: true, seatNumber: 1 },
     ],
     meals,
-    allowTentative: true,
     info: details,
   });
 
@@ -69,6 +68,7 @@ describe("table details", () => {
     expect(t1.stats).toEqual({
       accepted: 2,
       waiting: 1,
+      declined: 0,
       plusOnes: 1,
       children: 1,
       dietary: 1,
@@ -100,7 +100,6 @@ describe("table details", () => {
         { guestId: "bo", tableId: "t1", tentative: false, seatNumber: null, isCaptain: true },
       ],
       meals,
-      allowTentative: false,
       info: details,
     });
     expect(bad.issues).toContain("Table 1 has more than one captain.");
@@ -122,22 +121,19 @@ describe("queue groups", () => {
   ];
   const base = { guests, members, tables, meals, info: details };
 
-  it("groups unseated guests by invitation and ignores single guests", () => {
-    const plan = buildSeatingPlan({ ...base, assignments: [], allowTentative: false });
+  it("groups unseated guests by invitation, waiting guests included, and ignores single guests", () => {
+    const plan = buildSeatingPlan({ ...base, assignments: [] });
     expect(plan.queueGroups).toHaveLength(1);
     expect(plan.queueGroups[0]).toMatchObject({ key: "i1", label: "The Examples" });
-    expect(plan.queueGroups[0]!.guests.map((g) => g.id)).toEqual(["ada", "bo"]);
+    expect(plan.queueGroups[0]!.guests.map((g) => g.id)).toEqual(["ada", "bo", "di"]);
   });
 
-  it("includes waiting guests only when tentative seating is on, and drops seated ones", () => {
-    const withTentative = buildSeatingPlan({ ...base, assignments: [], allowTentative: true });
-    expect(withTentative.queueGroups[0]!.guests.map((g) => g.id)).toEqual(["ada", "bo", "di"]);
+  it("includes waiting guests, and drops seated ones", () => {
     const oneSeated = buildSeatingPlan({
       ...base,
       assignments: [{ guestId: "ada", tableId: "t1", tentative: false, seatNumber: null }],
-      allowTentative: false,
     });
-    expect(oneSeated.queueGroups).toEqual([]);
+    expect(oneSeated.queueGroups[0]!.guests.map((g) => g.id)).toEqual(["bo", "di"]);
   });
 });
 
@@ -160,7 +156,6 @@ describe("guest views", () => {
       { guestId: "ada", tableId: "t1", tentative: false, seatNumber: 3, isCaptain: true },
     ],
     meals,
-    allowTentative: false,
     info: details,
   });
   const views = buildGuestViews({ plan, guests, members, info: details, meals });

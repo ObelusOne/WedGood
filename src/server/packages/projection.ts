@@ -222,6 +222,7 @@ export async function loadProjection(
           accepted: 0,
           confirmedSeated: 0,
           tentativeSeated: 0,
+          declinedSeated: 0,
           unassignedAccepted: 0,
           tables: [],
         });
@@ -233,7 +234,6 @@ export async function loadProjection(
         tables: data.tables,
         assignments: data.assignments,
         meals: data.meals,
-        allowTentative: data.layout.allowTentative,
       });
       seating.push({
         eventId: e.id,
@@ -242,12 +242,14 @@ export async function loadProjection(
         accepted: plan.totals.accepted,
         confirmedSeated: plan.totals.confirmedSeated,
         tentativeSeated: plan.totals.tentativeSeated,
+        declinedSeated: plan.totals.declinedSeated,
         unassignedAccepted: plan.totals.unassignedAccepted,
         tables: plan.tables.map((t) => ({
           label: t.label,
           capacity: t.capacity,
           confirmed: t.confirmed.length,
           tentative: t.tentative.length,
+          declined: t.declined.length,
           open: t.open,
         })),
       });

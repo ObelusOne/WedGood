@@ -36,7 +36,6 @@ const base = {
     { id: "m1", name: "Salmon" },
     { id: "m2", name: "Risotto" },
   ],
-  allowTentative: true,
   includeMeals: true,
 };
 
@@ -107,5 +106,36 @@ describe("buildPrintModel", () => {
     const empty = buildPrintModel({ ...base, tables: [], assignments: [] });
     expect(empty.tables).toEqual([]);
     expect(empty.cards).toEqual([]);
+  });
+});
+
+describe("buildPrintModel with a declined guest still seated (ADR-070)", () => {
+  const m = buildPrintModel({
+    ...base,
+    members: [
+      ...base.members.filter((x) => x.guestId !== "g5"),
+      { guestId: "g5", status: "declined" as const, mealOptionId: null },
+    ],
+    assignments: [
+      ...base.assignments,
+      { guestId: "g5", tableId: "t2", tentative: false, seatNumber: 4 },
+    ],
+  });
+
+  it("lists them at their table, marked, with no meal", () => {
+    const line = m.tables[0]?.guests.find((g) => g.name === "Eli Loose");
+    expect(line).toEqual({
+      name: "Eli Loose",
+      seat: 4,
+      tentative: false,
+      declined: true,
+      meal: null,
+    });
+    expect(m.declinedCount).toBe(1);
+  });
+
+  it("gives them no escort card and does not list them as unseated", () => {
+    expect(m.cards.map((c) => c.name)).not.toContain("Eli Loose");
+    expect(m.unseated).not.toContain("Eli Loose");
   });
 });

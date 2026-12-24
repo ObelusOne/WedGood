@@ -231,12 +231,12 @@ test("a late decline lists every consequence on the guest page", async ({ browse
     "Planning number: 1 fewer, 1 now.",
     "Fish: 1 fewer, 1 now.",
     "Per-guest estimates that count this event follow the new number: Catering.",
-    `Seat ${f.boSeat} at Table 6 in the finalized plan is free again in the live plan.`,
+    // ADR-070: the decline keeps Bo's seat, so nothing is released and Needs attention gains nothing.
+    `Seat ${f.boSeat} at Table 6 keeps them, marked declined. The chair stays taken until you move them.`,
   ]);
   const review = card.getByTestId("consequences-review");
   await expect(review.getByRole("listitem")).toHaveText([
     `The finalized seating plan (version ${f.finalized}) is out of date. Finalize it again before you print or share it. Open seating`,
-    "Needs attention has an open “seats released” item for this event. Open Needs attention",
     "The caterer was told 2; 1 is attending now, 1 fewer. Check whether the count can still go down. Open the event",
   ]);
   await expect(card.getByTestId("consequences-unchanged").getByRole("listitem")).toHaveText([

@@ -18,6 +18,8 @@ export type TableCard = {
   full: boolean;
   attending: number;
   waiting: number;
+  /** Declined guests still at the table, holding a chair. */
+  declined: number;
   plusOnes: number;
   children: number;
   /** Guests at the table with a dietary note / an access note (the text itself is in the tray). */
@@ -41,6 +43,7 @@ export function tableCard(table: TablePlan): TableCard {
     full: table.open === 0 && table.capacity > 0,
     attending: s.accepted,
     waiting: s.waiting,
+    declined: s.declined,
     plusOnes: s.plusOnes,
     children: s.children,
     dietary: s.dietary,
@@ -59,6 +62,8 @@ export type SeatCardGuest = {
   initials: string;
   /** Waiting to answer, so the seat is held until they do. */
   held: boolean;
+  /** Said no but still at the table, holding the chair until moved. */
+  declined: boolean;
   captain: boolean;
   plusOne: boolean;
   /** For a plus-one: who they came with. */
@@ -89,12 +94,18 @@ export function seatCards(table: TablePlan, views: ReadonlyMap<string, GuestView
     const info = view?.info ?? occupant.info;
     return {
       ...base,
-      state: occupant.tentative ? "waiting" : "seated",
+      state:
+        occupant.reply === "declined"
+          ? "declined"
+          : occupant.reply === "pending"
+            ? "waiting"
+            : "seated",
       guest: {
         id: occupant.guest.id,
         name: occupant.guest.name,
         initials: initials(occupant.guest.name),
-        held: occupant.tentative,
+        held: occupant.reply === "pending",
+        declined: occupant.reply === "declined",
         captain: occupant.captain,
         plusOne: info?.isPlusOne ?? false,
         plusOneOf: info?.isPlusOne ? info.hostNames : [],
@@ -111,7 +122,8 @@ export function seatCards(table: TablePlan, views: ReadonlyMap<string, GuestView
 /** The words a screen reader and the hover label use for one seat. */
 export function seatLabel(card: Pick<SeatCard, "seat" | "tableLabel" | "guest">): string {
   if (!card.guest) return `${card.tableLabel}, seat ${card.seat}, empty`;
-  return `${card.tableLabel}, seat ${card.seat}, ${card.guest.name}${
-    card.guest.held ? ", waiting to answer" : ""
-  }${card.guest.captain ? ", captain" : ""}`;
+  const g = card.guest;
+  return `${card.tableLabel}, seat ${card.seat}, ${g.name}${g.held ? ", waiting to answer" : ""}${
+    g.declined ? ", declined" : ""
+  }${g.captain ? ", captain" : ""}${g.child ? ", child" : ""}`;
 }

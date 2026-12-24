@@ -11,7 +11,7 @@ const base: OverrideImpactInput = {
     { id: "beef", name: "Beef", active: true, count: 4 },
   ],
   seat: { tableLabel: "Table 6", seatNumber: 4, tentative: false },
-  layout: { allowTentative: false, snapshot: "current" },
+  layout: { snapshot: "current" },
   lockedCount: 96,
 };
 const run = (patch: Partial<OverrideImpactInput>) => overrideImpact({ ...base, ...patch });
@@ -33,10 +33,12 @@ describe("overrideImpact", () => {
     expect(r.to).toEqual({ status: "declined", mealOptionId: null });
   });
 
-  it("lists every effect of declining a seated guest on a finalized plan", () => {
+  it("lists every effect of declining a seated guest on a finalized plan, who keeps the seat", () => {
     const r = run({ to: { status: "declined", mealOptionId: null } });
-    expect(ids(r)).toEqual(["seat", "plan", "attention", "attending", "caterer", "meals"]);
-    expect(text(r, "seat")).toBe("Releases seat 4 at Table 6.");
+    expect(ids(r)).toEqual(["seat", "plan", "attending", "caterer", "meals"]);
+    expect(text(r, "seat")).toBe(
+      "Keeps seat 4 at Table 6, marked declined. The chair stays taken until you move them.",
+    );
     expect(r.items.find((i) => i.id === "seat")?.tone).toBe("warning");
     expect(text(r, "attending")).toBe("Attending goes from 96 to 95.");
     expect(text(r, "caterer")).toBe(
@@ -51,13 +53,14 @@ describe("overrideImpact", () => {
       to: { status: "declined", mealOptionId: null },
       seat: { tableLabel: "Table 2", seatNumber: null, tentative: false },
     });
-    expect(text(r, "seat")).toBe("Releases their place at Table 2.");
+    expect(text(r, "seat")).toBe(
+      "Keeps their place at Table 2, marked declined. The chair stays taken until you move them.",
+    );
   });
 
-  it("releases on waiting when the plan does not hold seats, and keeps it held when it does", () => {
+  it("keeps the seat held on waiting, and never adds a released-seats item", () => {
     const to = { status: "pending", mealOptionId: null } as const;
-    expect(text(run({ to }), "seat")).toBe("Releases seat 4 at Table 6.");
-    const held = run({ to, layout: { allowTentative: true, snapshot: "none" } });
+    const held = run({ to, layout: { snapshot: "none" } });
     expect(text(held, "seat")).toBe("Keeps seat 4 at Table 6 for them, held until they answer.");
     expect(held.items.find((i) => i.id === "seat")?.tone).toBe("info");
     expect(ids(held)).not.toContain("attention");
@@ -70,9 +73,9 @@ describe("overrideImpact", () => {
       from,
       to,
       seat: { tableLabel: "Table 6", seatNumber: 4, tentative: true },
-      layout: { allowTentative: true, snapshot: "stale" },
+      layout: { snapshot: "stale" },
     });
-    expect(text(held, "seat")).toBe("Confirms the seat held for them (seat 4 at Table 6).");
+    expect(text(held, "seat")).toBe("Confirms seat 4 at Table 6.");
     expect(ids(held)).not.toContain("plan");
     const queued = run({ from, to, seat: null });
     expect(text(queued, "seat")).toBe(

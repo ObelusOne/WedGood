@@ -5,15 +5,18 @@
  *
  * Definitions:
  *  - accepted: active, non-archived guests whose answer for this event is "accepted".
- *  - confirmed seated: assignments with tentative = false. Tentative seats (pending guests, only when
- *    the layout allows it) occupy capacity but are never counted as confirmed.
+ *  - Any guest invited to the event can be seated (ADR-070). A seat's reply is the guest's answer:
+ *    confirmed (accepted), tentative (hasn't answered) or declined. All three hold a chair, so
+ *    capacity counts them all; only confirmed seats count as seated, and declined guests are never
+ *    in meal totals.
  *  - unassigned accepted = accepted - confirmed seated.
  */
 
 export type PlanGuest = { id: string; name: string };
+export type Reply = "pending" | "accepted" | "declined";
 export type PlanMember = {
   guestId: string;
-  status: "pending" | "accepted" | "declined";
+  status: Reply;
   mealOptionId: string | null;
 };
 export type TableShape = "round" | "rectangle";
@@ -56,8 +59,10 @@ export type MealLine = {
 
 export type TableSeat = {
   guest: PlanGuest;
-  /** True while the guest hasn't answered (only possible when tentative seating is on). */
+  /** True while the guest hasn't answered. */
   tentative: boolean;
+  /** The guest's answer for this event. A declined guest keeps the chair until moved. */
+  reply: Reply;
   seatNumber: number | null;
   captain: boolean;
   info: GuestInfo | null;
@@ -68,6 +73,8 @@ export type TableStats = {
   accepted: number;
   /** Guests at the table still waiting to answer. */
   waiting: number;
+  /** Guests at the table who have said no; they still hold their chair. */
+  declined: number;
   plusOnes: number;
   children: number;
   dietary: number;
@@ -83,6 +90,7 @@ export type TablePlan = {
   captainId: string | null;
   confirmed: PlanGuest[];
   tentative: PlanGuest[];
+  declined: PlanGuest[];
   /** Everyone at the table with their details, in seat-number then name order. */
   seats: TableSeat[];
   stats: TableStats;
@@ -98,14 +106,18 @@ export type SeatingPlan = {
   tables: TablePlan[];
   /** Accepted guests with no seat, by name. */
   queue: PlanGuest[];
-  /** Waiting guests with no seat; only meaningful when tentative seating is on. */
+  /** Guests who haven't answered and have no seat. They can be seated, tentatively. */
   waitingQueue: PlanGuest[];
-  /** Unseated guests who can be seated now, grouped by invitation; only groups of two or more. */
+  /** Guests who declined and have no seat. They can still be seated by hand. */
+  declinedQueue: PlanGuest[];
+  /** Unseated guests who accepted or haven't answered, grouped by invitation; groups of two or more. */
   queueGroups: QueueGroup[];
   totals: {
     accepted: number;
     confirmedSeated: number;
     tentativeSeated: number;
+    /** Declined guests still at a table. They take a chair but are not seated guests. */
+    declinedSeated: number;
     unassignedAccepted: number;
     capacity: number;
     openSeats: number;
@@ -129,7 +141,6 @@ export function buildSeatingPlan(input: {
   tables: readonly PlanTable[];
   assignments: readonly PlanAssignment[];
   meals: readonly PlanMeal[];
-  allowTentative: boolean;
   info?: readonly GuestInfo[];
 }): SeatingPlan {
   const issues: string[] = [];
@@ -195,10 +206,12 @@ export function buildSeatingPlan(input: {
     const lines = emptyLines();
     const confirmed: PlanGuest[] = [];
     const tentative: PlanGuest[] = [];
+    const declined: PlanGuest[] = [];
     const seats: TableSeat[] = [];
     const stats: TableStats = {
       accepted: 0,
       waiting: 0,
+      declined: 0,
       plusOnes: 0,
       children: 0,
       dietary: 0,
@@ -208,20 +221,23 @@ export function buildSeatingPlan(input: {
     for (const a of rows) {
       const guest = guestById.get(a.guestId);
       const status = memberByGuest.get(a.guestId)?.status;
-      if (!guest || (a.tentative ? status !== "pending" : status !== "accepted")) {
+      if (!guest || status === undefined || a.tentative !== (status === "pending")) {
         issues.push(`A seated guest at ${t.label} no longer has a matching answer.`);
         continue;
       }
-      const line = lines.get(mealOf(a.guestId))!;
       const detail = infoByGuest.get(a.guestId) ?? null;
-      if (a.tentative) {
+      if (status === "pending") {
         tentative.push(guest);
-        line.tentative += 1;
+        lines.get(mealOf(a.guestId))!.tentative += 1;
         stats.waiting += 1;
-      } else {
+      } else if (status === "accepted") {
         confirmed.push(guest);
-        line.confirmed += 1;
+        lines.get(mealOf(a.guestId))!.confirmed += 1;
         stats.accepted += 1;
+      } else {
+        // Declined: keeps the chair, never a meal.
+        declined.push(guest);
+        stats.declined += 1;
       }
       if (detail?.isPlusOne) stats.plusOnes += 1;
       if (detail?.ageGroup === "child") stats.children += 1;
@@ -234,6 +250,7 @@ export function buildSeatingPlan(input: {
       seats.push({
         guest,
         tentative: a.tentative,
+        reply: status,
         seatNumber: a.seatNumber,
         captain: a.isCaptain === true,
         info: detail,
@@ -241,8 +258,9 @@ export function buildSeatingPlan(input: {
     }
     confirmed.sort(byName);
     tentative.sort(byName);
+    declined.sort(byName);
     seats.sort((a, b) => (a.seatNumber ?? 999) - (b.seatNumber ?? 999) || byName(a.guest, b.guest));
-    const used = confirmed.length + tentative.length;
+    const used = confirmed.length + tentative.length + declined.length;
     if (used > t.capacity) issues.push(`${t.label} has more guests than seats.`);
     return {
       id: t.id,
@@ -253,6 +271,7 @@ export function buildSeatingPlan(input: {
       captainId,
       confirmed,
       tentative,
+      declined,
       seats,
       stats,
       used,
@@ -262,13 +281,14 @@ export function buildSeatingPlan(input: {
   });
 
   const queue = accepted.filter((g) => !seatedIds.has(g.id)).sort(byName);
-  const waitingQueue = input.allowTentative
-    ? input.members
-        .filter((m) => m.status === "pending" && !seatedIds.has(m.guestId))
-        .map((m) => guestById.get(m.guestId))
-        .filter((g): g is PlanGuest => g !== undefined)
-        .sort(byName)
-    : [];
+  const unseatedWith = (status: Reply) =>
+    input.members
+      .filter((m) => m.status === status && !seatedIds.has(m.guestId))
+      .map((m) => guestById.get(m.guestId))
+      .filter((g): g is PlanGuest => g !== undefined)
+      .sort(byName);
+  const waitingQueue = unseatedWith("pending");
+  const declinedQueue = unseatedWith("declined");
 
   const seatable = [...queue, ...waitingQueue];
   const groupMap = new Map<string, QueueGroup>();
@@ -290,17 +310,20 @@ export function buildSeatingPlan(input: {
 
   const confirmedSeated = tables.reduce((n, t) => n + t.confirmed.length, 0);
   const tentativeSeated = tables.reduce((n, t) => n + t.tentative.length, 0);
+  const declinedSeated = tables.reduce((n, t) => n + t.declined.length, 0);
   const capacity = tables.reduce((n, t) => n + t.capacity, 0);
 
   return {
     tables,
     queue,
     waitingQueue,
+    declinedQueue,
     queueGroups,
     totals: {
       accepted: accepted.length,
       confirmedSeated,
       tentativeSeated,
+      declinedSeated,
       unassignedAccepted: queue.length,
       capacity,
       openSeats: tables.reduce((n, t) => n + t.open, 0),

@@ -76,6 +76,9 @@ export type GuestReply = {
   isPlusOne: boolean;
   /** The chosen meal's name, for attending guests only. */
   meal: string | null;
+  /** The stored status and meal, as bulk changes send them back to be checked (ADR-071). */
+  status: RsvpStatus;
+  mealOptionId: string | null;
   seat: { tableLabel: string; seatNumber: number | null; tentative: boolean } | null;
 };
 
@@ -83,6 +86,8 @@ export type GuestReplies = {
   byGuest: ReadonlyMap<string, GuestReply>;
   /** True when the event offers meal choices, or someone already chose one. */
   asksMeal: boolean;
+  /** The event's meal options, offered ones and withdrawn ones. */
+  mealOptions: readonly ReplyMealOption[];
 };
 
 /** Mirrors the SQL: open while the link has not expired and the reply date has not passed. */
@@ -123,14 +128,19 @@ export function buildGuestReplies(input: ReplyInput): GuestReplies {
         answer === "yes" && m.mealOptionId !== null
           ? (meals.get(m.mealOptionId)?.name ?? "Unknown meal")
           : null,
-      // Declines lose their seat in the database; a stale row would still not be shown as a seat.
-      seat:
-        seat && answer !== "no"
-          ? { tableLabel: seat.tableLabel, seatNumber: seat.seatNumber, tentative: seat.tentative }
-          : null,
+      status: m.status,
+      mealOptionId: m.mealOptionId,
+      // A decline keeps its seat (ADR-070); the answer column already says "no".
+      seat: seat
+        ? { tableLabel: seat.tableLabel, seatNumber: seat.seatNumber, tentative: seat.tentative }
+        : null,
     });
   }
-  return { byGuest, asksMeal: mealChosen || input.mealOptions.some((o) => o.active) };
+  return {
+    byGuest,
+    asksMeal: mealChosen || input.mealOptions.some((o) => o.active),
+    mealOptions: input.mealOptions,
+  };
 }
 
 export function answerOf(reply: GuestReply | undefined): ReplyAnswer {

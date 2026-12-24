@@ -128,6 +128,26 @@ const respond = (f: Fixture, i: number, status: "accepted" | "declined" | "pendi
     }),
   );
 
+/**
+ * Releases guest i's seat by archiving them. A decline no longer releases a seat (ADR-070), so the
+ * release tests use archiving, which still does.
+ */
+async function release(f: Fixture, i: number) {
+  const version = await withSuperuser(
+    async (db) =>
+      (await db.query("select version from public.guests where id = $1", [f.guests[i]!])).rows[0]
+        .version as number,
+  );
+  await ok(
+    owner.client.rpc("set_guest_archived", {
+      p_wedding: f.w,
+      p_guest_id: f.guests[i]!,
+      p_expected_version: version,
+      p_archived: true,
+    }),
+  );
+}
+
 /** Everyone accepts and takes a seat, then the plan is finalized. */
 async function seatAndFinalize(f: Fixture) {
   for (let i = 0; i < f.guests.length; i++) await respond(f, i, "accepted");
@@ -208,35 +228,37 @@ describe("seats released after finalizing", () => {
         p_table: f.table,
       }),
     );
-    await respond(f, 0, "declined");
+    await release(f, 0);
     expect(await items(f)).toEqual([]);
   });
 
-  it("makes one open item when a seated guest declines after finalizing, and adds to it, not a second", async () => {
+  it("makes one open item when a seat is released after finalizing, and adds to it, not a second", async () => {
     const f = await setup(4);
     await seatAndFinalize(f);
-    await respond(f, 0, "declined");
+    await release(f, 0);
     const one = await items(f);
     expect(one).toHaveLength(1);
     expect(one[0]).toMatchObject({ kind: "seats_released", status: "open", occurrences: 1 });
 
-    await respond(f, 1, "declined");
+    await release(f, 1);
     const two = await items(f);
     expect(two).toHaveLength(1);
     expect(two[0]).toMatchObject({ id: one[0]!.id, status: "open", occurrences: 2 });
   });
 
-  it("adds nothing on a retried reply or a no-op change", async () => {
+  it("adds nothing for a decline, a retried decline or a no-op change, since no seat is released", async () => {
     const f = await setup(3);
     await seatAndFinalize(f);
     await respond(f, 0, "declined");
     await respond(f, 0, "declined");
+    await respond(f, 1, "pending");
+    expect(await items(f)).toEqual([]);
+    await release(f, 2);
     await respond(f, 0, "declined");
-    expect((await items(f))[0]).toMatchObject({ occurrences: 1 });
-    expect((await items(f))[0]).toMatchObject({ occurrences: 1 });
+    expect(await items(f)).toMatchObject([{ occurrences: 1 }]);
   });
 
-  it("counts a guest who answers through their own link", async () => {
+  it("adds nothing when a guest declines through their own link, and keeps their seat", async () => {
     const f = await setup(3);
     await seatAndFinalize(f);
     const view = (await ok(
@@ -253,7 +275,17 @@ describe("seats released after finalizing", () => {
         p_responses: [{ memberId: f.members[0], status: "declined" }],
       }),
     );
-    expect(await items(f)).toMatchObject([{ status: "open", occurrences: 1 }]);
+    expect(await items(f)).toEqual([]);
+    const seat = await withSuperuser(
+      async (db) =>
+        (
+          await db.query(
+            "select tentative from public.seat_assignments where layout_id = $1 and guest_id = $2",
+            [f.layout, f.guests[0]],
+          )
+        ).rows,
+    );
+    expect(seat).toEqual([{ tentative: false }]);
   });
 
   it("counts every seat released by revoking an invitation", async () => {
@@ -277,7 +309,7 @@ describe("seats released after finalizing", () => {
   it("closes by itself when the plan is finalized again, and a later release starts a new item", async () => {
     const f = await setup(3);
     await seatAndFinalize(f);
-    await respond(f, 0, "declined");
+    await release(f, 0);
     await finalize(f);
     const after = await items(f);
     expect(after).toHaveLength(1);
@@ -287,7 +319,7 @@ describe("seats released after finalizing", () => {
       resolved_by: owner.id,
     });
 
-    await respond(f, 1, "declined");
+    await release(f, 1);
     const again = await items(f);
     expect(again.map((i) => [i.status, i.occurrences])).toEqual([
       ["refinalized", 1],
@@ -295,14 +327,10 @@ describe("seats released after finalizing", () => {
     ]);
   });
 
-  it("counts every release exactly once when three guests decline at the same time", async () => {
+  it("counts every release exactly once when three guests are archived at the same time", async () => {
     const f = await setup(4);
     await seatAndFinalize(f);
-    await Promise.all([
-      respond(f, 0, "declined"),
-      respond(f, 1, "declined"),
-      respond(f, 2, "declined"),
-    ]);
+    await Promise.all([release(f, 0), release(f, 1), release(f, 2)]);
     const rows = await items(f);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ status: "open", occurrences: 3 });
@@ -311,7 +339,7 @@ describe("seats released after finalizing", () => {
   it("keeps the database to one open item per event and kind", async () => {
     const f = await setup(2);
     await seatAndFinalize(f);
-    await respond(f, 0, "declined");
+    await release(f, 0);
     await expect(
       withSuperuser((db) =>
         db.query(
@@ -322,7 +350,7 @@ describe("seats released after finalizing", () => {
     ).rejects.toMatchObject({ code: "23505" });
   });
 
-  it("leaves seating exactly as it was before this feature: the seat is released and the plan is stale", async () => {
+  it("a decline keeps the seat and makes the plan stale (ADR-070)", async () => {
     const f = await setup(2);
     await seatAndFinalize(f);
     await respond(f, 0, "declined");
@@ -340,7 +368,7 @@ describe("seats released after finalizing", () => {
           )
         ).rows[0].n as number,
     );
-    expect(seats).toBe(1);
+    expect(seats).toBe(2);
   });
 });
 
@@ -348,7 +376,7 @@ describe("handle_attention_item", () => {
   it("marks it handled once, audits once and stores no names or numbers", async () => {
     const f = await setup(3);
     await seatAndFinalize(f);
-    await respond(f, 0, "declined");
+    await release(f, 0);
     const [item] = await items(f);
     await ok(owner.client.rpc("handle_attention_item", { p_wedding: f.w, p_item: item!.id }));
     await ok(owner.client.rpc("handle_attention_item", { p_wedding: f.w, p_item: item!.id }));
@@ -362,10 +390,10 @@ describe("handle_attention_item", () => {
   it("starts a new open item for the next release after one was handled", async () => {
     const f = await setup(3);
     await seatAndFinalize(f);
-    await respond(f, 0, "declined");
+    await release(f, 0);
     const [item] = await items(f);
     await ok(owner.client.rpc("handle_attention_item", { p_wedding: f.w, p_item: item!.id }));
-    await respond(f, 1, "declined");
+    await release(f, 1);
     expect((await items(f)).map((i) => [i.status, i.occurrences])).toEqual([
       ["handled", 1],
       ["open", 1],
@@ -375,7 +403,7 @@ describe("handle_attention_item", () => {
   it("is refused for editors, viewers, strangers, other weddings and anonymous callers", async () => {
     const f = await setup(2);
     await seatAndFinalize(f);
-    await respond(f, 0, "declined");
+    await release(f, 0);
     const [item] = await items(f);
     const editor = await addMember(f.w, "editor", "at-editor");
     const viewer = await addMember(f.w, "viewer", "at-viewer");
@@ -401,7 +429,7 @@ describe("handle_attention_item", () => {
   it("lets a partner mark it handled", async () => {
     const f = await setup(2);
     await seatAndFinalize(f);
-    await respond(f, 0, "declined");
+    await release(f, 0);
     const [item] = await items(f);
     const partner = await addMember(f.w, "partner", "at-partner");
     await ok(partner.client.rpc("handle_attention_item", { p_wedding: f.w, p_item: item!.id }));
@@ -413,7 +441,7 @@ describe("reading stored items", () => {
   it("is for owner and partner only; editors, viewers and strangers read nothing", async () => {
     const f = await setup(2);
     await seatAndFinalize(f);
-    await respond(f, 0, "declined");
+    await release(f, 0);
     const partner = await addMember(f.w, "partner", "at-partner-r");
     const editor = await addMember(f.w, "editor", "at-editor-r");
     const viewer = await addMember(f.w, "viewer", "at-viewer-r");
@@ -427,7 +455,7 @@ describe("reading stored items", () => {
   it("cannot be written directly by anyone signed in", async () => {
     const f = await setup(2);
     await seatAndFinalize(f);
-    await respond(f, 0, "declined");
+    await release(f, 0);
     const [item] = await items(f);
     const insert = await owner.client
       .from("attention_items")
@@ -447,7 +475,7 @@ describe("reading stored items", () => {
   it("goes away with the event", async () => {
     const f = await setup(2);
     await seatAndFinalize(f);
-    await respond(f, 0, "declined");
+    await release(f, 0);
     await withSuperuser((db) => db.query("delete from public.events where id = $1", [f.event]));
     expect(await items(f)).toEqual([]);
   });

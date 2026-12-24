@@ -9,7 +9,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 /**
  * "4 of 5 attending seated · 1 to seat · 1 open seat · 1 held for a guest who hasn't answered".
- * Tentative seats are named apart and never counted as seated. Zero optional parts are left out;
+ * Tentative and declined seats are named apart and never counted as seated. Zero optional parts are left out;
  * "to seat" and open seats are always shown, because a shortage is the comparison that matters.
  */
 export function seatingCountsLine(
@@ -20,6 +20,7 @@ export function seatingCountsLine(
     | "unassignedAccepted"
     | "openSeats"
     | "tentativeSeated"
+    | "declinedSeated"
     | "dietary"
     | "accessibility"
   >,
@@ -33,6 +34,11 @@ export function seatingCountsLine(
       ? t.tentativeSeated === 1
         ? "1 held for a guest who hasn't answered"
         : `${t.tentativeSeated} held for guests who haven't answered`
+      : null,
+    t.declinedSeated > 0
+      ? t.declinedSeated === 1
+        ? "1 seat still held by a guest who declined"
+        : `${t.declinedSeated} seats still held by guests who declined`
       : null,
     t.dietary > 0 ? plural(t.dietary, "dietary note", "dietary notes") : null,
     t.accessibility > 0 ? plural(t.accessibility, "access note", "access notes") : null,

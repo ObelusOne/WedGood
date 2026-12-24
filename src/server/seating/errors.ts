@@ -10,7 +10,7 @@ export function friendlySeatingError(error: { code?: string }): string {
     case "SE409":
       return "That table doesn't have room. Choose another table, add one, or make this one larger.";
     case "SE422":
-      return "That guest can't be seated right now. Only guests who are attending can be seated, and waiting guests only when tentative seating is on.";
+      return "That guest can't be seated here. Only guests invited to this event can be seated. Reload the page and try again.";
     case "SE404":
       return "One of those guests is no longer seated. Reload the page and try again.";
     case "23505":

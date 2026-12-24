@@ -26,7 +26,6 @@ export async function GET(
     tables: data.tables,
     assignments: data.assignments,
     meals: data.meals,
-    allowTentative: data.layout?.allowTentative ?? false,
   });
   const mealOf = new Map(data.members.map((m) => [m.guestId, m.mealOptionId]));
   const mealName = new Map(data.meals.map((m) => [m.id, m.name]));
@@ -44,6 +43,7 @@ export async function GET(
           ...plan.tables.flatMap((t) => [
             ...t.confirmed.map((g) => [t.label, g.name, "Seated", meal(g.id)]),
             ...t.tentative.map((g) => [t.label, g.name, "Tentative", meal(g.id)]),
+            ...t.declined.map((g) => [t.label, g.name, "Declined, still seated", ""]),
           ]),
           ...plan.queue.map((g) => ["", g.name, "Not seated yet", meal(g.id)]),
         ];

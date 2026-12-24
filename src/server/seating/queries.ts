@@ -15,7 +15,6 @@ import { createUserClient } from "@/server/supabase/server";
 
 export type SeatingLayoutRecord = {
   id: string;
-  allowTentative: boolean;
   revision: number;
   finalizedRevision: number | null;
   finalizedAt: string | null;
@@ -78,7 +77,7 @@ export async function loadSeating(
   const [layoutRes, memberRes, mealRes, inviteRes] = await Promise.all([
     supabase
       .from("seating_layouts")
-      .select("id, allow_tentative, revision, finalized_revision, finalized_at, snapshot, version")
+      .select("id, revision, finalized_revision, finalized_at, snapshot, version")
       .eq("wedding_id", workspaceId)
       .eq("event_id", eventId)
       .maybeSingle(),
@@ -242,7 +241,6 @@ export async function loadSeating(
     layout: layoutRow
       ? {
           id: layoutRow.id,
-          allowTentative: layoutRow.allow_tentative,
           revision: layoutRow.revision,
           finalizedRevision: layoutRow.finalized_revision,
           finalizedAt: layoutRow.finalized_at,
@@ -281,6 +279,7 @@ export type SeatingVersionSummary = {
   accepted: number;
   confirmedSeated: number;
   tentativeSeated: number;
+  declinedSeated: number;
 };
 
 /**
@@ -310,6 +309,7 @@ export async function loadSeatingVersions(
       accepted: plan?.accepted ?? 0,
       confirmedSeated: plan?.confirmedSeated ?? 0,
       tentativeSeated: plan?.tentativeSeated ?? 0,
+      declinedSeated: plan?.declinedSeated ?? 0,
     };
   });
 }

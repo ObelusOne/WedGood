@@ -8,13 +8,31 @@ describe("parseFrozenPlan", () => {
       accepted: 3,
       confirmedSeated: 2,
       tentativeSeated: 1,
+      declinedSeated: 1,
       tables: [
         {
           label: "A",
           capacity: 8,
           shape: "rectangle",
           notes: "Near the stage",
-          guests: [{ name: "Ada", tentative: false, seat: 2, captain: true, meal: "Fish" }],
+          guests: [
+            {
+              name: "Ada",
+              tentative: false,
+              seat: 2,
+              captain: true,
+              meal: "Fish",
+              reply: "accepted",
+            },
+            {
+              name: "Bo",
+              tentative: false,
+              seat: 3,
+              captain: false,
+              meal: null,
+              reply: "declined",
+            },
+          ],
         },
       ],
     });
@@ -23,13 +41,24 @@ describe("parseFrozenPlan", () => {
       accepted: 3,
       confirmedSeated: 2,
       tentativeSeated: 1,
+      declinedSeated: 1,
       tables: [
         {
           label: "A",
           capacity: 8,
           shape: "rectangle",
           notes: "Near the stage",
-          guests: [{ name: "Ada", tentative: false, seat: 2, captain: true, meal: "Fish" }],
+          guests: [
+            {
+              name: "Ada",
+              tentative: false,
+              declined: false,
+              seat: 2,
+              captain: true,
+              meal: "Fish",
+            },
+            { name: "Bo", tentative: false, declined: true, seat: 3, captain: false, meal: null },
+          ],
         },
       ],
     });
@@ -50,7 +79,13 @@ describe("parseFrozenPlan", () => {
       ],
     });
     expect(plan?.tables[0]).toMatchObject({ shape: "round", notes: null });
-    expect(plan?.tables[0]?.guests[0]).toMatchObject({ captain: false, seat: null, meal: null });
+    expect(plan?.tables[0]?.guests[0]).toMatchObject({
+      captain: false,
+      declined: false,
+      seat: null,
+      meal: null,
+    });
+    expect(plan?.declinedSeated).toBe(0);
   });
 
   it("returns null for something that is not a copy and ignores malformed rows", () => {

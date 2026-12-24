@@ -356,12 +356,9 @@ describe("assignment rules", () => {
     expect(await seatCount(f)).toBe(0);
   });
 
-  it("refuses waiting, declined, uninvited and archived guests", async () => {
+  it("refuses uninvited and archived guests (ADR-070: anyone invited can be seated)", async () => {
     const f = await setup(3);
     const t = await addTable(f, "A", 4);
-    expect((await assign(f, 0, t)).error?.code).toBe("SE422"); // waiting, tentative off
-    await ok(respond(f, 1, "declined"));
-    expect((await assign(f, 1, t)).error?.code).toBe("SE422");
     const loner = await ok(
       owner.client.rpc("create_guest", { p_wedding: f.w, p_guest: { name: "Uninvited Example" } }),
     );
@@ -390,21 +387,14 @@ describe("assignment rules", () => {
     expect(await seatCount(f)).toBe(0);
   });
 
-  it("seats waiting guests as tentative only when allowed, and keeps the two apart", async () => {
-    const f = await setup(2);
+  it("seats waiting, accepted and declined guests, marking only the waiting one tentative", async () => {
+    const f = await setup(3);
     const t = await addTable(f, "A", 4);
-    const ver = async () => (await layoutRow(f)).version as number;
-    await ok(
-      owner.client.rpc("set_seating_tentative", {
-        p_wedding: f.w,
-        p_layout: f.layout,
-        p_expected_version: await ver(),
-        p_allow: true,
-      }),
-    );
-    await ok(assign(f, 0, t));
+    await ok(assign(f, 0, t)); // waiting
     await accept(f, 1);
     await ok(assign(f, 1, t));
+    await ok(respond(f, 2, "declined"));
+    await ok(assign(f, 2, t));
     const rows = await withSuperuser(
       async (db) =>
         (
@@ -414,16 +404,8 @@ describe("assignment rules", () => {
           )
         ).rows,
     );
-    expect(rows.find((r) => r.guest_id === f.guests[0])!.tentative).toBe(true);
-    expect(rows.find((r) => r.guest_id === f.guests[1])!.tentative).toBe(false);
-    // Cannot turn it off while a tentative guest is seated.
-    const off = await owner.client.rpc("set_seating_tentative", {
-      p_wedding: f.w,
-      p_layout: f.layout,
-      p_expected_version: await ver(),
-      p_allow: false,
-    });
-    expect(off.error?.code).toBe("SE422");
+    const tentativeOf = (i: number) => rows.find((r) => r.guest_id === f.guests[i])!.tentative;
+    expect([tentativeOf(0), tentativeOf(1), tentativeOf(2)]).toEqual([true, false, false]);
     // Accepting confirms the tentative seat without moving them.
     await accept(f, 0);
     const after = await withSuperuser(
@@ -435,6 +417,27 @@ describe("assignment rules", () => {
         ).rows[0],
     );
     expect(after.tentative).toBe(false);
+    // The switch is gone.
+    const cols = await withSuperuser(
+      async (db) =>
+        (
+          await db.query(
+            "select 1 from information_schema.columns where table_name = 'seating_layouts' and column_name = 'allow_tentative'",
+          )
+        ).rowCount,
+    );
+    expect(cols).toBe(0);
+  });
+
+  it("a declined guest still holds their chair against capacity", async () => {
+    const f = await setup(2);
+    const t = await addTable(f, "A", 1);
+    await accept(f, 0);
+    await ok(assign(f, 0, t));
+    await ok(respond(f, 0, "declined"));
+    await accept(f, 1);
+    expect((await assign(f, 1, t)).error?.code).toBe("SE409");
+    expect(await seatCount(f, t)).toBe(1);
   });
 
   it("enforces numbered seats: unique per table and inside capacity", async () => {
@@ -473,19 +476,29 @@ describe("assignment rules", () => {
     expect(await seatCount(f, t)).toBe(3);
   });
 
-  it("a guest declining while being seated cannot end up seated", async () => {
+  it("a guest declining while being seated ends up seated once, marked by their answer", async () => {
     for (let round = 0; round < 3; round++) {
       const f = await setup(1);
       const t = await addTable(f, "A", 2);
       await accept(f, 0);
       await Promise.all([assign(f, 0, t), respond(f, 0, "declined")]);
-      expect(await seatCount(f)).toBe(0);
+      expect(await seatCount(f)).toBe(1);
+      const row = await withSuperuser(
+        async (db) =>
+          (
+            await db.query(
+              "select a.tentative, im.rsvp_status from public.seat_assignments a join public.invitation_members im on im.guest_id = a.guest_id and im.active where a.layout_id = $1",
+              [f.layout],
+            )
+          ).rows[0],
+      );
+      expect(row).toEqual({ tentative: false, rsvp_status: "declined" });
     }
   });
 });
 
 describe("RSVP changes act on seating", () => {
-  it("T11: a decline from the guest's own link unseats them and makes a finalized plan stale", async () => {
+  it("T11: a decline from the guest's own link keeps their seat and makes a finalized plan stale", async () => {
     const f = await setup(2);
     const t = await addTable(f, "A", 2);
     await accept(f, 0, f.meals[0]);
@@ -518,7 +531,7 @@ describe("RSVP changes act on seating", () => {
         p_responses: [{ memberId: f.members[0], status: "declined" }],
       }),
     );
-    expect(await seatCount(f)).toBe(1);
+    expect(await seatCount(f)).toBe(2);
     const after = await layoutRow(f);
     expect(after.revision).toBeGreaterThan(frozen.revision);
     expect(after.finalized_revision).toBe(frozen.revision); // stale
@@ -552,29 +565,17 @@ describe("RSVP changes act on seating", () => {
     expect((await layoutRow(f)).revision).toBe(b.revision);
   });
 
-  it("an owner reset to waiting removes a confirmed seat unless tentative seating is on", async () => {
-    const f = await setup(2);
+  it("an owner reset to waiting keeps the seat as tentative", async () => {
+    const f = await setup(1);
     const t = await addTable(f, "A", 4);
     await accept(f, 0);
     await ok(assign(f, 0, t));
     await ok(respond(f, 0, "pending"));
-    expect(await seatCount(f)).toBe(0);
-    await ok(
-      owner.client.rpc("set_seating_tentative", {
-        p_wedding: f.w,
-        p_layout: f.layout,
-        p_expected_version: (await layoutRow(f)).version,
-        p_allow: true,
-      }),
-    );
-    await accept(f, 1);
-    await ok(assign(f, 1, t));
-    await ok(respond(f, 1, "pending"));
     const row = await withSuperuser(
       async (db) =>
         (
           await db.query("select tentative from public.seat_assignments where guest_id = $1", [
-            f.guests[1]!,
+            f.guests[0]!,
           ])
         ).rows[0],
     );
@@ -619,6 +620,45 @@ describe("RSVP changes act on seating", () => {
 });
 
 describe("finalizing", () => {
+  it("records each guest's reply and counts declined seats apart, never as seated (ADR-070)", async () => {
+    const f = await setup(3);
+    const t = await addTable(f, "A", 4);
+    await accept(f, 0, f.meals[0]);
+    await ok(assign(f, 0, t, 1));
+    await accept(f, 1, f.meals[1]);
+    await ok(assign(f, 1, t, 2));
+    await ok(respond(f, 1, "declined"));
+    await ok(assign(f, 2, t, 3)); // still waiting
+    const before = await layoutRow(f);
+    await ok(
+      owner.client.rpc("finalize_seating_layout", {
+        p_wedding: f.w,
+        p_layout: f.layout,
+        p_expected_revision: before.revision,
+      }),
+    );
+    const snap = (await layoutRow(f)).snapshot as {
+      accepted: number;
+      confirmedSeated: number;
+      tentativeSeated: number;
+      declinedSeated: number;
+      tables: { guests: { name: string; reply: string; meal: string | null }[] }[];
+    };
+    expect(snap).toMatchObject({
+      accepted: 1,
+      confirmedSeated: 1,
+      tentativeSeated: 1,
+      declinedSeated: 1,
+    });
+    expect(snap.tables[0]!.guests.map((g) => [g.name, g.reply])).toEqual([
+      ["Guest 0 Example", "accepted"],
+      ["Guest 1 Example", "declined"],
+      ["Guest 2 Example", "pending"],
+    ]);
+    // The decline cleared the meal, so it never reaches the frozen meal list.
+    expect(snap.tables[0]!.guests[1]!.meal).toBeNull();
+  });
+
   it("refuses a stale revision and freezes a snapshot that later edits do not rewrite", async () => {
     const f = await setup(2);
     const t = await addTable(f, "A", 2);
@@ -739,7 +779,7 @@ describe("table captains", () => {
     ).rejects.toThrow(/seat_assignments_captain_uq|duplicate key/);
   });
 
-  it("clears automatically when the captain is unseated, moves, declines or the table is removed", async () => {
+  it("clears when the captain is unseated, moves, is archived or the table is removed, and stays on a decline", async () => {
     const f = await setup(4);
     const a = await addTable(f, "A", 4);
     const b = await addTable(f, "B", 4);
@@ -766,7 +806,21 @@ describe("table captains", () => {
 
     await ok(assign(f, 1, b));
     await ok(setCaptain(f, b, 1));
-    await ok(respond(f, 1, "declined"));
+    await ok(respond(f, 1, "declined")); // ADR-070: still seated, so still captain
+    expect(await captainOf(b)).toEqual([f.guests[1]]);
+    const gv = await withSuperuser(
+      async (db) =>
+        (await db.query("select version from public.guests where id = $1", [f.guests[1]!])).rows[0]
+          .version,
+    );
+    await ok(
+      owner.client.rpc("set_guest_archived", {
+        p_wedding: f.w,
+        p_guest_id: f.guests[1]!,
+        p_expected_version: gv,
+        p_archived: true,
+      }),
+    );
     expect(await captainOf(b)).toEqual([]);
 
     await ok(assign(f, 2, a));
@@ -942,33 +996,33 @@ describe("seating a household together", () => {
     expect(await ok(seatGroup(f, t, [0, 1, 2]))).toBe(0); // replay changes nothing
   });
 
-  it("is all or nothing when the table is too small or someone is not eligible", async () => {
+  it("is all or nothing when the table is too small or someone is not invited", async () => {
     const f = await setup(4);
     const t = await addTable(f, "A", 2);
     for (const i of [0, 1, 2]) await accept(f, i);
-    await ok(respond(f, 3, "declined"));
     expect((await seatGroup(f, t, [0, 1, 2])).error?.code).toBe("SE409");
     expect(await seatCount(f)).toBe(0);
-    expect((await seatGroup(f, t, [0, 3])).error?.code).toBe("SE422");
+    const loner = (await ok(
+      owner.client.rpc("create_guest", { p_wedding: f.w, p_guest: { name: "Uninvited Example" } }),
+    )) as string;
+    const r = await owner.client.rpc("assign_household_seats", {
+      p_wedding: f.w,
+      p_layout: f.layout,
+      p_table: t,
+      p_guests: [f.guests[0]!, loner],
+    });
+    expect(r.error?.code).toBe("SE422");
     expect(await seatCount(f)).toBe(0);
-    // Waiting guests need tentative seating.
-    await ok(respond(f, 2, "pending"));
-    expect((await seatGroup(f, t, [0, 2])).error?.code).toBe("SE422");
-    expect(await seatCount(f)).toBe(0);
+    // A declined guest can be seated with the group (ADR-070).
+    await ok(respond(f, 3, "declined"));
+    await ok(seatGroup(f, t, [0, 3]));
+    expect(await seatCount(f)).toBe(2);
   });
 
-  it("holds waiting guests as tentative when allowed, and clears a moved captain", async () => {
+  it("holds waiting guests as tentative, and clears a moved captain", async () => {
     const f = await setup(3);
     const a = await addTable(f, "A", 3);
     const b = await addTable(f, "B", 3);
-    await ok(
-      owner.client.rpc("set_seating_tentative", {
-        p_wedding: f.w,
-        p_layout: f.layout,
-        p_expected_version: (await layoutRow(f)).version,
-        p_allow: true,
-      }),
-    );
     await accept(f, 0);
     await accept(f, 1);
     await ok(assign(f, 0, a));
@@ -1447,14 +1501,6 @@ describe("numbered seats", () => {
   it("keeps a waiting guest tentative when swapped", async () => {
     const f = await setup(2);
     const a = await addTable(f, "A", 2);
-    await ok(
-      owner.client.rpc("set_seating_tentative", {
-        p_wedding: f.w,
-        p_layout: f.layout,
-        p_expected_version: (await layoutRow(f)).version,
-        p_allow: true,
-      }),
-    );
     await accept(f, 0);
     await ok(assign(f, 0, a, 1));
     await ok(assign(f, 1, a, 2)); // guest 1 is still waiting
@@ -1681,28 +1727,20 @@ describe("suggested seating", () => {
     expect(await seatCount(f)).toBe(1);
   });
 
-  it("counts people already at a table, and holds waiting guests tentatively only when allowed", async () => {
+  it("counts people already at a table, and holds waiting guests tentatively", async () => {
     const f = await setup(3);
     const a = await addTable(f, "A", 2);
     await accept(f, 0);
     await accept(f, 1);
     await ok(assign(f, 0, a));
     const rev = async () => (await layoutRow(f)).revision;
-    expect((await apply(f, await rev(), [place(f, a, [1, 2])])).error?.code).toBe("SE422"); // 2 is waiting
+    expect((await apply(f, await rev(), [place(f, a, [1, 2])])).error?.code).toBe("SE409"); // no room for both
     expect((await apply(f, await rev(), [place(f, a, [1])])).error).toBeNull();
     expect(await seatCount(f, a)).toBe(2);
 
     const g = await setup(2);
     const t = await addTable(g, "A", 2);
     await accept(g, 0);
-    await ok(
-      owner.client.rpc("set_seating_tentative", {
-        p_wedding: g.w,
-        p_layout: g.layout,
-        p_expected_version: (await layoutRow(g)).version,
-        p_allow: true,
-      }),
-    );
     await ok(apply(g, (await layoutRow(g)).revision, [place(g, t, [0, 1])]));
     const rows = await seated(g);
     expect(rows.find((r) => r.guest_id === g.guests[1])?.tentative).toBe(true);

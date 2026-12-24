@@ -64,8 +64,12 @@ describe("buildGuestReplies", () => {
       seatNumber: 4,
       tentative: false,
     });
-    // A decline never shows a meal or a seat.
-    expect(r.byGuest.get("bo")).toMatchObject({ answer: "no", meal: null, seat: null });
+    // A decline never shows a meal, but keeps and shows its seat (ADR-070).
+    expect(r.byGuest.get("bo")).toMatchObject({
+      answer: "no",
+      meal: null,
+      seat: { tableLabel: "Table 6", seatNumber: 5, tentative: false },
+    });
     expect(r.byGuest.get("cy")).toMatchObject({ answer: "waiting", replyClosed: false });
     expect(r.byGuest.has("old")).toBe(false);
     expect(matchesReply(r.byGuest.get("old"), "not_invited")).toBe(true);

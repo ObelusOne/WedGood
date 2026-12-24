@@ -281,10 +281,20 @@ describe("event_demand counts", () => {
     expect(d.seated_confirmed).toBe(seats);
     expect(d.yes - d.seated_confirmed).toBe(1);
 
-    // A seated guest who declines leaves both the seat and the attending count.
+    // A seated guest who declines keeps the seat (ADR-070) but leaves the attending and seated counts.
     await respond(f, 0, "declined");
     const after = (await demandOf(owner, f.w, f.event))!;
-    expect(after).toMatchObject({ yes: 1, seated_confirmed: 0 });
+    expect(after).toMatchObject({ yes: 1, seated_confirmed: 0, seated_tentative: 0 });
+    const kept = await withSuperuser(async (db) =>
+      Number(
+        (
+          await db.query("select count(*) n from public.seat_assignments where layout_id = $1", [
+            layout,
+          ])
+        ).rows[0].n,
+      ),
+    );
+    expect(kept).toBe(1);
   });
 
   it("stays consistent when a reply and a read happen together", async () => {

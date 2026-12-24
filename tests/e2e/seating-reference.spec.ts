@@ -59,7 +59,7 @@ const NAMES = [
 
 /**
  * Reception with Chicken and Vegetarian. Ada, Bo (Chicken), Cy (Vegetarian), Dee and Gus (no meal)
- * attending; Eve waiting; Fay declined. Tentative seating on. Table 1 seats 2 (Ada, Bo: full);
+ * attending; Eve waiting; Fay declined. Table 1 seats 2 (Ada, Bo: full);
  * Table 2 seats 4 (Cy, and Eve held tentatively). Dee and Gus still to seat. The caterer count is
  * locked at 6. The plan is finalized.
  */
@@ -137,12 +137,6 @@ async function setup(label: string) {
           )
         ).rows[0]!,
     );
-  await rpc("set_seating_tentative", {
-    p_wedding: w,
-    p_layout: layout,
-    p_expected_version: (await layoutRow()).version,
-    p_allow: true,
-  });
   const table = (label: string, capacity: number) =>
     rpc<string>("add_seating_table", {
       p_wedding: w,
@@ -269,7 +263,8 @@ test("phones lead with the queue and its table choice; wide screens pair it with
   await expect(page.getByTestId("seating-counts")).toHaveText(
     "4 of 5 attending seated · 1 to seat · 1 open seat · 1 held for a guest who hasn't answered",
   );
-  await expect(page.getByTestId("tentative-seating")).toContainText("Tentative seating: on");
+  // Fay declined: listed apart, folded, so she is seated only on purpose (ADR-070).
+  await expect(page.getByTestId("declined-queue")).toContainText("Declined (1)");
   await noOverflowAndAxe(page, "seat@390");
 
   // At 320×640 it follows the queue heading; once scrolled to, nothing covers it.
@@ -298,7 +293,7 @@ test("phones lead with the queue and its table choice; wide screens pair it with
   }
 });
 
-test("seat by keyboard, reassign, a decline frees the seat, a shortage shows above the queue, and re-finalizing clears the stale state", async ({
+test("seat by keyboard, reassign, a decline keeps the seat until removed, a shortage shows above the queue, and re-finalizing clears the stale state", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -324,16 +319,32 @@ test("seat by keyboard, reassign, a decline frees the seat, a shortage shows abo
     seatRow(page, "Gus Example").getByRole("option", { name: "Table 2 (1 open)" }),
   ).toBeEnabled();
 
-  // A decline releases Bo's seat at Table 1, and Gus can take it.
+  // Bo declines and keeps the seat at Table 1, marked; the table stays full until he is removed.
   await f.answer("Bo Example", "declined");
   await page.reload();
   await expect(page.getByTestId("seating-counts")).toContainText("3 of 4 attending seated");
+  await expect(page.getByTestId("seating-counts")).toContainText(
+    "1 seat still held by a guest who declined",
+  );
+  await expect(
+    seatRow(page, "Gus Example").getByRole("option", { name: "Table 1 (full)" }),
+  ).toBeDisabled();
+  await page.goto(`${path}?view=list`);
+  const boRow = page.getByRole("listitem").filter({
+    has: page.getByRole("button", { name: "Remove Bo Example from the table" }),
+  });
+  await expect(boRow.getByText("Declined", { exact: true })).toBeVisible();
+  await boRow.getByRole("button", { name: "Remove Bo Example from the table" }).click();
+  await expect(boRow).toHaveCount(0);
+  await page.goto(path);
   await seatRow(page, "Gus Example")
     .getByLabel("Table for Gus Example")
     .selectOption({ label: "Table 1 (1 open)" });
   await page.getByRole("button", { name: "Seat Gus Example" }).click();
   await expect(page.getByRole("heading", { name: "Guests to seat (0)" })).toBeVisible();
-  await expect(page.getByText("Everyone who is attending has a seat.")).toBeVisible();
+  await expect(
+    page.getByText("Everyone who is attending or hasn't answered has a seat."),
+  ).toBeVisible();
 
   // Reassign: Gus moves from Table 1 to Table 2 through the list view's guest tray.
   await page.goto(`${path}?view=list`);
@@ -376,6 +387,75 @@ test("seat by keyboard, reassign, a decline frees the seat, a shortage shows abo
   await expect(page.getByText(/The plan hasn.t changed since/)).toBeVisible();
   await expect(page.getByTestId("seating-status")).toHaveText("Finalized");
   await expect(page.getByRole("heading", { name: "Finalized versions (2)" })).toBeVisible();
+});
+
+test("a declined guest can be seated on purpose, and chips mark captains, children and declines", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const f = await setup("sref-marks");
+  // Ada is Table 1's captain; Cy is a child.
+  await withSuperuser((db) =>
+    db.query("update public.guests set age_group = 'child' where id = $1", [
+      f.guestId("Cy Example"),
+    ]),
+  );
+  const r = await f.owner.client.rpc("set_table_captain", {
+    p_wedding: f.w,
+    p_table: f.t1,
+    p_guest: f.guestId("Ada Example"),
+  });
+  expect(r.error).toBeNull();
+  await signInViaUi(page, f.owner);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const path = `/app/${f.w}/plan/events/${f.event}/seating`;
+  await page.goto(path);
+
+  // Seat Fay, who declined, from the folded Declined list.
+  const declined = page.getByTestId("declined-queue");
+  await declined.getByText("Declined (1)").click();
+  await declined.getByLabel("Table for Fay Example").selectOption({ label: "Table 2 (2 open)" });
+  await declined.getByRole("button", { name: "Seat Fay Example" }).click();
+  await expect(page.getByTestId("declined-queue")).toHaveCount(0);
+  await expect(page.getByTestId("seating-counts")).toContainText(
+    "1 seat still held by a guest who declined",
+  );
+  // She is not counted as seated or attending.
+  await expect(page.getByTestId("seating-counts")).toContainText("3 of 5 attending seated");
+
+  // Chips: a captain star, a child mark and a dotted declined chip, named in the key and in words.
+  const plan = page.getByTestId("seat-workspace");
+  await expect(plan.locator('[data-chip="declined"]')).toHaveCount(1);
+  await expect(plan.locator('[data-chip="declined"]')).toHaveAttribute(
+    "aria-label",
+    /Fay Example, declined$/,
+  );
+  await expect(plan.locator('[data-mark="captain"]')).toHaveCount(1);
+  await expect(plan.locator('[data-mark="child"]')).toHaveCount(1);
+  await expect(
+    plan.locator("[data-floor-seat]").filter({ has: page.locator('[data-mark="child"]') }),
+  ).toHaveAttribute("aria-label", /Cy Example, child$/);
+  const key = page.getByTestId("chip-key");
+  await expect(key).toContainText("Captain");
+  await expect(key).toContainText("Child");
+  await expect(key).toContainText("Declined, still holding a seat");
+  await noOverflowAndAxe(page, "marks@1280");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noOverflowAndAxe(page, "marks@390");
+
+  // The table tray's seat chips say the same, once the seats have numbers.
+  const numbered = await f.owner.client.rpc("number_table_seats", {
+    p_wedding: f.w,
+    p_table: f.t2,
+  });
+  expect(numbered.error).toBeNull();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${path}?view=list`);
+  await page.getByRole("button", { name: "Details and edit for Table 2" }).click();
+  const tray = page.getByRole("dialog", { name: "Table 2" });
+  await expect(tray.getByRole("button", { name: /Fay Example, declined/ })).toBeVisible();
+  await expect(tray.getByRole("button", { name: /Cy Example, child/ })).toBeVisible();
+  await expect(tray.getByText("1 attending, 1 waiting to answer, 1 declined")).toBeVisible();
 });
 
 test("live meal counts are told apart from the locked caterer count on every surface", async ({

@@ -1,12 +1,14 @@
 /**
  * Reads a finalized seating copy (REL-05). The copy is stored as jsonb written by the database at
- * finalization; older copies have fewer fields (no shape, notes or captain). Parsing is tolerant of
+ * finalization; older copies have fewer fields (no shape, notes, captain or reply). Parsing is tolerant of
  * missing fields and strict about types, so a page never renders something it did not expect.
  */
 
 export type FrozenGuest = {
   name: string;
   tentative: boolean;
+  /** Said no but still at the table when frozen (copies before ADR-070 never have this). */
+  declined: boolean;
   seat: number | null;
   captain: boolean;
   meal: string | null;
@@ -23,6 +25,7 @@ export type FrozenPlan = {
   accepted: number;
   confirmedSeated: number;
   tentativeSeated: number;
+  declinedSeated: number;
   tables: FrozenTable[];
 };
 
@@ -39,6 +42,7 @@ export function parseFrozenPlan(raw: unknown): FrozenPlan | null {
     accepted: num(raw.accepted),
     confirmedSeated: num(raw.confirmedSeated),
     tentativeSeated: num(raw.tentativeSeated),
+    declinedSeated: num(raw.declinedSeated),
     tables: tables.filter(isObject).map((t) => ({
       label: str(t.label) ?? "Table",
       capacity: num(t.capacity),
@@ -47,6 +51,7 @@ export function parseFrozenPlan(raw: unknown): FrozenPlan | null {
       guests: (Array.isArray(t.guests) ? t.guests : []).filter(isObject).map((g) => ({
         name: str(g.name) ?? "Guest",
         tentative: g.tentative === true,
+        declined: g.reply === "declined",
         seat: typeof g.seat === "number" ? g.seat : null,
         captain: g.captain === true,
         meal: str(g.meal),

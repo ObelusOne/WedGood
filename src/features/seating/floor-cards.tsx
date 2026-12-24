@@ -39,6 +39,7 @@ export function TableCardBody({ card, onEdit }: { card: TableCard; onEdit: () =>
           <Row label="Answers">
             {card.attending} attending
             {card.waiting > 0 && `, ${card.waiting} waiting to answer`}
+            {card.declined > 0 && `, ${card.declined} declined`}
           </Row>
         )}
         {card.captain && <Row label="Captain">{card.captain}</Row>}
@@ -77,17 +78,24 @@ export function SeatCardBody({
     <>
       {g ? (
         <>
-          {(g.captain || g.held || g.plusOne || g.child) && (
+          {(g.captain || g.held || g.declined || g.plusOne || g.child) && (
             <div className="flex flex-wrap gap-1.5">
               {g.captain && <Badge tone="ceremony">Captain</Badge>}
               {g.held && <Badge tone="pending">Waiting</Badge>}
+              {g.declined && <Badge tone="neutral">Declined</Badge>}
               {g.plusOne && <Badge>Plus-one</Badge>}
               {g.child && <Badge>Child</Badge>}
             </div>
           )}
           <Rows>
-            <Row label="Answer">{g.held ? "Hasn't answered yet; seat held" : "Attending"}</Row>
-            <Row label="Meal">{g.meal ?? "No choice yet"}</Row>
+            <Row label="Answer">
+              {g.held
+                ? "Hasn't answered yet; seat held"
+                : g.declined
+                  ? "Declined; still holding this seat until you move them"
+                  : "Attending"}
+            </Row>
+            {!g.declined && <Row label="Meal">{g.meal ?? "No choice yet"}</Row>}
             {g.plusOneOf.length > 0 && <Row label="With">{g.plusOneOf.join(", ")}</Row>}
             {g.household && <Row label="Household">{g.household}</Row>}
             {g.dietary && (

@@ -72,8 +72,9 @@ async function join(owner: TestUser, w: string, role: "viewer", label: string) {
 
 /**
  * A reception (capacity 2) with four invited guests, a locked caterer count of 3, a finalized
- * seating plan and a booked venue that no event uses. Then one waiting guest accepts and one
- * seated guest declines, so the list holds: over capacity, a guest without a seat, a seat that was
+ * seating plan and a booked venue that no event uses. Then one waiting guest accepts, one seated
+ * guest declines (keeping the seat, ADR-070) and a fifth guest, seated while waiting, is removed
+ * from the event, so the list holds: over capacity, a guest without a seat, a seat that was
  * released, and the unused venue.
  */
 async function setup(label: string) {
@@ -86,7 +87,7 @@ async function setup(label: string) {
     }),
   );
   const guests: string[] = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     guests.push(
       await rpc<string>(
         owner.client.rpc("create_guest", { p_wedding: w, p_guest: { name: `Guest ${i} Example` } }),
@@ -123,6 +124,27 @@ async function setup(label: string) {
       }),
     );
   for (const i of [0, 1, 2]) await answer(i, "accepted");
+  /** Removes guest i from the event, which releases their seat (a decline no longer does). */
+  const remove = async (i: number) => {
+    const member = members.find((m) => m.guest_id === guests[i])!.id;
+    const version = await withSuperuser(
+      async (db) =>
+        (
+          await db.query<{ version: number }>(
+            "select version from public.invitations where id = $1",
+            [created[0]!.o_invitation_id],
+          )
+        ).rows[0]!.version,
+    );
+    await rpc(
+      owner.client.rpc("remove_event_guest", {
+        p_wedding: w,
+        p_event: event,
+        p_member: member,
+        p_invitation_version: version,
+      }),
+    );
+  };
 
   // The caterer is told 3. Nobody has chosen a meal and there are none to choose.
   await rpc(
@@ -146,7 +168,7 @@ async function setup(label: string) {
       p_capacity: 8,
     }),
   );
-  for (const i of [0, 1, 2]) {
+  for (const i of [0, 1, 2, 4]) {
     await rpc(
       owner.client.rpc("assign_guest_seat", {
         p_wedding: w,
@@ -170,6 +192,7 @@ async function setup(label: string) {
   );
   await answer(3, "accepted");
   await answer(0, "declined");
+  await remove(4);
 
   // A booked venue that no event uses.
   const venue = await rpc<string>(
@@ -203,7 +226,7 @@ async function setup(label: string) {
       p_confirmed: true,
     }),
   );
-  return { owner, w, event, answer };
+  return { owner, w, event, answer, remove };
 }
 
 /** The kinds in the open list (not the hidden one), in the order shown. */
@@ -398,7 +421,7 @@ test("owner: the Details drawer shows the fix and the history, and acts from ins
   await expect(details).toBeFocused();
 
   // A second release adds to the same item and to its history.
-  await f.answer(1, "declined");
+  await f.remove(2);
   await page.reload();
   await page.getByRole("button", { name: /^Details: Reception: 2 seats were released/ }).click();
   const drawer2 = page.getByRole("dialog", { name: "Reception: 2 seats were released" });
@@ -411,6 +434,7 @@ test("owner: the Details drawer shows the fix and the history, and acts from ins
 
   // A computed item dismissed, then changed, says so in its history. Two attend now, so make the
   // room hold one, dismiss, then have the declined guest accept again (3 against 1).
+  // Attending now: guests 1 and 3 (0 declined, 2 removed).
   const version = await withSuperuser(
     async (db) =>
       (await db.query("select version from public.events where id = $1", [f.event])).rows[0]
@@ -431,7 +455,7 @@ test("owner: the Details drawer shows the fix and the history, and acts from ins
   await expect(page.getByTestId("attention-hidden-list")).toContainText(
     "more guests than the room",
   );
-  await f.answer(1, "accepted");
+  await f.answer(0, "accepted");
   await page.reload();
   await page
     .getByTestId("attention-list")

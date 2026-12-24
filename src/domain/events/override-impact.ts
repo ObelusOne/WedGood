@@ -2,10 +2,10 @@
  * What a planner's "Change an answer" would touch, before it is saved (UX-02). Pure.
  *
  * Mirrors the rules the database applies in `app_private.apply_member_response` and
- * `app_private.seating_on_member_change`: a meal only stays with an attending answer; attending
- * confirms a held seat; waiting keeps a seat as held only when the plan allows held seats; anything
- * else releases the seat. Every applied change bumps the plan's revision, so a finalized plan that
- * was current becomes out of date. The caterer's locked count never changes here.
+ * `app_private.seating_on_member_change`: a meal only stays with an attending answer. A guest who
+ * is still invited keeps their seat whatever they answer (ADR-070): attending confirms it, waiting
+ * holds it, declining marks it declined. Every applied change bumps the plan's revision, so a
+ * finalized plan that was current becomes out of date. The caterer's locked count never changes here.
  */
 import { guaranteeDrift } from "@/domain/events/guarantee";
 import type { RsvpStatus } from "@/domain/guests/rsvp";
@@ -27,7 +27,7 @@ export type OverrideImpactInput = {
   /** The guest's seat in this event's plan, if any. */
   seat: { tableLabel: string; seatNumber: number | null; tentative: boolean } | null;
   /** Null when the event has no seating plan yet. */
-  layout: { allowTentative: boolean; snapshot: SnapshotState } | null;
+  layout: { snapshot: SnapshotState } | null;
   /** The caterer count currently locked for the event, or null. */
   lockedCount: number | null;
 };
@@ -70,30 +70,25 @@ export function overrideImpact(input: OverrideImpactInput): OverrideImpact {
   const nowYes = to.status === "accepted";
   const { seat, layout } = input;
 
-  // Seating, by the same branches as seating_on_member_change.
-  let released = false;
+  // Seating, by the same branches as seating_on_member_change. Nobody loses a seat here.
   if (seat) {
-    const keepsHeld = to.status === "pending" && layout?.allowTentative === true;
-    if (to.status === "declined" || (to.status === "pending" && !keepsHeld)) {
-      released = true;
+    if (to.status === "declined" && from.status !== "declined") {
       items.push({
         id: "seat",
         tone: "warning",
-        text: seat.tentative
-          ? `Releases the seat held for them (${place(seat)}).`
-          : `Releases ${place(seat)}.`,
+        text: `Keeps ${place(seat)}, marked declined. The chair stays taken until you move them.`,
       });
-    } else if (keepsHeld && !seat.tentative) {
+    } else if (to.status === "pending" && from.status !== "pending") {
       items.push({
         id: "seat",
         tone: "info",
         text: `Keeps ${place(seat)} for them, held until they answer.`,
       });
-    } else if (nowYes && seat.tentative) {
+    } else if (nowYes && !wasYes) {
       items.push({
         id: "seat",
         tone: "info",
-        text: `Confirms the seat held for them (${place(seat)}).`,
+        text: `Confirms ${place(seat)}.`,
       });
     }
   } else if (layout && nowYes && !wasYes) {
@@ -109,13 +104,6 @@ export function overrideImpact(input: OverrideImpactInput): OverrideImpact {
       id: "plan",
       tone: "warning",
       text: "The finalized seating plan becomes out of date. Finalize it again before you print or share it.",
-    });
-  }
-  if (released && layout && layout.snapshot !== "none") {
-    items.push({
-      id: "attention",
-      tone: "info",
-      text: "Adds a “seats released” item to Needs attention.",
     });
   }
 

@@ -10,6 +10,7 @@ import { initials } from "@/domain/seating/seats";
 import { Feedback, Hidden } from "@/features/events/event-forms";
 import type { EventActionState } from "@/server/events/actions";
 import { SeatFocusContext } from "./seat-focus";
+import { ChipMarks } from "./chip-marks";
 import { numberTableSeats, seatGuest, swapSeats } from "@/server/seating/actions";
 
 const idle: EventActionState = { status: "idle" };
@@ -40,7 +41,13 @@ function useSeatForm(
 
 export type SeatChipSlot = {
   seat: number;
-  guest: { id: string; name: string; tentative: boolean; captain: boolean } | null;
+  guest: {
+    id: string;
+    name: string;
+    reply: "accepted" | "pending" | "declined";
+    captain: boolean;
+    child: boolean;
+  } | null;
 };
 
 type Props = {
@@ -59,9 +66,9 @@ type Props = {
 
 const chipName = (s: SeatChipSlot) =>
   s.guest
-    ? `Seat ${s.seat}, ${s.guest.name}${s.guest.tentative ? ", waiting to answer" : ""}${
-        s.guest.captain ? ", captain" : ""
-      }`
+    ? `Seat ${s.seat}, ${s.guest.name}${s.guest.reply === "pending" ? ", waiting to answer" : ""}${
+        s.guest.reply === "declined" ? ", declined" : ""
+      }${s.guest.captain ? ", captain" : ""}${s.guest.child ? ", child" : ""}`
     : `Seat ${s.seat}, empty`;
 
 /**
@@ -117,11 +124,13 @@ export function SeatChips({
                   setSelected(selected === s.seat ? null : s.seat);
                 }}
                 className={cn(
-                  "flex size-11 flex-col items-center justify-center rounded-full border-2 leading-none",
+                  "relative flex size-11 flex-col items-center justify-center rounded-full border-2 leading-none",
                   s.guest
-                    ? s.guest.tentative
+                    ? s.guest.reply === "pending"
                       ? "border-dashed border-action-secondary bg-status-pending-bg text-status-pending-fg"
-                      : "border-action-secondary bg-action-secondary text-on-action-secondary"
+                      : s.guest.reply === "declined"
+                        ? "border-dotted border-ink-muted bg-surface-muted text-ink-muted"
+                        : "border-action-secondary bg-action-secondary text-on-action-secondary"
                     : "border-dashed border-border-control bg-surface text-ink-muted",
                   selected === s.seat && "outline-2 outline-offset-2 outline-focus",
                 )}
@@ -129,10 +138,16 @@ export function SeatChips({
                 <span aria-hidden="true" className="text-label-md font-semibold">
                   {s.seat}
                 </span>
-                <span aria-hidden="true" className="text-[10px]">
+                <span
+                  aria-hidden="true"
+                  className={cn("text-[10px]", s.guest?.reply === "declined" && "line-through")}
+                >
                   {s.guest ? initials(s.guest.name) : "+"}
                 </span>
                 <span className="sr-only">{chipName(s)}</span>
+                {s.guest && (
+                  <ChipMarks captain={s.guest.captain} child={s.guest.child} className="size-4" />
+                )}
               </button>
             </li>
           ))}

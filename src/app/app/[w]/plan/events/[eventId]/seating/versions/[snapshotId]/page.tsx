@@ -83,6 +83,9 @@ export default async function SeatingVersionPage({
               ["Attending", plan.accepted],
               ["Seated", plan.confirmedSeated],
               ["Held for guests yet to answer", plan.tentativeSeated],
+              ...(plan.declinedSeated > 0
+                ? ([["Declined, still holding a seat", plan.declinedSeated]] as const)
+                : []),
             ].map(([label, value]) => (
               <div key={label} className="min-w-0">
                 <dt className="text-label-lg text-ink-muted">{label}</dt>
@@ -127,6 +130,7 @@ export default async function SeatingVersionPage({
                           {g.name}
                           {g.captain && <span className="text-ink-muted"> (table captain)</span>}
                           {g.tentative && <span className="text-ink-muted"> (seat held)</span>}
+                          {g.declined && <span className="text-ink-muted"> (declined)</span>}
                         </span>
                         <span className="text-ink-muted">{g.meal ?? "No meal chosen"}</span>
                       </li>

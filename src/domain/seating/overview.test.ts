@@ -7,6 +7,7 @@ const base = {
   unassignedAccepted: 1,
   openSeats: 1,
   tentativeSeated: 0,
+  declinedSeated: 0,
   dietary: 0,
   accessibility: 0,
 };
@@ -25,6 +26,15 @@ describe("seatingCountsLine", () => {
     );
     expect(seatingCountsLine({ ...base, tentativeSeated: 3 })).toContain(
       "3 held for guests who haven't answered",
+    );
+  });
+
+  it("names seats still held by declined guests apart", () => {
+    expect(seatingCountsLine({ ...base, declinedSeated: 1 })).toBe(
+      "4 of 5 attending seated · 1 to seat · 1 open seat · 1 seat still held by a guest who declined",
+    );
+    expect(seatingCountsLine({ ...base, declinedSeated: 2 })).toContain(
+      "2 seats still held by guests who declined",
     );
   });
 });

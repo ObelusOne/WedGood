@@ -86,8 +86,17 @@ export type SeatingIn = {
   accepted: number;
   confirmedSeated: number;
   tentativeSeated: number;
+  /** Declined guests still at a table (ADR-070); they hold a chair. */
+  declinedSeated: number;
   unassignedAccepted: number;
-  tables: { label: string; capacity: number; confirmed: number; tentative: number; open: number }[];
+  tables: {
+    label: string;
+    capacity: number;
+    confirmed: number;
+    tentative: number;
+    declined: number;
+    open: number;
+  }[];
 };
 export type BoardIn = {
   title: string;
@@ -542,21 +551,25 @@ function seating(i: ProjectionInput): Block[] {
         { label: "Accepted guests", value: String(s.accepted) },
         { label: "Seated (confirmed)", value: String(s.confirmedSeated) },
         { label: "Seated (tentative)", value: String(s.tentativeSeated) },
+        ...(s.declinedSeated > 0
+          ? [{ label: "Declined, still seated", value: String(s.declinedSeated) }]
+          : []),
         { label: "Accepted, no seat yet", value: String(s.unassignedAccepted) },
       ],
     });
     blocks.push(
       table(
         `${clip(e.name)} tables`,
-        ["Table", "Seats", "Confirmed", "Tentative", "Open"],
+        ["Table", "Seats", "Confirmed", "Tentative", "Declined", "Open"],
         s.tables.map((t) => [
           clip(t.label),
           String(t.capacity),
           String(t.confirmed),
           String(t.tentative),
+          String(t.declined),
           String(t.open),
         ]),
-        [1, 2, 3, 4],
+        [1, 2, 3, 4, 5],
       ),
     );
   }

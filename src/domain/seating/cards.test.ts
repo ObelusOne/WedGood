@@ -54,7 +54,6 @@ const input = {
     { guestId: "cy", tableId: "t1", tentative: true, seatNumber: 4 },
   ],
   meals,
-  allowTentative: true,
   info: details,
 };
 const plan = buildSeatingPlan(input);
@@ -140,7 +139,45 @@ describe("seatLabel", () => {
   const cards = seatCards(plan.tables[0]!, views);
   it("names the table, the seat and who is there, with status in words", () => {
     expect(seatLabel(cards[1]!)).toBe("Garden, seat 2, Ada Example, captain");
-    expect(seatLabel(cards[3]!)).toBe("Garden, seat 4, Cy Example, waiting to answer");
+    expect(seatLabel(cards[3]!)).toBe("Garden, seat 4, Cy Example, waiting to answer, child");
     expect(seatLabel(cards[2]!)).toBe("Garden, seat 3, empty");
+  });
+});
+
+describe("a declined guest at a table (ADR-070)", () => {
+  const plan = buildSeatingPlan({
+    guests,
+    members: [member("ada", "accepted"), member("bo", "declined")],
+    tables: [{ id: "t1", label: "Rose", capacity: 4 }],
+    assignments: [
+      { guestId: "ada", tableId: "t1", tentative: false, seatNumber: 1, isCaptain: true },
+      { guestId: "bo", tableId: "t1", tentative: false, seatNumber: 2 },
+    ],
+    meals,
+    info: [info("ada"), info("bo", { ageGroup: "child" })],
+  });
+  const views = buildGuestViews({
+    plan,
+    guests,
+    members: [member("ada", "accepted"), member("bo", "declined")],
+    info: [info("ada"), info("bo", { ageGroup: "child" })],
+    meals,
+  });
+  const cards = seatCards(plan.tables[0]!, views);
+
+  it("draws their chip as declined and still counts the chair", () => {
+    expect(cards.map((c) => c.state)).toEqual(["seated", "declined", "empty", "empty"]);
+    expect(tableCard(plan.tables[0]!)).toMatchObject({
+      used: 2,
+      open: 2,
+      attending: 1,
+      declined: 1,
+    });
+  });
+
+  it("names captain, declined and child in words", () => {
+    expect(seatLabel(cards[0]!)).toBe("Rose, seat 1, Ada Example, captain");
+    expect(seatLabel(cards[1]!)).toBe("Rose, seat 2, Bo Example, declined, child");
+    expect(cards[1]?.guest).toMatchObject({ declined: true, held: false, child: true });
   });
 });

@@ -37,7 +37,6 @@ export async function GET(
     tables: data.tables,
     assignments: data.assignments,
     meals: data.meals,
-    allowTentative: data.layout?.allowTentative ?? false,
     includeMeals: meals === "1",
   });
   const pdf = await renderSeatingPdf(

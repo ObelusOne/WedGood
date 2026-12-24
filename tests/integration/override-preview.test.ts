@@ -146,7 +146,7 @@ beforeAll(async () => {
 });
 
 describe("override preview (UX-02)", () => {
-  it("lists every effect of declining a seated guest, and the RPC does exactly that", async () => {
+  it("lists every effect of declining a seated guest, who keeps the seat, and the RPC does exactly that", async () => {
     const seat = await one<{ seat_number: number }>(
       "select seat_number from public.seat_assignments where guest_id = $1 and layout_id = $2",
       [g.ada, layout],
@@ -158,15 +158,10 @@ describe("override preview (UX-02)", () => {
     expect(p).not.toBeNull();
     expect(p!.changed).toBe(true);
     expect(p!.to).toEqual({ status: "declined", mealOptionId: null });
-    expect(p!.items.map((i) => i.id)).toEqual([
-      "seat",
-      "plan",
-      "attention",
-      "attending",
-      "caterer",
-      "meals",
-    ]);
-    expect(p!.items[0]!.text).toBe(`Releases seat ${seat.seat_number} at Table 6.`);
+    expect(p!.items.map((i) => i.id)).toEqual(["seat", "plan", "attending", "caterer", "meals"]);
+    expect(p!.items[0]!.text).toBe(
+      `Keeps seat ${seat.seat_number} at Table 6, marked declined. The chair stays taken until you move them.`,
+    );
     expect(p!.items.find((i) => i.id === "attending")!.text).toBe("Attending goes from 2 to 1.");
     expect(p!.items.find((i) => i.id === "caterer")!.text).toContain("stays locked at 2");
     expect(p!.items.find((i) => i.id === "meals")!.text).toBe("Meal counts: Fish 2 → 1.");
@@ -187,7 +182,7 @@ describe("override preview (UX-02)", () => {
          (select guaranteed_count from public.catering_guarantees where event_id = $3 and status = 'locked') as locked`,
       [layout, g.ada, event],
     );
-    expect(after).toEqual({ seated: 0, stale: true, open: 1, locked: 2 });
+    expect(after).toEqual({ seated: 1, stale: true, open: 0, locked: 2 });
 
     // Now out of date already, so a further change does not repeat the plan line.
     const again = await readOverridePreview(typed(owner), w, m.bo!, {

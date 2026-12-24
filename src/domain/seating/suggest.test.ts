@@ -30,7 +30,6 @@ type Spec = {
   }[];
   tables: PlanTable[];
   seated?: PlanAssignment[];
-  allowTentative?: boolean;
 };
 
 function run(spec: Spec) {
@@ -44,7 +43,6 @@ function run(spec: Spec) {
     tables: spec.tables,
     assignments: spec.seated ?? [],
     meals: [],
-    allowTentative: spec.allowTentative ?? false,
     info: spec.guests.map((g) => info(g.id, g.invitation ?? null, `Inv ${g.invitation}`)),
   });
   const details = spec.guests.map((g) => info(g.id, g.invitation ?? null, `Inv ${g.invitation}`));
@@ -169,16 +167,12 @@ describe("suggested seating", () => {
     expect(none.placedCount).toBe(0);
   });
 
-  it("places waiting guests only when tentative seating is on, and says so", () => {
+  it("places waiting guests tentatively and says so, and never suggests a declined guest", () => {
     const spec: Spec = {
       guests: [guest("a"), guest("b", undefined, "pending"), guest("c", undefined, "declined")],
       tables: [{ id: "t1", label: "Table 1", capacity: 5 }],
     };
-    const off = run(spec).suggestion;
-    expect(off.tables.flatMap((t) => t.groups.flatMap((g) => g.guests.map((x) => x.id)))).toEqual([
-      "a",
-    ]);
-    const on = run({ ...spec, allowTentative: true }).suggestion;
+    const on = run(spec).suggestion;
     expect(on.placedCount).toBe(2);
     expect(on.tentativeCount).toBe(1);
     const ids = on.tables.flatMap((t) => t.groups.flatMap((g) => g.guests.map((x) => x.id)));

@@ -6,6 +6,7 @@ import { canvasSeats, chipLayout, initials, tableSeats } from "./seats";
 const seat = (id: string, name: string, n: number | null, tentative = false): TableSeat => ({
   guest: { id, name },
   tentative,
+  reply: tentative ? "pending" : "accepted",
   seatNumber: n,
   captain: false,
   info: null,

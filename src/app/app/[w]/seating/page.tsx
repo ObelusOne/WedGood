@@ -136,7 +136,6 @@ export default async function SeatingIndexPage({
         tables: data.tables,
         assignments: data.assignments,
         meals: data.meals,
-        allowTentative: data.layout.allowTentative,
       });
       const progress = seatingProgress({
         state: snapshotState(data.layout),

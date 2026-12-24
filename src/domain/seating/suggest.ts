@@ -5,9 +5,9 @@ import type { PlanGuest, SeatingPlan, GuestInfo } from "./plan";
  * Pure: it reads a plan and returns a proposal, and never writes anything.
  *
  * Rules, in order:
- *  - Only guests who can be seated now are placed (attending, plus waiting guests when tentative
- *    seating is on, exactly as `plan.queue` and `plan.waitingQueue` define it). Anyone already seated
- *    stays where they are; the proposal only adds.
+ *  - Only guests who are attending or haven't answered are placed (`plan.queue` and
+ *    `plan.waitingQueue`). Declined guests are never suggested, though the couple may seat them by
+ *    hand (ADR-070). Anyone already seated stays where they are; the proposal only adds.
  *  - A group is an invitation: a household, or a guest and their plus-one (the same unit as "seat
  *    together"). A group goes to one table or is reported as not placed. It is never split.
  *  - If other people on the same invitation are already seated, the rest of the group goes to that

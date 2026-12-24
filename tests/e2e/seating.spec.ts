@@ -126,7 +126,7 @@ async function openTab(page: Page, name: string) {
   await expect(tab).toHaveAttribute("aria-current", "page");
 }
 
-test("owner builds a plan: tables, capacity, queue, meals, finalize, stale after a decline", async ({
+test("owner builds a plan: tables, capacity, queue, meals, finalize, stale after a decline that keeps the seat", async ({
   page,
 }) => {
   const owner = await appUser("seat-flow");
@@ -179,8 +179,9 @@ test("owner builds a plan: tables, capacity, queue, meals, finalize, stale after
     "page",
   );
 
-  // The declined guest is never offered a seat.
-  await expect(page.getByText("Di Example")).toHaveCount(0);
+  // The declined guest is not in the queue, only in the folded Declined list (ADR-070).
+  await expect(page.getByTestId("declined-queue")).toContainText("Declined (1)");
+  await expect(page.getByTestId("declined-queue")).toContainText("Di Example");
 
   // Not enough seats is stated, not hidden. Adding a table happens in a tray.
   const tray = page.getByRole("dialog");
@@ -239,9 +240,12 @@ test("owner builds a plan: tables, capacity, queue, meals, finalize, stale after
   await expect(cy.getByRole("option", { name: "Table 1 (full)" })).toBeDisabled();
   await cy.getByLabel("Table for Cy Example").selectOption({ label: "Table 2 (1 open)" });
   await cy.getByRole("button", { name: "Seat Cy Example" }).click();
-  await expect(page.getByText("Everyone who is attending has a seat.")).toBeVisible();
+  await expect(
+    page.getByText("Everyone who is attending or hasn't answered has a seat."),
+  ).toBeVisible();
   await openTab(page, "Seat guests");
-  await expect(page.getByText("Table 1").first()).toBeVisible();
+  // Exact: the folded Declined list's table picker also has a "Table 1 (full)" option.
+  await expect(page.getByText("Table 1", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("2 of 2 seats")).toBeVisible();
 
   await openTab(page, "Meals");
@@ -252,7 +256,7 @@ test("owner builds a plan: tables, capacity, queue, meals, finalize, stale after
   await expect(meals.getByRole("row", { name: /Total attending\s+3/ })).toBeVisible();
   await expect(page.getByText("1 guest hasn't chosen a meal yet.")).toBeVisible();
 
-  // Finalize, then a decline makes it out of date and removes the seat.
+  // Finalize, then a decline makes it out of date and keeps the seat, marked.
   await openTab(page, "Final plan");
   await expect(page.getByText("Not finalized.")).toBeVisible();
   await page.getByRole("button", { name: "Finalize this plan" }).click();
@@ -262,9 +266,12 @@ test("owner builds a plan: tables, capacity, queue, meals, finalize, stale after
   // The chart's status is in its header on every section (RD-05F).
   await expect(page.getByTestId("seating-status")).toHaveText("Out of date");
   await expect(page.getByText(/but seating, an answer or a meal has changed since/)).toBeVisible();
-  await expect(page.getByText("Ada Example")).toHaveCount(0);
   await openTab(page, "Seat guests");
   await expect(page.getByRole("heading", { name: "Guests to seat (0)" })).toBeVisible();
+  await expect(page.getByTestId("seating-counts")).toContainText(
+    "1 seat still held by a guest who declined",
+  );
+  await expect(page.getByText("2 of 2 seats").first()).toBeVisible();
   await openTab(page, "Final plan");
   await expect(page.getByText("The frozen copy had 3 attending and 3 seated.")).toBeVisible();
   await page.getByRole("button", { name: "Finalize again" }).click();
@@ -290,6 +297,7 @@ test("owner builds a plan: tables, capacity, queue, meals, finalize, stale after
   const csv = await res.text();
   expect(csv).toContain("Cy Example");
   expect(csv).not.toContain("Ada Example,Seated");
+  expect(csv).toContain('Ada Example,"Declined, still seated"');
   const mealsCsv = await (await page.request.get(`${legacyChart}/export?view=meals`)).text();
   expect(mealsCsv).toContain("Total attending,2");
 });
@@ -364,11 +372,12 @@ test("table and guest trays show answers, notes and captain; a household seats t
   await page.keyboard.press("Escape");
   await expect(tray).toBeHidden();
 
-  // A decline removes the guest and clears a captain who is no longer there.
+  // A decline keeps the guest at the table, marked, and still captain (ADR-070).
   await answer(1, "declined");
   await page.reload();
-  await expect(page.getByText(/Captain:/)).toHaveCount(0);
-  await expect(page.getByText("2 of 3 seats")).toBeVisible();
+  await expect(page.getByText(/Captain: Bo Example/)).toBeVisible();
+  await expect(page.getByText("3 of 3 seats (full)")).toBeVisible();
+  await expect(page.getByText(/2 attending · 1 declined/)).toBeVisible();
 
   // Downloads never include private notes.
   const csv = await (

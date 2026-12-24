@@ -57,7 +57,7 @@ export function initials(name: string): string {
   return (first + last).toLocaleUpperCase("en");
 }
 
-export type ChipState = "empty" | "seated" | "waiting";
+export type ChipState = "empty" | "seated" | "waiting" | "declined";
 
 export type CanvasSeat = {
   /** 1-based seat number, which is also the chip's position round the table. */

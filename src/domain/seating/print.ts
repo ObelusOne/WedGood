@@ -18,8 +18,10 @@ export type PrintGuestLine = {
   name: string;
   /** Null when the guest has no seat number; the table is still known. */
   seat: number | null;
-  /** True while the guest hasn't answered (only when the layout allows tentative seating). */
+  /** True while the guest hasn't answered. */
   tentative: boolean;
+  /** True when the guest said no but is still at the table. */
+  declined: boolean;
   /** Null when meals are not requested or the guest has not chosen one. */
   meal: string | null;
 };
@@ -39,12 +41,14 @@ export type EscortCard = {
 
 export type PrintModel = {
   tables: PrintTable[];
-  /** One card per confirmed seated guest, alphabetical by surname. Tentative guests get none. */
+  /** One card per confirmed seated guest, alphabetical by surname. Tentative and declined guests get none. */
   cards: EscortCard[];
   /** Accepted guests with no seat yet (never on a card). */
   unseated: string[];
   /** Guests seated tentatively; they appear in the table list, marked, but not on cards. */
   tentativeCount: number;
+  /** Declined guests still at a table; listed, marked, never on a card. */
+  declinedCount: number;
   includeMeals: boolean;
 };
 
@@ -75,7 +79,6 @@ export function buildPrintModel(input: {
   tables: readonly PlanTable[];
   assignments: readonly PlanAssignment[];
   meals: readonly PlanMeal[];
-  allowTentative: boolean;
   includeMeals: boolean;
 }): PrintModel {
   // Details are deliberately not passed to the plan, so no private note can reach this model.
@@ -90,7 +93,6 @@ export function buildPrintModel(input: {
     })),
     assignments: input.assignments,
     meals: input.meals,
-    allowTentative: input.allowTentative,
   });
   const mealIdOf = new Map(input.members.map((m) => [m.guestId, m.mealOptionId]));
   const mealName = new Map(input.meals.map((m) => [m.id, m.name]));
@@ -106,6 +108,7 @@ export function buildPrintModel(input: {
       name: s.guest.name,
       seat: s.seatNumber,
       tentative: s.tentative,
+      declined: s.reply === "declined",
       meal: meal(s.guest.id),
     })),
   }));
@@ -113,7 +116,7 @@ export function buildPrintModel(input: {
   const cards: EscortCard[] = plan.tables
     .flatMap((t) =>
       t.seats
-        .filter((s) => !s.tentative)
+        .filter((s) => s.reply === "accepted")
         .map((s) => ({
           name: s.guest.name,
           table: t.label,
@@ -128,6 +131,7 @@ export function buildPrintModel(input: {
     cards,
     unseated: plan.queue.map((g) => g.name),
     tentativeCount: plan.totals.tentativeSeated,
+    declinedCount: plan.totals.declinedSeated,
     includeMeals: input.includeMeals,
   };
 }

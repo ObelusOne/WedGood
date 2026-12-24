@@ -227,9 +227,10 @@ describe("guest consequences (UX-05)", () => {
       "Planning number: 1 fewer, 2 now.",
       "Fish: 1 fewer, 1 now.",
       "Per-guest estimates that count this event follow the new number: Catering.",
-      `Seat ${boSeat} at Table 6 in the finalized plan is free again in the live plan.`,
+      // ADR-070: a decline keeps the seat, so nothing is released and Needs attention gains nothing.
+      `Seat ${boSeat} at Table 6 keeps them, marked declined. The chair stays taken until you move them.`,
     ]);
-    expect(c.review.map((l) => l.id)).toEqual(["plan", "attention", "caterer"]);
+    expect(c.review.map((l) => l.id)).toEqual(["plan", "caterer"]);
     const { r: finalized } = await one<{ r: number }>(
       "select finalized_revision as r from public.seating_layouts where id = $1",
       [layout],
@@ -237,7 +238,7 @@ describe("guest consequences (UX-05)", () => {
     expect(c.review[0]!.text).toBe(
       `The finalized seating plan (version ${finalized}) is out of date. Finalize it again before you print or share it.`,
     );
-    expect(c.review[2]!.text).toBe(
+    expect(c.review[1]!.text).toBe(
       "The caterer was told 2; 1 is attending now, 1 fewer. Check whether the count can still go down.",
     );
     expect(c.unchanged.map((l) => l.id)).toEqual(["guarantee", "snapshot", "commitments"]);

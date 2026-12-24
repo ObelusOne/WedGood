@@ -34,6 +34,8 @@ import { chipLayout } from "@/domain/seating/seats";
 import { moveFloorItem } from "@/server/seating/actions";
 import { SeatCardBody, TableCardBody } from "./floor-cards";
 import { SeatFocusContext } from "./seat-focus";
+import { ChipMarks } from "./chip-marks";
+import { Baby, Star } from "lucide-react";
 import { InfoNote } from "@/components/ui/info-note";
 
 export type FloorTableNode = {
@@ -47,6 +49,8 @@ export type FloorTableNode = {
   size: Size;
   used: number;
   waiting: number;
+  /** Declined guests still at the table, holding a chair. */
+  declined: number;
   captain: string | null;
 };
 
@@ -338,10 +342,13 @@ export function FloorPlan({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-body-sm text-ink-muted">
-          Tap a table or a seat to see who is there. Drag a table or item to move it; with a
-          keyboard, focus one and use the arrow keys (Shift for bigger steps).
-        </p>
+        <div className="space-y-1">
+          <p className="text-body-sm text-ink-muted">
+            Tap a table or a seat to see who is there. Drag a table or item to move it; with a
+            keyboard, focus one and use the arrow keys (Shift for bigger steps).
+          </p>
+          <ChipKey cards={seatCards} />
+        </div>
         <div className="flex items-center gap-1" role="group" aria-label="Zoom">
           <button
             type="button"
@@ -461,6 +468,8 @@ export function FloorPlan({
                       "border-action-secondary bg-action-secondary text-on-action-secondary",
                     seat.state === "waiting" &&
                       "border-dashed border-action-secondary bg-status-pending-bg text-status-pending-fg",
+                    seat.state === "declined" &&
+                      "border-dotted border-ink-muted bg-surface-muted text-ink-muted line-through",
                     seat.state === "empty" &&
                       "border-dashed border-border-control bg-surface text-ink-muted",
                     isOpen && "outline-2 outline-offset-2 outline-focus",
@@ -476,6 +485,13 @@ export function FloorPlan({
                   <span aria-hidden="true">
                     {zoom >= 1.5 ? (seat.guest?.initials ?? "+") : null}
                   </span>
+                  {seat.guest && (
+                    <ChipMarks
+                      captain={seat.guest.captain}
+                      child={seat.guest.child}
+                      className="size-[65%]"
+                    />
+                  )}
                 </button>
               );
             });
@@ -538,6 +554,8 @@ export function FloorPlan({
                     <span className="sr-only">{`${t.label}, ${t.used} of ${t.capacity} seats${
                       full ? ", full" : `, ${open} open`
                     }${t.waiting > 0 ? `, ${t.waiting} waiting to answer` : ""}${
+                      t.declined > 0 ? `, ${t.declined} declined` : ""
+                    }${
                       t.captain ? `, captain ${t.captain}` : ""
                     }. Opens a summary card. Arrow keys move it.`}</span>
                   </button>
@@ -592,5 +610,55 @@ function SeatTip({ tip }: { tip: Tip }) {
       {tip.text}
     </span>,
     document.body,
+  );
+}
+
+/**
+ * Names the marks on the seat chips, shown only when the plan has one. Words carry the meaning; the
+ * small pictures repeat the chips' marks so they can be matched by eye.
+ */
+function ChipKey({ cards }: { cards: Record<string, SeatCard[]> }) {
+  const all = Object.values(cards).flat();
+  const captain = all.some((c) => c.guest?.captain);
+  const child = all.some((c) => c.guest?.child);
+  const declined = all.some((c) => c.state === "declined");
+  if (!captain && !child && !declined) return null;
+  const item = "inline-flex items-center gap-1";
+  const dot = "inline-flex size-4 items-center justify-center rounded-full";
+  return (
+    <p
+      className="flex flex-wrap gap-x-3 gap-y-1 text-body-sm text-ink-muted"
+      data-testid="chip-key"
+    >
+      <span className="sr-only">Seat marks: </span>
+      {captain && (
+        <span className={item}>
+          <span
+            aria-hidden="true"
+            className={`${dot} bg-status-ceremony-bg text-status-ceremony-fg`}
+          >
+            <Star className="size-3" fill="currentColor" strokeWidth={1.5} />
+          </span>
+          Captain
+        </span>
+      )}
+      {child && (
+        <span className={item}>
+          <span aria-hidden="true" className={`${dot} bg-status-info-bg text-status-info-fg`}>
+            <Baby className="size-3" strokeWidth={2} />
+          </span>
+          Child
+        </span>
+      )}
+      {declined && (
+        <span className={item}>
+          <span
+            aria-hidden="true"
+            className={`${dot} border border-dotted border-ink-muted bg-surface-muted`}
+          />
+          Declined, still holding a seat
+        </span>
+      )}
+    </p>
   );
 }

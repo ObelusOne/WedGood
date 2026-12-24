@@ -34,7 +34,6 @@ const model = (
       seatNumber: (i % 8) + 1,
     })),
     meals: [{ id: "m1", name: "Salmon" }],
-    allowTentative: false,
     includeMeals: true,
     ...over,
   });
@@ -94,7 +93,6 @@ describe("table list PDF", () => {
         { guestId: "g1", tableId: "t", tentative: true, seatNumber: 2 },
       ],
       meals: [],
-      allowTentative: true,
       includeMeals: false,
     });
     const r = await renderSeatingPdf("table-list", m, meta, "a4");

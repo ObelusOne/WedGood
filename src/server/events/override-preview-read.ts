@@ -71,7 +71,7 @@ export async function readOverridePreview(
     supabase.rpc("event_demand", { p_wedding: workspaceId }),
     supabase
       .from("seating_layouts")
-      .select("id, allow_tentative, revision, finalized_revision")
+      .select("id, revision, finalized_revision")
       .eq("wedding_id", workspaceId)
       .eq("event_id", m.event_id)
       .maybeSingle(),
@@ -127,7 +127,6 @@ export async function readOverridePreview(
     seat,
     layout: layout.data
       ? {
-          allowTentative: layout.data.allow_tentative,
           snapshot: snapshotState({
             revision: layout.data.revision,
             finalizedRevision: layout.data.finalized_revision,

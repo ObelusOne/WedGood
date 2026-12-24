@@ -332,7 +332,7 @@ export function computeAttention(input: AttentionInput): AttentionItem[] {
         eventId: s.eventId,
         severity: "check",
         title: `${s.eventName}: ${s.occurrences === 1 ? "a seat was released" : `${s.occurrences} seats were released`}`,
-        detail: `${s.occurrences === 1 ? "A guest lost their seat" : `${s.occurrences} guests lost their seats`} after you finalized the seating plan (a decline, a removal or an unlinked invitation).`,
+        detail: `${s.occurrences === 1 ? "A guest lost their seat" : `${s.occurrences} guests lost their seats`} after you finalized the seating plan (removed from the event, archived, or their invitation unlinked).`,
         touches: TOUCHES.seats_released,
         fix: "Review the plan, then finalize it again. That closes this by itself.",
         path: `${eventPath(s.eventId)}/seating`,

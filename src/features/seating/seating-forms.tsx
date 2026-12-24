@@ -28,7 +28,6 @@ import {
   seatGuest,
   seatHousehold,
   setTableCaptain,
-  setTentativeSeating,
   startSeatingPlan,
   unseatGuest,
   updateSeatingElement,
@@ -59,29 +58,6 @@ export function StartPlanForm({ workspaceId, eventId }: { workspaceId: string; e
         </Button>
         <Feedback state={state} />
       </TrayFooter>
-    </form>
-  );
-}
-
-export function TentativeToggle({
-  workspaceId,
-  layoutId,
-  version,
-  allow,
-}: {
-  workspaceId: string;
-  layoutId: string;
-  version: number;
-  allow: boolean;
-}) {
-  const [state, action, pending] = useTrayActionState(setTentativeSeating, idle);
-  return (
-    <form action={action} className="space-y-2">
-      <Hidden values={{ workspaceId, layoutId, version, allow: String(!allow) }} />
-      <Button type="submit" variant="outline" disabled={pending}>
-        {allow ? "Turn off tentative seating" : "Allow tentative seating"}
-      </Button>
-      <Feedback state={state} />
     </form>
   );
 }

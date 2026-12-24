@@ -207,7 +207,7 @@ export async function renderSeatingPdf(
       }
       for (const g of t.guests) {
         const nameLines = wrap(
-          `${g.name}${g.tentative ? " (tentative)" : ""}`,
+          `${g.name}${g.tentative ? " (tentative)" : g.declined ? " (declined)" : ""}`,
           f.sans,
           size,
           nameW - 8,
@@ -268,9 +268,14 @@ export async function renderSeatingPdf(
         8,
         MUTED,
       );
-      if (n === pages.length - 1 && model.tentativeCount > 0) {
+      if (n === pages.length - 1 && (model.tentativeCount > 0 || model.declinedCount > 0)) {
         draw(
-          "Tentative guests have not answered yet and may change.",
+          [
+            model.tentativeCount > 0 && "Tentative guests have not answered yet and may change.",
+            model.declinedCount > 0 && "Declined guests are not coming but still hold a seat.",
+          ]
+            .filter(Boolean)
+            .join(" "),
           MARGIN,
           MARGIN + FOOTER - 37,
           f.sans,

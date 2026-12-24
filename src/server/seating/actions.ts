@@ -77,39 +77,6 @@ export async function startSeatingPlan(
   redirect(`/app/${workspaceId}/plan/events/${eventId}/seating`);
 }
 
-export async function setTentativeSeating(
-  _: EventActionState,
-  form: FormData,
-): Promise<EventActionState> {
-  const ids = z
-    .object({
-      workspaceId: uuid,
-      layoutId: uuid,
-      version: int.min(0),
-      allow: z.enum(["true", "false"]),
-    })
-    .safeParse({
-      workspaceId: form.get("workspaceId"),
-      layoutId: form.get("layoutId"),
-      version: form.get("version"),
-      allow: form.get("allow"),
-    });
-  if (!ids.success) return reload;
-  const denied = await authorize(ids.data.workspaceId);
-  if (denied) return denied;
-  const supabase = await createUserClient();
-  return finish(
-    ids.data.workspaceId,
-    await supabase.rpc("set_seating_tentative", {
-      p_wedding: ids.data.workspaceId,
-      p_layout: ids.data.layoutId,
-      p_expected_version: ids.data.version,
-      p_allow: ids.data.allow === "true",
-    }),
-    ids.data.allow === "true" ? "Tentative seating is on." : "Tentative seating is off.",
-  );
-}
-
 const TABLE_FIELDS = ["label", "capacity", "shape", "notes"] as const;
 
 function checkTable(values: Record<string, string>) {

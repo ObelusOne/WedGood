@@ -186,7 +186,7 @@ async function openTray(page: Page, w: string) {
   return tray;
 }
 
-test("declining a seated guest lists the seat, plan, counts and meals before saving", async ({
+test("declining a seated guest lists the kept seat, plan, counts and meals before saving", async ({
   page,
 }) => {
   const f = await setup("override-owner");
@@ -199,9 +199,10 @@ test("declining a seated guest lists the seat, plan, counts and meals before sav
   // Focus stays on what the person was using; the preview is announced, not focused.
   await expect(answer).toBeFocused();
   const impact = tray.getByTestId(`override-impact-${f.memberOf("Ada Example")}`);
-  await expect(impact).toContainText("Releases seat 1 at Table 6.");
+  await expect(impact).toContainText("Keeps seat 1 at Table 6, marked declined.");
   await expect(impact).toContainText("The finalized seating plan becomes out of date.");
-  await expect(impact).toContainText("Needs attention");
+  // ADR-070: nothing is released, so Needs attention gains nothing.
+  await expect(impact).not.toContainText("Needs attention");
   await expect(impact).toContainText("Attending goes from 1 to 0.");
   await expect(impact).toContainText("Meal counts: Fish 1 → 0.");
   await expect(impact).toHaveAttribute("aria-live", "polite");
@@ -215,7 +216,7 @@ test("declining a seated guest lists the seat, plan, counts and meals before sav
   await expect(save).toBeDisabled();
 
   await answer.selectOption({ label: "Not attending" });
-  await expect(impact).toContainText("Releases seat 1 at Table 6.");
+  await expect(impact).toContainText("Keeps seat 1 at Table 6, marked declined.");
   await tray.getByLabel("Reason for the change").first().fill("Called to say they can't come");
   await save.click();
   await expect.poll(() => f.answerOf("Ada Example")).toBe("declined");
@@ -223,7 +224,7 @@ test("declining a seated guest lists the seat, plan, counts and meals before sav
     .from("seat_assignments")
     .select("guest_id", { count: "exact", head: true })
     .eq("layout_id", f.layout);
-  expect(count).toBe(0);
+  expect(count).toBe(1); // the declined guest keeps the seat (ADR-070)
 });
 
 test("a guest reply after the preview is shown instead of being overwritten", async ({ page }) => {
@@ -265,7 +266,7 @@ test("the tray with a preview passes axe and fits at 320 and 1280", async ({ pag
     const tray = await openTray(page, f.w);
     await tray.getByLabel("Answer for Ada Example").selectOption({ label: "Not attending" });
     await expect(tray.getByTestId(`override-impact-${f.memberOf("Ada Example")}`)).toContainText(
-      "Releases seat 1",
+      "Keeps seat 1",
     );
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])

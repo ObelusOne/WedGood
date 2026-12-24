@@ -461,23 +461,8 @@ async function main() {
       );
     }
 
-    // Seat accepted households together, in table order; hold seats for waiting guests too.
-    const { data: layoutRow } = await owner
-      .from("seating_layouts")
-      .select("version")
-      .eq("id", layoutId)
-      .single();
-    if (layoutRow) {
-      check(
-        "tentative on",
-        await owner.rpc("set_seating_tentative", {
-          p_wedding: weddingId,
-          p_layout: layoutId,
-          p_expected_version: layoutRow.version,
-          p_allow: true,
-        }),
-      );
-    }
+    // Seat accepted households together, in table order; hold seats for waiting guests too
+    // (any invited guest can be seated, ADR-070).
     const { data: tableRows } = await owner
       .from("seating_tables")
       .select("id, label, capacity")

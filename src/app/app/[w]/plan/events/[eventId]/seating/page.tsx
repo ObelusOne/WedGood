@@ -26,7 +26,6 @@ import {
   SeatForm,
   StartPlanForm,
   SeatGroupForm,
-  TentativeToggle,
   UnseatForm,
 } from "@/features/seating/seating-forms";
 import { FloorPlan, type FloorTableNode } from "@/features/seating/floor-plan";
@@ -157,8 +156,8 @@ export default async function SeatingPage({
           ? (place?.space?.name ?? null)
           : (place?.venue.name ?? null);
 
-  // RD-05F: the queue and the tables are one working view, so a guest is seated without switching,
-  // and the tentative-seating switch sits with the queue it changes. The old `?tab=tables`,
+  // RD-05F: the queue and the tables are one working view, so a guest is seated without switching.
+  // The old `?tab=tables`,
   // `?tab=queue` and `?tab=options` links open it (an unknown tab falls back to the first).
   const tabs: SectionTab[] = [
     { id: "seat", label: "Seat guests" },
@@ -175,7 +174,6 @@ export default async function SeatingPage({
     tables: data.tables,
     assignments: data.assignments,
     meals: data.meals,
-    allowTentative: layout.allowTentative,
     info: data.info,
   });
   const views = buildGuestViews({
@@ -246,24 +244,14 @@ export default async function SeatingPage({
   const placedById = new Map(placed.map((p) => [p.id, p]));
   const overlapWarnings = overlapNotes(placed, data.elements);
   const t = plan.totals;
-  const waitingUnseated = data.members.filter(
-    (m) =>
-      m.status === "pending" &&
-      !plan.tables.some((tb) => tb.seats.some((x) => x.guest.id === m.guestId)),
-  ).length;
   const suggestion = suggestSeating({ plan, info: data.info });
-  const toSeat = layout.allowTentative ? [...plan.queue, ...plan.waitingQueue] : plan.queue;
+  // Anyone invited can be seated (ADR-070): attending guests first, then those who haven't answered.
+  // Guests who declined are listed apart, folded, so they are seated only on purpose.
+  const toSeat = [...plan.queue, ...plan.waitingQueue];
   const guestPanel = (id: string) => {
     const view = views.get(id);
     return view ? (
-      <GuestPanel
-        workspaceId={wid}
-        layoutId={layout.id}
-        base={base}
-        view={view}
-        tables={choices}
-        allowTentative={layout.allowTentative}
-      />
+      <GuestPanel workspaceId={wid} layoutId={layout.id} base={base} view={view} tables={choices} />
     ) : null;
   };
   const tablePanel = (table: (typeof plan.tables)[number]) => {
@@ -275,7 +263,10 @@ export default async function SeatingPage({
         table={table}
         version={tableVersion.get(table.id) ?? 0}
         views={views}
-        candidates={toSeat.map((g) => ({ id: g.id, name: g.name }))}
+        candidates={[
+          ...toSeat.map((g) => ({ id: g.id, name: g.name })),
+          ...plan.declinedQueue.map((g) => ({ id: g.id, name: `${g.name} (declined)` })),
+        ]}
         position={{ x: spot?.x ?? 0, y: spot?.y ?? 0 }}
         guestHrefBase={`${base}/guests`}
       />
@@ -295,6 +286,7 @@ export default async function SeatingPage({
             size: spot.size,
             used: table.used,
             waiting: table.stats.waiting,
+            declined: table.stats.declined,
             captain: table.seats.find((x) => x.captain)?.guest.name ?? null,
           },
         ]
@@ -447,6 +439,7 @@ export default async function SeatingPage({
                 <p className="text-body-md text-ink-muted">
                   {st.accepted} attending
                   {st.waiting > 0 && ` · ${st.waiting} waiting to answer`}
+                  {st.declined > 0 && ` · ${st.declined} declined`}
                   {captain && ` · Captain: ${captain.guest.name}`}
                 </p>
               )}
@@ -530,26 +523,21 @@ export default async function SeatingPage({
         >
           <section aria-labelledby="queue" className="space-y-3">
             <h2 id="queue" className="scroll-mt-24 font-serif text-headline-sm">
-              Guests to seat ({plan.queue.length})
+              Guests to seat ({toSeat.length})
             </h2>
-            {plan.tables.length === 0 && plan.queue.length > 0 && (
+            {plan.tables.length === 0 && toSeat.length > 0 && (
               <p className="text-body-md text-ink-muted">Add a table, then seat your guests.</p>
             )}
-            {plan.queue.length === 0 && (
+            {toSeat.length === 0 && (
               <p className="text-body-md text-ink-muted">
-                {t.accepted === 0
-                  ? "No one has said they are attending yet. Guests appear here when they accept."
-                  : "Everyone who is attending has a seat."}
+                {data.members.length === 0
+                  ? "No one is invited to this event yet. Guests appear here once they are."
+                  : "Everyone who is attending or hasn't answered has a seat."}
               </p>
             )}
-            {!layout.allowTentative && waitingUnseated > 0 && (
-              <p className="text-body-md text-ink-muted">
-                {waitingUnseated} {waitingUnseated === 1 ? "guest hasn't" : "guests haven't"}{" "}
-                answered yet. To hold seats for them while you plan, allow{" "}
-                <Link href="#tentative" className={link}>
-                  tentative seating
-                </Link>
-                .
+            {plan.waitingQueue.length > 0 && (
+              <p className="text-body-sm text-ink-muted">
+                Guests marked Waiting haven&apos;t answered. Their seat is held and counted apart.
               </p>
             )}
             {plan.tables.length > 0 && plan.queueGroups.length > 0 && (
@@ -620,25 +608,44 @@ export default async function SeatingPage({
                 </TrayButton>
               </div>
             )}
-            <div
-              id="tentative"
-              className="scroll-mt-24 space-y-2 border-t border-border-hairline pt-3"
-              data-testid="tentative-seating"
-            >
-              <h3 className="text-label-lg font-semibold">
-                Tentative seating: {layout.allowTentative ? "on" : "off"}
-              </h3>
-              <p className="text-body-sm text-ink-muted">
-                Hold a seat for a guest who hasn&apos;t answered yet. They are counted apart and
-                never as seated.
-              </p>
-              <TentativeToggle
-                workspaceId={wid}
-                layoutId={layout.id}
-                version={layout.version}
-                allow={layout.allowTentative}
-              />
-            </div>
+            {plan.declinedQueue.length > 0 && (
+              <details
+                className="border-t border-border-hairline pt-3"
+                data-testid="declined-queue"
+              >
+                <summary className="flex min-h-11 cursor-pointer items-center text-label-lg font-semibold">
+                  Declined ({plan.declinedQueue.length})
+                </summary>
+                <p className="text-body-sm text-ink-muted">
+                  They said they aren&apos;t coming. You can still give them a seat; it is marked
+                  declined and takes a chair.
+                </p>
+                <ul className="divide-y divide-border-hairline">
+                  {plan.declinedQueue.map((g) => {
+                    const view = views.get(g.id);
+                    return (
+                      <li key={g.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                          {guestLink(g.id, g.name)}
+                          {view && <GuestFlags view={view} />}
+                        </div>
+                        {plan.tables.length > 0 && (
+                          <div className="min-w-0 flex-1 basis-56">
+                            <SeatForm
+                              workspaceId={wid}
+                              layoutId={layout.id}
+                              guest={g}
+                              tables={choices}
+                              compact
+                            />
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+            )}
           </section>
           {tablesSection}
         </div>
@@ -833,6 +840,9 @@ export default async function SeatingPage({
                           {v.accepted} attending, {v.confirmedSeated} seated
                           {v.tentativeSeated > 0
                             ? `, ${v.tentativeSeated} held for guests yet to answer`
+                            : ""}
+                          {v.declinedSeated > 0
+                            ? `, ${v.declinedSeated} declined still seated`
                             : ""}
                         </p>
                       </div>
