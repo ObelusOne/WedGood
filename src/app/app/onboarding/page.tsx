@@ -4,7 +4,7 @@ import Link from "next/link";
 import { AuthFrame } from "@/components/auth/auth-frame";
 import { FormErrorFocus } from "@/components/ui/form-error-focus";
 import { listTimeZones } from "@/domain/wedding/settings";
-import { SettingsForm } from "@/features/workspace/settings-form";
+import { OnboardingStepper } from "@/features/workspace/onboarding-stepper";
 import { requireSessionUser } from "@/server/auth/session";
 import { createUserClient } from "@/server/supabase/server";
 import { createWorkspace } from "@/server/workspace/actions";
@@ -28,32 +28,26 @@ export default async function OnboardingPage() {
   return (
     <AuthFrame
       title="Let's start your wedding workspace"
-      intro="Add your names or a name for the wedding. Everything else can wait until you're ready."
+      intro="A few quick questions. Skip any you're not sure about yet."
     >
       {/* Outside the workspace layout, so the error-focus helper is mounted here too. */}
       <FormErrorFocus />
-      <SettingsForm
+      <OnboardingStepper
         action={createWorkspace}
         timeZones={listTimeZones()}
-        detectTimeZone
-        layout="onboarding"
-        submitLabel="Create workspace"
-        pendingLabel="Creating…"
         // One key per page load: a double click or retry can't create a second workspace.
-        hidden={{ idempotencyKey: randomUUID() }}
-        defaults={{
-          partnerOneName: "",
-          partnerTwoName: "",
-          name: "",
-          date: "",
-          timezone: "America/New_York",
-          baseCurrency: "USD",
-          targetBudget: "",
-          targetGuestCount: "",
-          location: "",
-        }}
+        idempotencyKey={randomUUID()}
+        firstScreenNote={
+          hasWorkspaces ? null : (
+            <p className="text-body-md break-words text-ink-muted">
+              Invited to help with someone else&apos;s wedding? Open the link they sent you while
+              signed in as {user.email ?? "this account"}. You don&apos;t need to create a
+              workspace.
+            </p>
+          )
+        }
       />
-      {hasWorkspaces ? (
+      {hasWorkspaces && (
         <p>
           <Link
             href="/app?all=1"
@@ -61,11 +55,6 @@ export default async function OnboardingPage() {
           >
             Back to your workspaces
           </Link>
-        </p>
-      ) : (
-        <p className="text-body-md break-words text-ink-muted">
-          Invited to help with someone else&apos;s wedding? Open the link they sent you while signed
-          in as {user.email ?? "this account"}. You don&apos;t need to create a workspace.
         </p>
       )}
     </AuthFrame>
