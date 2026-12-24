@@ -188,6 +188,11 @@ describe("workspace navigation", () => {
     ).toEqual(["", "plan", "plan/events", "plan/events/1", "plan/events/1/seating"]);
   });
 
+  it("names the master agenda apart from an event's timeline", () => {
+    expect(crumbs("plan/day-of/agenda")).toEqual(["Home", "Plan", "Wedding day", "Master agenda"]);
+    expect(crumbs("plan/day-of/1")).toEqual(["Home", "Plan", "Wedding day", "Event timeline"]);
+  });
+
   it("files mood boards under Plan", () => {
     expect(groupOf("design")).toBe("plan");
     expect(crumbs("design/123")).toEqual(["Home", "Plan", "Mood boards", "Mood board"]);

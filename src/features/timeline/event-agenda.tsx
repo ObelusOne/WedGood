@@ -10,7 +10,7 @@ import { TrayButton } from "@/components/ui/tray";
 import { cn } from "@/lib/cn";
 import { findResourceConflicts, itemToFormValues } from "@/domain/timeline/timeline";
 import { agendaPosition } from "@/domain/timeline/now";
-import { instantToLocal } from "@/domain/timeline/zoned";
+import { groupAgendaByDay } from "@/domain/timeline/master";
 import { NowStrip } from "@/features/timeline/now-strip";
 import {
   AgendaItemForm,
@@ -94,13 +94,10 @@ export async function EventAgenda({
     responsible: "the same person",
   };
 
-  const days: { key: string; label: string; items: typeof items }[] = [];
-  for (const item of items) {
-    const key = instantToLocal(new Date(item.startsAt), item.timezone).date;
-    const day = days.at(-1);
-    if (day?.key === key) day.items.push(item);
-    else days.push({ key, label: dayLabel(item.startsAt, item.timezone), items: [item] });
-  }
+  const days = groupAgendaByDay(items).map((d) => ({
+    ...d,
+    label: dayLabel(d.items[0]!.startsAt, d.items[0]!.timezone),
+  }));
   const defaultDate = event.localDate ?? settings.date ?? "";
 
   const zoneLine: ReactNode = (

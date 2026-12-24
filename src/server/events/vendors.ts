@@ -99,11 +99,31 @@ export async function loadAgendaVendorOptions(
   eventId: string,
   referencedIds: readonly string[],
 ): Promise<AgendaVendorOptions> {
-  const [candidates, links, locations] = await Promise.all([
-    loadCandidates(workspaceId),
+  const [{ names, all }, links, locations] = await Promise.all([
+    vendorNames(workspaceId, referencedIds),
     loadEventVendorData(workspaceId),
     loadEventLocations(workspaceId),
   ]);
+  const here = new Set(links.byEvent.get(eventId) ?? []);
+  const venue = locations.get(eventId)?.venue;
+  if (venue && !venue.archived) here.add(venue.id);
+  const g = groupForEvent(all, here);
+  return { names, atEvent: g.atEvent, others: g.others };
+}
+
+/** Display names for the vendors agenda items name, archived ones marked, for any event. */
+export async function loadAgendaVendorNames(
+  workspaceId: string,
+  referencedIds: readonly string[],
+): Promise<Map<string, string>> {
+  return (await vendorNames(workspaceId, referencedIds)).names;
+}
+
+async function vendorNames(
+  workspaceId: string,
+  referencedIds: readonly string[],
+): Promise<{ names: Map<string, string>; all: { id: string; label: string }[] }> {
+  const candidates = await loadCandidates(workspaceId);
   const names = new Map<string, string>();
   const all: { id: string; label: string }[] = [];
   for (const c of candidates) {
@@ -127,9 +147,5 @@ export async function loadAgendaVendorOptions(
       all.push({ id: r.id, label });
     }
   }
-  const here = new Set(links.byEvent.get(eventId) ?? []);
-  const venue = locations.get(eventId)?.venue;
-  if (venue && !venue.archived) here.add(venue.id);
-  const g = groupForEvent(all, here);
-  return { names, atEvent: g.atEvent, others: g.others };
+  return { names, all };
 }

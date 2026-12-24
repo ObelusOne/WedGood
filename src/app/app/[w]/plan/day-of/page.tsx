@@ -40,23 +40,33 @@ export default async function DayOfIndexPage({
       header={
         <PageHeader
           title="Wedding day"
-          detail="An ordered agenda for each event, with who is in charge and how to reach them. Choose an event to build or print it."
+          detail="An ordered agenda for each event, with who is in charge and how to reach them. Choose an event to build or print it, or print every event together."
           meta={
-            hasCapability(access, "exports.create") && (
-              <p className="text-body-sm text-ink-muted">
-                <a
-                  href={`${base}/plan/calendar.ics`}
-                  download
+            <p className="flex flex-wrap items-center gap-x-6 text-body-sm text-ink-muted">
+              {events.length > 0 && (
+                <Link
+                  href={`${base}/plan/day-of/agenda`}
                   className={`${link} inline-flex min-h-11 items-center`}
                 >
-                  Download calendar (.ics)
-                </a>
-                <InfoNote label="About the calendar file">
-                  A snapshot of your event dates and scheduled agenda items. Contacts and notes are
-                  left out, and it will not update a calendar that already imported it.
-                </InfoNote>
-              </p>
-            )
+                  Master agenda: every event on one page
+                </Link>
+              )}
+              {hasCapability(access, "exports.create") && (
+                <span className="inline-flex items-center">
+                  <a
+                    href={`${base}/plan/calendar.ics`}
+                    download
+                    className={`${link} inline-flex min-h-11 items-center`}
+                  >
+                    Download calendar (.ics)
+                  </a>
+                  <InfoNote label="About the calendar file">
+                    A snapshot of your event dates and scheduled agenda items. Contacts and notes
+                    are left out, and it will not update a calendar that already imported it.
+                  </InfoNote>
+                </span>
+              )}
+            </p>
           }
         />
       }

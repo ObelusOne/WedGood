@@ -15,19 +15,25 @@ export type TimelineRecord = AgendaItem & {
 const status = (v: string): TimelineStatus => (v === "cancelled" ? "cancelled" : "scheduled");
 
 /** One event's agenda in chronological order. RLS limits rows to members of the workspace. */
-export async function loadTimeline(
-  workspaceId: string,
-  eventId: string,
-): Promise<TimelineRecord[]> {
+export function loadTimeline(workspaceId: string, eventId: string): Promise<TimelineRecord[]> {
+  return loadItems(workspaceId, eventId);
+}
+
+/** Every event's agenda items (scheduled and cancelled) in chronological order, for the master agenda. */
+export function loadWeddingTimeline(workspaceId: string): Promise<TimelineRecord[]> {
+  return loadItems(workspaceId, null);
+}
+
+async function loadItems(workspaceId: string, eventId: string | null): Promise<TimelineRecord[]> {
   const supabase = await createUserClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from("timeline_items")
     .select(
       "id, event_id, title, starts_at, ends_at, timezone, location, responsible_label, contact, notes, assignee_user_id, vendor_id, status, version, created_at",
     )
-    .eq("wedding_id", workspaceId)
-    .eq("event_id", eventId)
-    .limit(500);
+    .eq("wedding_id", workspaceId);
+  if (eventId) query = query.eq("event_id", eventId);
+  const { data, error } = await query.limit(eventId ? 500 : 2000);
   if (error) throw new Error("Could not load the agenda");
   return sortAgenda(
     data.map((r) => ({

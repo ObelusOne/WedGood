@@ -1,10 +1,10 @@
-import { RichNoteContent } from "@/components/ui/rich-note-content";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { instantToLocal } from "@/domain/timeline/zoned";
+import { groupAgendaByDay } from "@/domain/timeline/master";
 import { PrintButton } from "@/features/timeline/agenda-forms";
-import { dayLabel, kindLabel, rangeLabel, zoneName } from "@/features/timeline/format";
+import { kindLabel, rangeLabel, zoneName } from "@/features/timeline/format";
+import { PrintAgenda } from "@/features/timeline/print-agenda";
 import { RecentPackages } from "@/features/packages/recent-packages";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadPackages, packageFreshness } from "@/server/packages/queries";
@@ -60,13 +60,7 @@ export default async function HandoffPage({
   const atEvent = vendorData.vendors.filter((v) => here.has(v.id));
   const itemsByVendor = agendaByVendor(active);
 
-  const days: { key: string; label: string; items: typeof active }[] = [];
-  for (const item of active) {
-    const key = instantToLocal(new Date(item.startsAt), item.timezone).date;
-    const day = days.at(-1);
-    if (day?.key === key) day.items.push(item);
-    else days.push({ key, label: dayLabel(item.startsAt, item.timezone), items: [item] });
-  }
+  const days = groupAgendaByDay(active);
 
   return (
     <PageTemplate
@@ -99,6 +93,12 @@ export default async function HandoffPage({
                   Back to the agenda
                 </Link>
                 <PrintButton />
+                <Link
+                  href={`/app/${wid}/plan/day-of/agenda`}
+                  className={`${link} inline-flex min-h-11 items-center`}
+                >
+                  All events on one page
+                </Link>
                 {canPackage && (
                   <Link
                     href={`/app/${wid}/plan/packages/new?preset=coordinator`}
@@ -117,6 +117,12 @@ export default async function HandoffPage({
         <p className="text-body-md text-ink-muted">There are no scheduled items to hand off yet.</p>
       )}
 
+      <PrintAgenda
+        days={days}
+        memberName={memberName}
+        vendorName={vendorName}
+        testId="handoff-agenda"
+      />
       {atEvent.length > 0 && (
         <section aria-labelledby="vendors-here" className="space-y-2" data-testid="handoff-vendors">
           <h2 id="vendors-here" className="font-serif text-headline-sm">
@@ -154,36 +160,6 @@ export default async function HandoffPage({
         </section>
       )}
 
-      {days.map((day) => (
-        <section key={day.key} aria-labelledby={`h-${day.key}`} className="space-y-2">
-          <h2 id={`h-${day.key}`} className="font-serif text-headline-sm">
-            {day.label}
-          </h2>
-          <ol className="border-t border-border-control">
-            {day.items.map((item) => {
-              const who = [
-                item.assigneeUserId ? memberName.get(item.assigneeUserId) : null,
-                item.vendorId ? vendorName.get(item.vendorId) : null,
-                item.responsibleLabel,
-              ].filter((x): x is string => Boolean(x));
-              return (
-                <li
-                  key={item.id}
-                  className="break-inside-avoid space-y-1 border-b border-border-control py-3 text-body-md [overflow-wrap:anywhere]"
-                >
-                  <p className="font-semibold">
-                    {rangeLabel(item.startsAt, item.endsAt, item.timezone)} · {item.title}
-                  </p>
-                  {item.location && <p>Where: {item.location}</p>}
-                  <p>In charge: {who.length > 0 ? who.join(" · ") : "Unassigned"}</p>
-                  {item.contact && <p>Contact: {item.contact}</p>}
-                  {item.notes && <RichNoteContent value={item.notes} className="text-ink-muted" />}
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-      ))}
       {canPackage && (
         <>
           <section
