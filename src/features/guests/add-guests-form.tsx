@@ -237,13 +237,15 @@ export function AddGuestsForm({
       >
         <Plus aria-hidden="true" className="size-5" /> Add another guest
       </Button>
-      <MoreDetails label="Add to a household">
-        <HouseholdPicker
-          workspaceId={workspaceId}
-          householdNames={householdNames}
-          hint="Choose an existing household or type a new name. This applies to every guest above."
-        />
-      </MoreDetails>
+      <HouseholdPicker
+        workspaceId={workspaceId}
+        householdNames={householdNames}
+        hint={
+          cards.length > 1
+            ? "Search your households or add a new one. It applies to every guest above."
+            : "Search your households or add a new one."
+        }
+      />
       <p aria-live="polite" className="text-body-md text-action-secondary empty:hidden">
         {message}
       </p>

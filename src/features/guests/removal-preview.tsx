@@ -2,6 +2,7 @@
 
 import { CircleCheck, MinusCircle } from "lucide-react";
 import { useEffect, useState } from "react";
+import type { RemovalEffects } from "@/domain/guests/removal";
 import { loadRemovalPreview, type RemovalPreviewData } from "@/server/guests/actions";
 
 /**
@@ -51,14 +52,20 @@ export function RemovalPreview({
     );
   }
 
-  const { events, unchanged } = data.effects;
+  return (
+    <RemovalEffectsList
+      effects={data.effects}
+      none="They aren’t invited to any event, so no counts, meals or seats change."
+    />
+  );
+}
+
+/** The per-event lines and what stays the same, for one guest's removal or several (ADR-071). */
+export function RemovalEffectsList({ effects, none }: { effects: RemovalEffects; none: string }) {
+  const { events, unchanged } = effects;
   return (
     <div className="space-y-4" data-testid="removal-preview">
-      {events.length === 0 && (
-        <p className="text-body-md">
-          They aren’t invited to any event, so no counts, meals or seats change.
-        </p>
-      )}
+      {events.length === 0 && <p className="text-body-md">{none}</p>}
       {events.map((event, i) => (
         <section key={`${i}-${event.eventName}`} className="space-y-2">
           <h3 className="text-label-lg font-semibold wrap-anywhere">

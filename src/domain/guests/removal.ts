@@ -132,3 +132,50 @@ export function weddingRemovalEffects(
     unchanged,
   };
 }
+
+/**
+ * Remove several guests from the wedding at once (ADR-071): one summary per event they are invited
+ * to, counted over everyone leaving, plus what stays. Seats are counted rather than listed. Mirrors
+ * `bulk_update_guests` with the remove action, which archives each like `set_guest_archived`.
+ */
+export function bulkWeddingRemovalEffects(
+  guestCount: number,
+  events: readonly RemovalEvent[],
+): RemovalEffects {
+  const out = events.map((ev) => {
+    const attending = ev.people.filter((p) => p.status === "accepted");
+    const waiting = ev.people.filter((p) => p.status === "pending").length;
+    const lines = [`Invited: ${fewer(ev.people.length)}.`];
+    if (attending.length > 0) lines.push(`Attending: ${fewer(attending.length)}.`);
+    if (waiting > 0) lines.push(`Waiting for a reply: ${fewer(waiting)}.`);
+    const meals = new Map<string, number>();
+    for (const p of attending)
+      if (p.mealName) meals.set(p.mealName, (meals.get(p.mealName) ?? 0) + 1);
+    for (const [meal, n] of [...meals].sort(([a], [b]) => a.localeCompare(b))) {
+      lines.push(`${meal} meals: ${fewer(n)}.`);
+    }
+    const seated = ev.people.filter((p) => p.seat).length;
+    if (seated > 0) lines.push(`${seated} ${seated === 1 ? "seat is" : "seats are"} released.`);
+    if (ev.layout && ev.layout.finalizedRevision !== null) {
+      if (!ev.layout.stale) {
+        lines.push(
+          `The finalized seating plan (version ${ev.layout.finalizedRevision}) goes out of date. Finalize it again before you print or share it.`,
+        );
+      }
+      if (seated > 0) lines.push("Needs attention will list the released seats.");
+    }
+    return { eventName: ev.eventName, lines };
+  });
+  const unchanged = [
+    `Their ${guestCount === 1 ? "record and reply history are" : "records and reply histories are"} kept. You can restore them from Archived guests, but released seats are not given back.`,
+  ];
+  for (const ev of events) {
+    if (ev.guarantee !== null) {
+      unchanged.push(
+        `The locked caterer count for ${ev.eventName} (${ev.guarantee}) stays as it is.`,
+      );
+    }
+  }
+  unchanged.push(COMMITMENTS);
+  return { events: out, unchanged };
+}

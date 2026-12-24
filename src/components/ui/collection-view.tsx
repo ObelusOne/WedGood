@@ -16,6 +16,12 @@ import {
   type SortValue,
 } from "@/domain/display/sort";
 
+/**
+ * The wrapper of an item's `leading` control. A control marked `data-phone-hidden` (a tick box
+ * that only appears on phones once a selection exists) takes no room on a phone, gap included.
+ */
+const LEADING = "relative z-10 shrink-0 max-sm:has-[[data-phone-hidden]]:hidden";
+
 export type CollectionColumn = {
   key: string;
   label: string;
@@ -220,7 +226,7 @@ export function CollectionView({
                       inlineStatus ? "basis-0" : "basis-64",
                     )}
                   >
-                    {item.leading && <div className="relative z-10 shrink-0">{item.leading}</div>}
+                    {item.leading && <div className={LEADING}>{item.leading}</div>}
                     {/* With inline status a phone row gives the initials' width to the facts. */}
                     {item.visual && (
                       <div className={cn("shrink-0", inlineStatus && "hidden sm:block")}>
@@ -306,7 +312,7 @@ export function CollectionView({
                 {item.media}
                 <div className="flex flex-1 flex-col gap-3 p-5">
                   <div className="flex items-start gap-2">
-                    {item.leading && <div className="relative z-10 shrink-0">{item.leading}</div>}
+                    {item.leading && <div className={LEADING}>{item.leading}</div>}
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <Heading className="min-w-0 font-serif text-headline-sm wrap-anywhere text-ink">
@@ -561,7 +567,7 @@ function CollectionTable({
                           wideTitle ? "min-w-44" : "min-w-36",
                         )}
                       >
-                        {item.leading && <div className="relative z-10">{item.leading}</div>}
+                        {item.leading && <div className={LEADING}>{item.leading}</div>}
                         <div className="min-w-0">
                           <div className="text-body-sm font-semibold wrap-anywhere [&_button]:text-body-sm [&_button]:font-semibold">
                             {item.href ? (

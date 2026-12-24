@@ -1,10 +1,9 @@
-import { AddGuestsForm } from "@/features/guests/add-guests-form";
-import { CircleAlert, Mail, Phone, UserPlus } from "lucide-react";
+import { CircleAlert, Mail, Phone } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { ActionMenu, type ActionCommand } from "@/components/ui/action-menu";
-import { TrayButton } from "@/components/ui/tray";
+import { SelectCheckbox, SelectionProvider } from "@/components/ui/selection";
 import {
   CollectionView,
   Initials,
@@ -38,6 +37,9 @@ import {
   type GuestReply,
 } from "@/domain/guests/replies";
 import { plainNote } from "@/domain/notes/rich-notes";
+import type { GuestBulkItem } from "@/domain/guests/bulk";
+import { GuestAddMenu } from "@/features/guests/guest-add-menu";
+import { GuestSelectionBar } from "@/features/guests/guest-bulk";
 import { GuestFilters } from "@/features/guests/guest-filters";
 import { GuestRowMenu } from "@/features/guests/guest-row-menu";
 import { ReplyButtons, type ReplyButton } from "@/features/guests/reply-buttons";
@@ -246,9 +248,9 @@ export default async function GuestsPage({
         }))
       : null;
 
-  // Import and download are page actions (RD-05A); an empty list also offers import in its body.
+  // Import sits in the Add new menu (ADR-071); download is the page menu's only action, so the menu
+  // appears once there is a list to download. An empty list also offers import in its body.
   const pageActions: ActionCommand[] = [
-    { key: "import", label: "Import a spreadsheet", href: `${base}/guests/import` },
     ...(active.length > 0
       ? [
           {
@@ -262,6 +264,21 @@ export default async function GuestsPage({
   ];
   // Each guest link carries this view, so the guest's page can return to it (and to the row).
   const listQuery = listQueryString(query);
+  // Bulk edits (ADR-071) act on guests still on the list; archived guests are restored one by one.
+  const selecting = !showArchived && active.length > 0;
+  const bulkItems: GuestBulkItem[] = active.map((g) => {
+    const r = replies?.byGuest.get(g.id);
+    return {
+      id: g.id,
+      name: g.fullName,
+      version: g.version,
+      householdName: g.householdId ? (households.get(g.householdId)?.name ?? null) : null,
+      ageGroup: g.ageGroup === "adult" || g.ageGroup === "child" ? g.ageGroup : null,
+      tags: g.tags,
+      reply: replies ? (r ? { status: r.status, mealOptionId: r.mealOptionId } : null) : undefined,
+    };
+  });
+  const shownIds = visible.map((g) => g.id);
 
   return (
     <PageTemplate
@@ -290,28 +307,12 @@ export default async function GuestsPage({
             )
           }
           action={
-            <TrayButton
-              // Phones: an add-person icon and "Add", so the title, this and the page menu share
-              // one row at 320px. The name stays "Add a guest" (the visible word starts it).
-              label={
-                <>
-                  <UserPlus aria-hidden="true" className="size-4 sm:hidden" />
-                  <span>
-                    Add<span className="sr-only sm:not-sr-only">&nbsp;a guest</span>
-                  </span>
-                </>
-              }
-              className="gap-2 px-4 sm:px-6"
-              title="Add a guest"
-              openOnParam="add"
-              description="Add one or more people at a time. Only a name is required."
-            >
-              <AddGuestsForm
-                workspaceId={wid}
-                householdNames={data.households.map((h) => h.name)}
-                showPrivate={canSeePrivate}
-              />
-            </TrayButton>
+            <GuestAddMenu
+              workspaceId={wid}
+              householdNames={data.households.map((h) => h.name)}
+              showPrivate={canSeePrivate}
+              importHref={`${base}/guests/import`}
+            />
           }
           menu={<ActionMenu name="Guest list" label="Guest list actions" groups={[pageActions]} />}
         />
@@ -320,294 +321,316 @@ export default async function GuestsPage({
       <ReturnToRow />
       {adaptive && <ScreenHint drawn={screen} />}
 
-      <section aria-labelledby="list" className="space-y-2 sm:space-y-4">
-        {data.guests.length > 0 && (
-          <>
-            <GuestFilters
-              base={base}
-              q={q}
-              age={age}
-              tag={tag}
-              allTags={allTags}
-              events={showArchived ? [] : events.map((e) => ({ id: e.id, name: e.name }))}
-              event={event?.id ?? ""}
-              reply={reply}
-              asksMeal={replies?.asksMeal ?? false}
-              showArchived={showArchived}
-              presentation={presentation}
-              clearHref={clearHref}
-              view={
-                <ViewMenu
-                  label="Guest list view"
-                  path={`${base}/guests`}
-                  query={query}
-                  view={layout}
-                  spacing={spacing}
-                />
-              }
-            />
-
-            {replyButtons && (
-              <ReplyButtons
-                label={event ? `Guests by answer to ${event.name}` : "Guests by answer"}
-                buttons={replyButtons}
-              />
-            )}
-            {event && exceptions.length > 0 && (
-              /* Separate 44px targets: inline links on wrapped lines would overlap. */
-              <ul
-                className="-mt-1 flex flex-wrap gap-x-4 text-body-sm sm:-mt-2"
-                aria-label={`Needs attention for ${event.name}`}
-              >
-                {exceptions.map((x) => (
-                  <li key={x.filter}>
-                    <Link
-                      href={replyHref(x.filter)}
-                      className={`${link} inline-flex min-h-11 items-center`}
-                    >
-                      {x.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-        {/* The page title already names the list, so the heading and count are spoken only, unless
-            the list is narrowed or archived; then the block takes no space (absolute). */}
-        <div className={filtering || showArchived ? undefined : "sr-only"}>
-          <h2 id="list" className={showArchived ? "font-serif text-headline-sm" : "sr-only"}>
-            {showArchived ? "Archived guests" : "Your guests"}
-          </h2>
-          {/* The heading counts the whole list, so the count is spoken but only shown when narrowed. */}
+      <SelectionProvider storageKey={`guest-picks:${wid}`} options={bulkItems}>
+        <section aria-labelledby="list" className="space-y-2 sm:space-y-4">
           {data.guests.length > 0 && (
-            <p
-              role="status"
-              className={filtering || showArchived ? "text-body-sm text-ink-muted" : "sr-only"}
-            >
-              Showing {visible.length} {visible.length === 1 ? "guest" : "guests"}
-              {filtering ? " that match" : ""}.
+            <>
+              <GuestFilters
+                base={base}
+                q={q}
+                age={age}
+                tag={tag}
+                allTags={allTags}
+                events={showArchived ? [] : events.map((e) => ({ id: e.id, name: e.name }))}
+                event={event?.id ?? ""}
+                reply={reply}
+                asksMeal={replies?.asksMeal ?? false}
+                showArchived={showArchived}
+                presentation={presentation}
+                clearHref={clearHref}
+                view={
+                  <ViewMenu
+                    label="Guest list view"
+                    path={`${base}/guests`}
+                    query={query}
+                    view={layout}
+                    spacing={spacing}
+                  />
+                }
+              />
+
+              {replyButtons && (
+                <ReplyButtons
+                  label={event ? `Guests by answer to ${event.name}` : "Guests by answer"}
+                  buttons={replyButtons}
+                />
+              )}
+              {event && exceptions.length > 0 && (
+                /* Separate 44px targets: inline links on wrapped lines would overlap. */
+                <ul
+                  className="-mt-1 flex flex-wrap gap-x-4 text-body-sm sm:-mt-2"
+                  aria-label={`Needs attention for ${event.name}`}
+                >
+                  {exceptions.map((x) => (
+                    <li key={x.filter}>
+                      <Link
+                        href={replyHref(x.filter)}
+                        className={`${link} inline-flex min-h-11 items-center`}
+                      >
+                        {x.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+          {/* The page title already names the list, so the heading and count are spoken only, unless
+            the list is narrowed or archived; then the block takes no space (absolute). */}
+          <div className={filtering || showArchived ? undefined : "sr-only"}>
+            <h2 id="list" className={showArchived ? "font-serif text-headline-sm" : "sr-only"}>
+              {showArchived ? "Archived guests" : "Your guests"}
+            </h2>
+            {/* The heading counts the whole list, so the count is spoken but only shown when narrowed. */}
+            {data.guests.length > 0 && (
+              <p
+                role="status"
+                className={filtering || showArchived ? "text-body-sm text-ink-muted" : "sr-only"}
+              >
+                Showing {visible.length} {visible.length === 1 ? "guest" : "guests"}
+                {filtering ? " that match" : ""}.
+              </p>
+            )}
+          </div>
+
+          {ordered.length === 0 ? (
+            data.guests.length === 0 ? (
+              <CollectionEmpty
+                kind="none"
+                title="No guests yet"
+                testId="guest-empty"
+                help="Add people one at a time, or bring in a whole list at once."
+                action={
+                  <ButtonLink href={`${base}/guests/import`} variant="outline">
+                    Import a spreadsheet
+                  </ButtonLink>
+                }
+              />
+            ) : filtering ? (
+              <CollectionEmpty
+                kind="no-matches"
+                title={showArchived ? "No archived guests match." : "No guests match."}
+                criteria={criteria}
+                clearHref={clearHref}
+                testId="guest-empty"
+              />
+            ) : showArchived ? (
+              <CollectionEmpty
+                kind="none"
+                title="No archived guests"
+                testId="guest-empty"
+                help="Guests you remove from the wedding are kept here, with their history."
+              />
+            ) : (
+              <CollectionEmpty
+                kind="none"
+                title="No guests on the list"
+                testId="guest-empty"
+                help="Everyone you added has been removed from the wedding. Restore someone from the archive, or add a new guest."
+              />
+            )
+          ) : (
+            <CollectionView
+              view={layout}
+              spacing={spacing}
+              label={showArchived ? "Archived guests" : "Your guests"}
+              titleLabel="Guest"
+              titleStyle="sans"
+              headingLevel={3}
+              testId="guest-collection"
+              sorting={{ path: `${base}/guests`, query }}
+              groupLabel="Household"
+              inlineStatus
+              columns={
+                [
+                  { key: "email", label: "Email" },
+                  { key: "phone", label: "Phone" },
+                  ...(replies
+                    ? [
+                        { key: "meal", label: "Meal" },
+                        { key: "seat", label: "Seat" },
+                      ]
+                    : [
+                        { key: "age", label: "Age" },
+                        { key: "tags", label: "Tags", sortable: false },
+                      ]),
+                  ...(notes
+                    ? [{ key: "notes", label: "Dietary and access", wrap: true, sortable: false }]
+                    : []),
+                  ...(eventAnswers
+                    ? [{ key: "events", label: "Replies by event", wrap: true, sortable: false }]
+                    : []),
+                ] satisfies CollectionColumn[]
+              }
+              groups={ordered.map(([hid, members]): CollectionGroup => {
+                const h = households.get(hid);
+                const address = canSeePrivate ? h?.address?.trim() : null;
+                return {
+                  key: hid || "none",
+                  label: h ? h.name : "No household",
+                  heading: (
+                    <>
+                      {h ? h.name : "Individual guests"}
+                      {address && (
+                        <span className="block font-normal whitespace-pre-line">{address}</span>
+                      )}
+                    </>
+                  ),
+                  items: members.map((g) => {
+                    const guestReply = replies?.byGuest.get(g.id);
+                    const note = notes?.get(g.id);
+                    const showNote =
+                      guestReply !== undefined && guestReply.answer !== "no" && hasNote(note);
+                    // Rows keep to names, households and replies (RD-05A): tags only. Age is in
+                    // the table, the grid's cards and the Adult or child filter.
+                    const ageTags = (
+                      <AgeTags guest={layout === "grid" ? g : { ...g, ageGroup: null }} />
+                    );
+                    const hasAgeTags = Boolean(
+                      (layout === "grid" && g.ageGroup) || g.tags.length > 0,
+                    );
+                    const r = replies ? replyValues(guestReply, replies) : null;
+                    return {
+                      key: g.id,
+                      id: guestRowId(g.id),
+                      testId: "guest-row",
+                      title: g.fullName,
+                      href: guestHref(base, g.id, listQuery),
+                      leading: g.archived ? undefined : (
+                        <SelectCheckbox id={g.id} name={g.fullName} phoneReveal />
+                      ),
+                      visual: (
+                        <Initials
+                          name={g.fullName}
+                          tone={g.householdId ? tones.get(g.householdId) : undefined}
+                        />
+                      ),
+                      status: replies ? [answerStatus(guestReply)] : undefined,
+                      subtitle: [
+                        guestReply?.isPlusOne ? "Plus-one" : null,
+                        guestReply?.replyClosed ? "Reply date passed" : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · "),
+                      fields: [
+                        // The table has a column for each and the grid's cards a line; the list keeps
+                        // its rows to the name, household and replies (RD-05A).
+                        {
+                          key: "contact",
+                          icon: g.email ? Mail : Phone,
+                          value:
+                            layout === "grid"
+                              ? [g.email, g.phone].filter(Boolean).join(" · ") || null
+                              : null,
+                        },
+                        { key: "email", value: g.email ?? null, tableOnly: true },
+                        { key: "phone", value: g.phone ?? null, tableOnly: true },
+                        ...(r
+                          ? [
+                              { key: "meal", value: r.meal, sort: guestReply?.meal ?? null },
+                              {
+                                key: "seat",
+                                value: r.seat,
+                                sort: guestReply?.seat ? describeSeat(guestReply.seat) : null,
+                              },
+                              { key: "ageTags", value: hasAgeTags ? ageTags : null },
+                            ]
+                          : [
+                              { key: "ageTags", value: hasAgeTags ? ageTags : null },
+                              {
+                                key: "age",
+                                value:
+                                  g.ageGroup === "adult"
+                                    ? "Adult"
+                                    : g.ageGroup === "child"
+                                      ? "Child"
+                                      : null,
+                                tableOnly: true,
+                              },
+                              {
+                                key: "tags",
+                                value:
+                                  g.tags.length > 0 ? (
+                                    <AgeTags guest={{ ...g, ageGroup: null }} />
+                                  ) : null,
+                                tableOnly: true,
+                              },
+                            ]),
+                        ...(notes
+                          ? [
+                              {
+                                key: "notes",
+                                labelled: false,
+                                value: showNote ? <NoteCell note={note} /> : null,
+                              },
+                            ]
+                          : []),
+                        ...(eventAnswers
+                          ? [
+                              {
+                                key: "events",
+                                labelled: false,
+                                value: (
+                                  <EventAnswers
+                                    answers={eventAnswers.get(g.id)}
+                                    names={eventNames}
+                                    order={eventOrder}
+                                  />
+                                ),
+                              },
+                            ]
+                          : []),
+                      ],
+                      // Archived guests are restored from their page, so they have no menu.
+                      actions: g.archived ? null : (
+                        <GuestRowMenu
+                          workspaceId={wid}
+                          guestId={g.id}
+                          version={g.version}
+                          name={g.fullName}
+                        />
+                      ),
+                    };
+                  }),
+                };
+              })}
+            />
+          )}
+          {selecting && (
+            <GuestSelectionBar
+              workspaceId={wid}
+              items={bulkItems}
+              shownIds={shownIds}
+              event={
+                replies && event
+                  ? { id: event.id, name: event.name, mealOptions: replies.mealOptions }
+                  : null
+              }
+              householdNames={data.households.map((h) => h.name)}
+              allTags={allTags}
+            />
+          )}
+          {(showArchived || archivedCount > 0) && (
+            <p className="text-body-sm">
+              {showArchived ? (
+                <Link
+                  href={`${base}/guests`}
+                  className={`${link} inline-flex min-h-11 items-center`}
+                >
+                  Back to your guests
+                </Link>
+              ) : (
+                <Link
+                  href={`${base}/guests?view=archived`}
+                  className={`${link} inline-flex min-h-11 items-center`}
+                >
+                  View {archivedCount} archived {archivedCount === 1 ? "guest" : "guests"}
+                </Link>
+              )}
             </p>
           )}
-        </div>
-
-        {ordered.length === 0 ? (
-          data.guests.length === 0 ? (
-            <CollectionEmpty
-              kind="none"
-              title="No guests yet"
-              testId="guest-empty"
-              help="Add people one at a time, or bring in a whole list at once."
-              action={
-                <ButtonLink href={`${base}/guests/import`} variant="outline">
-                  Import a spreadsheet
-                </ButtonLink>
-              }
-            />
-          ) : filtering ? (
-            <CollectionEmpty
-              kind="no-matches"
-              title={showArchived ? "No archived guests match." : "No guests match."}
-              criteria={criteria}
-              clearHref={clearHref}
-              testId="guest-empty"
-            />
-          ) : showArchived ? (
-            <CollectionEmpty
-              kind="none"
-              title="No archived guests"
-              testId="guest-empty"
-              help="Guests you remove from the wedding are kept here, with their history."
-            />
-          ) : (
-            <CollectionEmpty
-              kind="none"
-              title="No guests on the list"
-              testId="guest-empty"
-              help="Everyone you added has been removed from the wedding. Restore someone from the archive, or add a new guest."
-            />
-          )
-        ) : (
-          <CollectionView
-            view={layout}
-            spacing={spacing}
-            label={showArchived ? "Archived guests" : "Your guests"}
-            titleLabel="Guest"
-            titleStyle="sans"
-            headingLevel={3}
-            testId="guest-collection"
-            sorting={{ path: `${base}/guests`, query }}
-            groupLabel="Household"
-            inlineStatus
-            columns={
-              [
-                { key: "email", label: "Email" },
-                { key: "phone", label: "Phone" },
-                ...(replies
-                  ? [
-                      { key: "meal", label: "Meal" },
-                      { key: "seat", label: "Seat" },
-                    ]
-                  : [
-                      { key: "age", label: "Age" },
-                      { key: "tags", label: "Tags", sortable: false },
-                    ]),
-                ...(notes
-                  ? [{ key: "notes", label: "Dietary and access", wrap: true, sortable: false }]
-                  : []),
-                ...(eventAnswers
-                  ? [{ key: "events", label: "Replies by event", wrap: true, sortable: false }]
-                  : []),
-              ] satisfies CollectionColumn[]
-            }
-            groups={ordered.map(([hid, members]): CollectionGroup => {
-              const h = households.get(hid);
-              const address = canSeePrivate ? h?.address?.trim() : null;
-              return {
-                key: hid || "none",
-                label: h ? h.name : "No household",
-                heading: (
-                  <>
-                    {h ? h.name : "Individual guests"}
-                    {address && (
-                      <span className="block font-normal whitespace-pre-line">{address}</span>
-                    )}
-                  </>
-                ),
-                items: members.map((g) => {
-                  const guestReply = replies?.byGuest.get(g.id);
-                  const note = notes?.get(g.id);
-                  const showNote =
-                    guestReply !== undefined && guestReply.answer !== "no" && hasNote(note);
-                  // Rows keep to names, households and replies (RD-05A): tags only. Age is in
-                  // the table, the grid's cards and the Adult or child filter.
-                  const ageTags = (
-                    <AgeTags guest={layout === "grid" ? g : { ...g, ageGroup: null }} />
-                  );
-                  const hasAgeTags = Boolean(
-                    (layout === "grid" && g.ageGroup) || g.tags.length > 0,
-                  );
-                  const r = replies ? replyValues(guestReply, replies) : null;
-                  return {
-                    key: g.id,
-                    id: guestRowId(g.id),
-                    testId: "guest-row",
-                    title: g.fullName,
-                    href: guestHref(base, g.id, listQuery),
-                    visual: (
-                      <Initials
-                        name={g.fullName}
-                        tone={g.householdId ? tones.get(g.householdId) : undefined}
-                      />
-                    ),
-                    status: replies ? [answerStatus(guestReply)] : undefined,
-                    subtitle: [
-                      guestReply?.isPlusOne ? "Plus-one" : null,
-                      guestReply?.replyClosed ? "Reply date passed" : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · "),
-                    fields: [
-                      // The table has a column for each and the grid's cards a line; the list keeps
-                      // its rows to the name, household and replies (RD-05A).
-                      {
-                        key: "contact",
-                        icon: g.email ? Mail : Phone,
-                        value:
-                          layout === "grid"
-                            ? [g.email, g.phone].filter(Boolean).join(" · ") || null
-                            : null,
-                      },
-                      { key: "email", value: g.email ?? null, tableOnly: true },
-                      { key: "phone", value: g.phone ?? null, tableOnly: true },
-                      ...(r
-                        ? [
-                            { key: "meal", value: r.meal, sort: guestReply?.meal ?? null },
-                            {
-                              key: "seat",
-                              value: r.seat,
-                              sort: guestReply?.seat ? describeSeat(guestReply.seat) : null,
-                            },
-                            { key: "ageTags", value: hasAgeTags ? ageTags : null },
-                          ]
-                        : [
-                            { key: "ageTags", value: hasAgeTags ? ageTags : null },
-                            {
-                              key: "age",
-                              value:
-                                g.ageGroup === "adult"
-                                  ? "Adult"
-                                  : g.ageGroup === "child"
-                                    ? "Child"
-                                    : null,
-                              tableOnly: true,
-                            },
-                            {
-                              key: "tags",
-                              value:
-                                g.tags.length > 0 ? (
-                                  <AgeTags guest={{ ...g, ageGroup: null }} />
-                                ) : null,
-                              tableOnly: true,
-                            },
-                          ]),
-                      ...(notes
-                        ? [
-                            {
-                              key: "notes",
-                              labelled: false,
-                              value: showNote ? <NoteCell note={note} /> : null,
-                            },
-                          ]
-                        : []),
-                      ...(eventAnswers
-                        ? [
-                            {
-                              key: "events",
-                              labelled: false,
-                              value: (
-                                <EventAnswers
-                                  answers={eventAnswers.get(g.id)}
-                                  names={eventNames}
-                                  order={eventOrder}
-                                />
-                              ),
-                            },
-                          ]
-                        : []),
-                    ],
-                    // Archived guests are restored from their page, so they have no menu.
-                    actions: g.archived ? null : (
-                      <GuestRowMenu
-                        workspaceId={wid}
-                        guestId={g.id}
-                        version={g.version}
-                        name={g.fullName}
-                      />
-                    ),
-                  };
-                }),
-              };
-            })}
-          />
-        )}
-        {(showArchived || archivedCount > 0) && (
-          <p className="text-body-sm">
-            {showArchived ? (
-              <Link href={`${base}/guests`} className={`${link} inline-flex min-h-11 items-center`}>
-                Back to your guests
-              </Link>
-            ) : (
-              <Link
-                href={`${base}/guests?view=archived`}
-                className={`${link} inline-flex min-h-11 items-center`}
-              >
-                View {archivedCount} archived {archivedCount === 1 ? "guest" : "guests"}
-              </Link>
-            )}
-          </p>
-        )}
-      </section>
+        </section>
+      </SelectionProvider>
     </PageTemplate>
   );
 }

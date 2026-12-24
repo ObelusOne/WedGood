@@ -1,24 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import {
-  createContext,
-  use,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { useEffect, useState } from "react";
 import { Columns3, X } from "lucide-react";
 import { buttonClasses } from "@/components/ui/button";
-import { BULK_MAX, type BulkItem } from "@/domain/candidates/bulk";
+import type { BulkItem } from "@/domain/candidates/bulk";
 import type { CandidateKind } from "@/domain/candidates/categories";
 import { summarizeSelection } from "@/domain/candidates/selection";
 import { SIDE_BY_SIDE_MAX, sideBySideHref } from "@/domain/candidates/side-by-side";
-import { cn } from "@/lib/cn";
 import { BulkActions } from "./bulk-actions";
+import {
+  SelectAllCheckbox,
+  SelectCheckbox,
+  SelectionProvider,
+  useSelection,
+} from "@/components/ui/selection";
+
+export { SelectAllCheckbox, SelectCheckbox, SelectionProvider };
 
 /*
  * One selection for the Venues and Vendors lists, used two ways: compare 2 to 4 side by side,
@@ -27,186 +25,8 @@ import { BulkActions } from "./bulk-actions";
  * blocked site data) they last until the page reloads.
  */
 
-const listeners = new Set<() => void>();
-const memory = new Map<string, string>();
-
-function readRaw(key: string): string {
-  const cached = memory.get(key);
-  if (cached !== undefined) return cached;
-  let raw = "[]";
-  try {
-    raw = window.sessionStorage.getItem(key) ?? "[]";
-  } catch {
-    // Storage unavailable: keep picks in memory only.
-  }
-  memory.set(key, raw);
-  return raw;
-}
-
-function writeIds(key: string, ids: readonly string[]) {
-  const raw = JSON.stringify(ids);
-  memory.set(key, raw);
-  try {
-    window.sessionStorage.setItem(key, raw);
-  } catch {
-    // Storage unavailable: the memory copy above is enough for this page.
-  }
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-function parseIds(raw: string, known: ReadonlySet<string>): string[] {
-  try {
-    const value: unknown = JSON.parse(raw);
-    if (!Array.isArray(value)) return [];
-    return [
-      ...new Set(value.filter((v): v is string => typeof v === "string" && known.has(v))),
-    ].slice(0, BULK_MAX);
-  } catch {
-    return [];
-  }
-}
-
 /** What the selection needs per record: the bulk rules' facts plus its version. */
 export type SelectableCandidate = BulkItem & { version: number };
-
-type Selection = {
-  ids: readonly string[];
-  toggle: (id: string, on: boolean) => void;
-  setMany: (ids: readonly string[], on: boolean) => void;
-  clear: () => void;
-};
-
-const SelectionContext = createContext<Selection | null>(null);
-
-function useSelection(): Selection {
-  const value = use(SelectionContext);
-  if (!value) throw new Error("Selection checkboxes need a SelectionProvider");
-  return value;
-}
-
-export function SelectionProvider({
-  storageKey,
-  options,
-  initial,
-  children,
-}: {
-  storageKey: string;
-  /** Every saved venue (or vendor), not only the filtered ones, so a hidden pick keeps its name. */
-  options: readonly SelectableCandidate[];
-  /** Picks from the URL (`?picked=`), used when returning from a comparison link. */
-  initial: readonly string[];
-  children: ReactNode;
-}) {
-  const known = useMemo(() => new Set(options.map((o) => o.id)), [options]);
-  const raw = useSyncExternalStore(
-    subscribe,
-    () => readRaw(storageKey),
-    () => JSON.stringify(initial),
-  );
-  // Picks that no longer exist (removed elsewhere, or by a bulk Remove) simply drop out.
-  const ids = useMemo(() => parseIds(raw, known), [raw, known]);
-  const initialKey = initial.join(",");
-
-  // A `?picked=` link replaces whatever this tab had picked before.
-  useEffect(() => {
-    if (initialKey) writeIds(storageKey, initialKey.split(","));
-  }, [storageKey, initialKey]);
-
-  const selection = useMemo<Selection>(
-    () => ({
-      ids,
-      toggle: (id, on) => {
-        const without = ids.filter((x) => x !== id);
-        writeIds(storageKey, on ? [...without, id] : without);
-      },
-      setMany: (many, on) => {
-        const set = new Set(many);
-        const without = ids.filter((x) => !set.has(x));
-        writeIds(storageKey, on ? [...without, ...many] : without);
-      },
-      clear: () => writeIds(storageKey, []),
-    }),
-    [ids, storageKey],
-  );
-
-  return <SelectionContext value={selection}>{children}</SelectionContext>;
-}
-
-/** The tick box on one row or card. Its label names the record, so it is never anonymous. */
-export function SelectCheckbox({
-  id,
-  name,
-  variant = "inline",
-}: {
-  id: string;
-  name: string;
-  /** "overlay" sits on a card photo; "inline" sits in a row or table cell. */
-  variant?: "inline" | "overlay";
-}) {
-  const { ids, toggle } = useSelection();
-  return (
-    <label
-      className={cn(
-        "relative z-10 inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-control",
-        variant === "overlay" && "bg-surface/90 px-3 text-label-md font-semibold shadow-ambient-sm",
-      )}
-      data-testid="select-checkbox"
-    >
-      <input
-        type="checkbox"
-        checked={ids.includes(id)}
-        onChange={(event) => toggle(id, event.currentTarget.checked)}
-        className="size-5 cursor-pointer accent-action-secondary"
-      />
-      <span className={variant === "overlay" ? undefined : "sr-only"}>
-        {variant === "overlay" ? "Select" : `Select ${name}`}
-        {variant === "overlay" && <span className="sr-only"> {name}</span>}
-      </span>
-    </label>
-  );
-}
-
-/** "Select all shown": ticks (or clears) every row the current filters show. Mixed when some are. */
-export function SelectAllCheckbox({
-  shownIds,
-  label = "Select all",
-  compact = false,
-}: {
-  shownIds: readonly string[];
-  label?: string;
-  /** Visually hide the words (table header cell). */
-  compact?: boolean;
-}) {
-  const { ids, setMany } = useSelection();
-  const ref = useRef<HTMLInputElement>(null);
-  const picked = shownIds.filter((id) => ids.includes(id)).length;
-  const all = shownIds.length > 0 && picked === shownIds.length;
-  const some = picked > 0 && !all;
-  useEffect(() => {
-    if (ref.current) ref.current.indeterminate = some;
-  }, [some]);
-  return (
-    <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-2 text-label-lg font-semibold text-ink">
-      <input
-        ref={ref}
-        type="checkbox"
-        checked={all}
-        onChange={() => setMany(shownIds, !all)}
-        className="size-5 cursor-pointer accent-action-secondary"
-        data-testid="select-all"
-      />
-      <span className={compact ? "sr-only" : undefined}>
-        {label}
-        <span className="sr-only"> shown ({shownIds.length})</span>
-      </span>
-    </label>
-  );
-}
 
 /**
  * The short line beside the tick boxes while nothing is picked, so the feature is discoverable

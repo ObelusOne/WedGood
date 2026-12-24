@@ -159,5 +159,5 @@ test.fixme("in-page controls on agenda and guest list do not print", async ({ pa
   await page.emulateMedia({ media: "print" });
   await expect(page.getByRole("navigation", { name: "Reception sections" })).toBeHidden();
   await page.goto(`/app/${wedding}/guests`);
-  await expect(page.getByRole("button", { name: "Add a guest" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Add new" })).toBeHidden();
 });

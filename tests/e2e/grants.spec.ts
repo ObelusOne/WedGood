@@ -8,6 +8,7 @@ import {
   localStack,
   type TestUser,
 } from "../integration/helpers";
+import { addNew } from "./guest-add";
 
 // REL-11: planner/editor scoped grants. Drives the real app against the local stack: the owner
 // opens areas on the People and access page, and the editor then sees exactly those areas.
@@ -132,7 +133,7 @@ test("the owner opens areas to an editor and the editor then sees exactly those"
   await ep.goto(`/app/${f.w}/guests`);
   await expect(ep.getByRole("heading", { level: 1, name: "Guest list" })).toBeVisible();
   await expect(ep.getByText("Pat Example").first()).toBeVisible();
-  await ep.getByRole("button", { name: "Add a guest" }).click();
+  await addNew(ep, "Add a guest");
   await expect(ep.getByLabel("Dietary needs or allergies")).toHaveCount(0);
   await ep.getByLabel(/^Name/).fill("Sam Example");
   await ep.getByRole("button", { name: "Add guest" }).click();

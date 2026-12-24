@@ -8,6 +8,7 @@ import {
   localStack,
   type TestUser,
 } from "../integration/helpers";
+import { addNew } from "./guest-add";
 
 // Drives the real app against the real local Supabase stack (see membership.spec.ts).
 let stackUp = true;
@@ -133,7 +134,9 @@ test("trays pass axe and do not overflow at 320 and 1280, with a tray open", asy
       [`/app/${wedding}/guests/invitations`, "Add an event", "Add an event"],
     ] as const) {
       await page.goto(path);
-      await page.getByRole("button", { name: button }).click();
+      // The guest list's Add new is a menu (ADR-071); the others open their tray directly.
+      if (path.endsWith("/guests")) await addNew(page, "Add a guest");
+      else await page.getByRole("button", { name: button }).click();
       await expect(page.getByRole("dialog", { name: dialog })).toBeVisible();
       const results = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
@@ -173,7 +176,8 @@ test("opening trays across the main pages raises no console or hydration errors"
     ["plan/budget", "Add a category"],
   ] as const) {
     await page.goto(`/app/${wedding}/${path}`);
-    await page.getByRole("button", { name: button }).click();
+    if (path === "guests") await addNew(page, "Add a guest");
+    else await page.getByRole("button", { name: button }).click();
     await expect(page.getByRole("dialog").first()).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);

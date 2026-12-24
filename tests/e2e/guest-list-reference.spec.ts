@@ -251,20 +251,20 @@ test("first screen: names, scope, search and actions at 320, 390 and 1280", asyn
     await expect(page.getByRole("heading", { name: "The Example Family" })).toBeInViewport();
     await expect(row(page, "Avery Example")).toContainText("Rehearsal dinner: Attending");
     // Add, page actions, search, scope and Filters are all in reach and not covered.
-    await hitTest(page.getByRole("button", { name: "Add a guest" }));
+    await hitTest(page.getByRole("button", { name: "Add new" }));
     await hitTest(page.getByRole("button", { name: "Guest list actions" }));
     await hitTest(page.getByLabel("Search by name or email"));
     await hitTest(page.getByLabel("Show replies for"));
     await hitTest(page.getByRole("button", { name: "Filters" }));
     for (const el of [
-      page.getByRole("button", { name: "Add a guest" }),
+      page.getByRole("button", { name: "Add new" }),
       page.getByRole("button", { name: "Filters" }),
     ]) {
       expect((await el.boundingBox())!.y + 44, `${label} control above the bar`).toBeLessThan(
         bottom,
       );
     }
-    // Import and download moved into the page menu; nothing else on the page offers them.
+    // Import is in Add new and download in the page menu; nothing else on the page offers them.
     await expect(page.getByRole("link", { name: "Download the list as CSV" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Import a spreadsheet" })).toHaveCount(0);
     await axe(page, label);
@@ -272,23 +272,34 @@ test("first screen: names, scope, search and actions at 320, 390 and 1280", asyn
   }
 });
 
-test("page actions: import and CSV download by keyboard on desktop and by sheet on a phone", async ({
+test("Add new and page actions: add, import and CSV download by keyboard on desktop and by sheet on a phone", async ({
   page,
 }) => {
   const { owner, w } = await populated("gl-actions");
   await signInViaUi(page, owner);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`/app/${w}/guests`);
+  // Add new (ADR-071): a guest, a household or a spreadsheet, by keyboard.
+  const add = page.getByRole("button", { name: "Add new" });
+  await add.focus();
+  await page.keyboard.press("Enter");
+  const addMenu = page.getByRole("menu", { name: "Add new" });
+  await expect(addMenu.getByRole("menuitem")).toHaveText([
+    "Add a guest",
+    "Add a household",
+    "Import a spreadsheet",
+  ]);
+  await expect(addMenu.getByRole("menuitem", { name: "Add a guest" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(addMenu).toHaveCount(0);
+  await expect(add).toBeFocused();
+
+  // The page menu keeps only the download.
   const trigger = page.getByRole("button", { name: "Guest list actions" });
   await trigger.focus();
   await page.keyboard.press("Enter");
   const menu = page.getByRole("menu", { name: "Actions for Guest list" });
-  await expect(menu.getByRole("menuitem")).toHaveText([
-    "Import a spreadsheet",
-    "Download the list as CSV",
-  ]);
-  await expect(menu.getByRole("menuitem", { name: "Import a spreadsheet" })).toBeFocused();
-  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem")).toHaveText(["Download the list as CSV"]);
   await expect(menu.getByRole("menuitem", { name: "Download the list as CSV" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
@@ -305,12 +316,11 @@ test("page actions: import and CSV download by keyboard on desktop and by sheet 
   await page.goto(`/app/${w}/guests`);
   await page.getByRole("button", { name: "Guest list actions" }).click();
   const sheet = page.getByRole("dialog", { name: "Guest list" });
-  await expect(sheet.getByRole("link")).toHaveText([
-    "Import a spreadsheet",
-    "Download the list as CSV",
-  ]);
+  await expect(sheet.getByRole("link")).toHaveText(["Download the list as CSV"]);
   await axe(page, "guest-list-actions-sheet@390");
-  await sheet.getByRole("link", { name: "Import a spreadsheet" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Add new" }).click();
+  await page.getByRole("menuitem", { name: "Import a spreadsheet" }).click();
   await page.waitForURL(`**/app/${w}/guests/import`);
 });
 
@@ -322,9 +332,10 @@ test("a new list keeps import in view and offers no download", async ({ page }) 
   await page.goto(`/app/${w}/guests`);
   const empty = page.getByTestId("guest-empty");
   await expect(empty.getByRole("link", { name: "Import a spreadsheet" })).toBeInViewport();
-  await page.getByRole("button", { name: "Guest list actions" }).click();
-  const sheet = page.getByRole("dialog", { name: "Guest list" });
-  await expect(sheet.getByRole("link")).toHaveText(["Import a spreadsheet"]);
+  // Nothing to download, so there is no page menu; Add new still offers import.
+  await expect(page.getByRole("button", { name: "Guest list actions" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Add new" }).click();
+  await expect(page.getByRole("menuitem", { name: "Import a spreadsheet" })).toBeVisible();
 });
 
 test("replies for every event, then one event's answers and exceptions; private notes stay on the guest", async ({

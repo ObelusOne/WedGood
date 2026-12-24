@@ -417,7 +417,7 @@ test("a viewer has no guest list, so no empty state and no button", async ({ pag
   await expect(page.getByRole("main")).toContainText("limited to the workspace owner and partner");
   await expect(page.getByTestId("guest-empty")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Import a spreadsheet" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Add a guest" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add new" })).toHaveCount(0);
 });
 
 test("invitations, emails and a guest's history name what is missing and keep to one action", async ({

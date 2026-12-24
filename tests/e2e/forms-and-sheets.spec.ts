@@ -9,6 +9,7 @@ import {
   withSuperuser,
   type TestUser,
 } from "../integration/helpers";
+import { addNew } from "./guest-add";
 
 // RF-02E: sheets and forms. Drives the real app against the real local Supabase stack.
 let stackUp = true;
@@ -71,7 +72,7 @@ for (const size of [
 
     // Add a guest, with the optional part opened so the fields run past the screen.
     await page.goto(`/app/${wedding}/guests`);
-    await page.getByRole("button", { name: "Add a guest" }).click();
+    await addNew(page, "Add a guest");
     const guest = page.getByRole("dialog", { name: "Add a guest" });
     await guest.getByText("Add more details", { exact: true }).click();
     await inView(page, guest.getByRole("button", { name: "Add guest" }));
@@ -108,13 +109,14 @@ test("Add a guest asks for a name first; the rest is folded under Add more detai
   await page.setViewportSize({ width: 390, height: 844 });
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/guests`);
-  await page.getByRole("button", { name: "Add a guest" }).click();
+  await addNew(page, "Add a guest");
   const tray = page.getByRole("dialog", { name: "Add a guest" });
 
   // Only the name shows; one guest has no card to fold, and the household is not the first field.
   await expect(tray.getByLabel(/^Name/)).toBeVisible();
   await expect(tray.getByLabel("Email")).toBeHidden();
-  await expect(tray.getByLabel(/^Household/)).toBeHidden();
+  // The household search is always in view (ADR-071).
+  await expect(tray.getByRole("button", { name: /^Household \(optional\)/ })).toBeVisible();
   await expect(tray.getByRole("button", { name: "Guest 1" })).toHaveCount(0);
 
   // A closed group says what is in it.

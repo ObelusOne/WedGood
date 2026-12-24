@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { SearchSelect, type SearchOption } from "@/components/ui/search-select";
 import { TextField } from "@/components/ui/text-field";
 import { TextAreaField } from "@/components/ui/text-area-field";
 import { NoteField } from "@/components/ui/note-field";
@@ -49,6 +50,12 @@ export function HouseholdPicker({
   const restoreFocus = useRef(false);
   const [selection, setSelection] = useState(defaultValue);
   const [names, setNames] = useState<readonly string[]>(householdNames);
+  // New names chosen with "Add new household", not saved yet: listed, but not "existing".
+  const [drafts, setDrafts] = useState<readonly string[]>(() =>
+    defaultValue && !householdNames.some((n) => n.toLowerCase() === defaultValue.toLowerCase())
+      ? [defaultValue]
+      : [],
+  );
   const [editor, setEditor] = useState<{
     household: HouseholdEditData | null;
     name: string;
@@ -66,6 +73,13 @@ export function HouseholdPicker({
     }
   }, [editor, pending]);
   const existing = names.some((name) => name.toLowerCase() === normalized.toLowerCase());
+  const options: SearchOption[] = [
+    { value: "", label: "No household" },
+    ...[...names].sort((a, b) => a.localeCompare(b)).map((name) => ({ value: name, label: name })),
+    ...drafts
+      .filter((d) => !names.some((n) => n.toLowerCase() === d.toLowerCase()))
+      .map((name) => ({ value: name, label: name, detail: "New" })),
+  ];
   const reportRef = useRef(onSelectionChange);
   useEffect(() => {
     reportRef.current = onSelectionChange;
@@ -126,6 +140,7 @@ export function HouseholdPicker({
       } else if (result.status === "ok") {
         const name = editor.name.replace(/\s+/g, " ").trim();
         setNames((current) => [...current.filter((n) => n !== editor.household?.name), name]);
+        setDrafts((current) => current.filter((n) => n.toLowerCase() !== name.toLowerCase()));
         setSelection(name);
         setEditor(null);
         setMessage("Household saved.");
@@ -145,48 +160,50 @@ export function HouseholdPicker({
       className="space-y-2"
       data-household-editor={editor || pending ? "" : undefined}
     >
-      <TextField
+      {/* Always in view (ADR-071): search the households, or add a new one from the same list. */}
+      <SearchSelect
         label="Household (optional)"
-        labelAction={
-          normalized ? (
-            <button
-              ref={trigger}
-              type="button"
-              className="ml-auto min-h-11 text-right text-body-sm font-semibold text-action-emphasis underline underline-offset-4 disabled:opacity-55"
-              onClick={open}
-              disabled={pending || Boolean(editor)}
-              aria-expanded={Boolean(editor)}
-              aria-controls={`${id}-editor`}
-            >
-              {pending && !editor
-                ? "Loading household…"
-                : existing
-                  ? "Edit household"
-                  : "Add household information"}
-            </button>
-          ) : null
-        }
         name="household"
-        list={id}
+        options={options}
         value={selection}
-        onChange={(event) => {
-          setSelection(event.target.value);
+        onChange={(value) => {
+          setSelection(value);
           setEditor(null);
           setMessage("");
         }}
+        onCreate={(query) => {
+          const name = query.replace(/\s+/g, " ").trim().slice(0, 120);
+          if (!name) return;
+          const known = [...names, ...drafts].find((n) => n.toLowerCase() === name.toLowerCase());
+          if (!known) setDrafts((current) => [...current, name]);
+          setSelection(known ?? name);
+          setEditor(null);
+          setMessage(known ? "" : `${name} is new. It is created when you save.`);
+        }}
+        createLabel={(q) => `Add new household “${q}”`}
+        placeholder="No household"
+        searchPlaceholder="Search or type a new name…"
         disabled={pending || Boolean(editor)}
-        maxLength={120}
-        autoComplete="off"
         hint={hint}
         error={error}
       />
-      {/* Disabled selectors must still submit their selection with the guest. */}
-      {(pending || editor) && <input type="hidden" name="household" value={selection} />}
-      <datalist id={id}>
-        {names.map((name) => (
-          <option key={name} value={name} />
-        ))}
-      </datalist>
+      {normalized && (
+        <button
+          ref={trigger}
+          type="button"
+          className="inline-flex min-h-11 items-center text-body-sm font-semibold text-action-emphasis underline underline-offset-4 disabled:opacity-55"
+          onClick={open}
+          disabled={pending || Boolean(editor)}
+          aria-expanded={Boolean(editor)}
+          aria-controls={`${id}-editor`}
+        >
+          {pending && !editor
+            ? "Loading household…"
+            : existing
+              ? "Edit household"
+              : "Add household information"}
+        </button>
+      )}
       {editor && (
         <fieldset
           id={`${id}-editor`}

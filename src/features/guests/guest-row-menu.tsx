@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 import { ActionMenu } from "@/components/ui/action-menu";
+import { useOptionalSelection } from "@/components/ui/selection";
 import { TrayButton } from "@/components/ui/tray";
 import { EditGuestSheet, RemoveGuestForm } from "@/features/guests/guest-forms";
 
 /**
  * "More actions for [guest]" on a guest row (RD-01C): Edit guest (a tray that loads the guest,
- * household and private notes when it opens; see EditGuestSheet), then, set apart last, Remove from
+ * household and private notes when it opens; see EditGuestSheet), Select or Deselect for a bulk
+ * change (on the guest list, ADR-071), then, set apart last, Remove from
  * wedding (a confirmation tray; the guest is archived and can be restored). The name link and reply
  * status stay on the row. Only rendered for members who manage guests; the server re-checks.
  */
@@ -23,6 +25,9 @@ export function GuestRowMenu({
   name: string;
 }) {
   const [editing, setEditing] = useState(false);
+  // Select starts a bulk change; on phones it is how the first guest is picked (ADR-071).
+  const selection = useOptionalSelection();
+  const picked = selection?.ids.includes(guestId) ?? false;
   const [removing, setRemoving] = useState(false);
 
   return (
@@ -30,7 +35,18 @@ export function GuestRowMenu({
       <ActionMenu
         name={name}
         groups={[
-          [{ key: "edit", label: "Edit guest", onSelect: () => setEditing(true) }],
+          [
+            { key: "edit", label: "Edit guest", onSelect: () => setEditing(true) },
+            ...(selection
+              ? [
+                  {
+                    key: "select",
+                    label: picked ? "Deselect" : "Select",
+                    onSelect: () => selection.toggle(guestId, !picked),
+                  },
+                ]
+              : []),
+          ],
           [
             {
               key: "remove",

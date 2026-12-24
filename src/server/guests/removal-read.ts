@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  bulkWeddingRemovalEffects,
   eventRemovalEffects,
   weddingRemovalEffects,
   type RemovalEffects,
@@ -184,4 +185,118 @@ export async function readRemovalPreview(
   return eventId
     ? eventRemovalEffects(guest.full_name, built[0]!)
     : weddingRemovalEffects(guest.full_name, built);
+}
+
+/**
+ * What removing several guests from the wedding will change (ADR-071), read now through RLS like
+ * readRemovalPreview, in a fixed number of queries. Archived or unknown ids are left out of the
+ * count. Throws when a read fails, so an effect is never left out silently.
+ */
+export async function readBulkRemovalPreview(
+  supabase: SupabaseClient<Database>,
+  workspaceId: string,
+  guestIds: readonly string[],
+): Promise<{ count: number; effects: RemovalEffects }> {
+  const guestRes = await supabase
+    .from("guests")
+    .select("id, full_name")
+    .eq("wedding_id", workspaceId)
+    .is("archived_at", null)
+    .in("id", [...guestIds]);
+  if (guestRes.error) fail();
+  const guests = guestRes.data ?? [];
+  const ids = guests.map((g) => g.id);
+  if (ids.length === 0) return { count: 0, effects: bulkWeddingRemovalEffects(0, []) };
+
+  const memberRes = await supabase
+    .from("invitation_members")
+    .select("event_id, guest_id, rsvp_status, meal_option_id")
+    .eq("wedding_id", workspaceId)
+    .eq("active", true)
+    .in("guest_id", ids)
+    .limit(5000);
+  if (memberRes.error) fail();
+  const memberships = memberRes.data ?? [];
+  const eventIds = [...new Set(memberships.map((m) => m.event_id))];
+  if (eventIds.length === 0)
+    return { count: ids.length, effects: bulkWeddingRemovalEffects(ids.length, []) };
+
+  const [events, meals, layouts, guarantees] = await Promise.all([
+    supabase
+      .from("events")
+      .select("id, name")
+      .eq("wedding_id", workspaceId)
+      .in("id", eventIds)
+      .order("local_date", { nullsFirst: false })
+      .order("name"),
+    supabase
+      .from("meal_options")
+      .select("id, name")
+      .eq("wedding_id", workspaceId)
+      .in("event_id", eventIds)
+      .limit(500),
+    supabase
+      .from("seating_layouts")
+      .select("id, event_id, revision, finalized_revision")
+      .eq("wedding_id", workspaceId)
+      .in("event_id", eventIds),
+    supabase
+      .from("catering_guarantees")
+      .select("event_id, guaranteed_count")
+      .eq("wedding_id", workspaceId)
+      .eq("status", "locked")
+      .in("event_id", eventIds),
+  ]);
+  if (events.error || meals.error || layouts.error || guarantees.error) fail();
+  const layoutIds = (layouts.data ?? []).map((l) => l.id);
+  const seats =
+    layoutIds.length > 0
+      ? await supabase
+          .from("seat_assignments")
+          .select("layout_id, guest_id, seat_number, tentative")
+          .eq("wedding_id", workspaceId)
+          .in("guest_id", ids)
+          .in("layout_id", layoutIds)
+          .limit(5000)
+      : { data: [], error: null };
+  if (seats.error) fail();
+
+  const mealName = new Map((meals.data ?? []).map((m) => [m.id, m.name]));
+  const nameOf = new Map(guests.map((g) => [g.id, g.full_name]));
+  const built: RemovalEvent[] = (events.data ?? []).map((event) => {
+    const layout = (layouts.data ?? []).find((l) => l.event_id === event.id);
+    const guarantee = (guarantees.data ?? []).find((g) => g.event_id === event.id);
+    return {
+      eventName: event.name,
+      people: memberships
+        .filter((m) => m.event_id === event.id)
+        .map((m): RemovalPerson => {
+          const seat =
+            layout &&
+            (seats.data ?? []).find((s) => s.layout_id === layout.id && s.guest_id === m.guest_id);
+          return {
+            name: nameOf.get(m.guest_id) ?? "A guest",
+            status: statusOf(m.rsvp_status),
+            mealName: m.meal_option_id ? (mealName.get(m.meal_option_id) ?? null) : null,
+            // Only the count is shown, so the table's name is not read.
+            seat: seat
+              ? { tableLabel: "", seatNumber: seat.seat_number, tentative: seat.tentative }
+              : null,
+          };
+        }),
+      layout: layout
+        ? {
+            finalizedRevision: layout.finalized_revision,
+            stale:
+              snapshotState({
+                revision: layout.revision,
+                finalizedRevision: layout.finalized_revision,
+              }) === "stale",
+          }
+        : null,
+      guarantee: guarantee?.guaranteed_count ?? null,
+      closesInvitation: false,
+    };
+  });
+  return { count: ids.length, effects: bulkWeddingRemovalEffects(ids.length, built) };
 }

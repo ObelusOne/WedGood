@@ -10,6 +10,7 @@ import {
   type TestUser,
 } from "../integration/helpers";
 import { openFilters, openView, pinLayout } from "./pick";
+import { addNew, chooseHousehold, householdField } from "./guest-add";
 
 // Drives the real app against the real local Supabase stack (see membership.spec.ts).
 let stackUp = true;
@@ -99,10 +100,9 @@ test("adds multiple guests to a household and preserves a guest needing correcti
   await signInViaUi(page, owner);
   await pinLayout(page, wedding, "list");
   await page.goto(`/app/${wedding}/guests`);
-  await page.getByRole("button", { name: "Add a guest" }).click();
-  // The household applies to every guest in the sheet; it sits under its own fold, after the guests.
-  await page.getByText("Add to a household", { exact: true }).click();
-  await page.getByLabel("Household (optional)").fill("Example household");
+  await addNew(page, "Add a guest");
+  // The household applies to every guest in the sheet; it is always in view, after the guests.
+  await chooseHousehold(page, "Example household");
   const first = page.getByRole("group", { name: "Guest 1" });
   await first.getByLabel(/^Name/).fill("Alex Example");
   // One guest has nothing to fold; with two, each card can be folded to its name.
@@ -144,10 +144,9 @@ test("add a guest, find it, edit it with private details, archive and restore it
   await expect(page.getByRole("heading", { level: 1, name: "Guest list" })).toBeVisible();
   await expect(page.getByText("No guests yet")).toBeVisible();
 
-  await page.getByRole("button", { name: "Add a guest" }).click();
+  await addNew(page, "Add a guest");
   await page.getByLabel(/^Name/).fill("Ada Example");
-  await page.getByText("Add to a household", { exact: true }).click();
-  await page.getByLabel("Household", { exact: false }).fill("The Examples");
+  await chooseHousehold(page, "The Examples");
   await page.getByText("Add more details", { exact: true }).click();
   await page.getByLabel("Tags").fill("Family, College");
   await page.getByRole("button", { name: "Add guest" }).click();
@@ -155,7 +154,7 @@ test("add a guest, find it, edit it with private details, archive and restore it
   await page.keyboard.press("Escape");
   await expect(page.getByRole("link", { name: "Ada Example" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "The Examples" })).toBeVisible();
-  await page.getByRole("button", { name: "Add a guest" }).click();
+  await addNew(page, "Add a guest");
 
   // Validation keeps what was typed and says what is wrong.
   await page.getByText("Add more details", { exact: true }).click();
@@ -397,7 +396,7 @@ test("removing an extra guest card keeps the other entry", async ({ page }) => {
   const wedding = await createWedding(owner, { name: "Guests" });
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/guests`);
-  await page.getByRole("button", { name: "Add a guest" }).click();
+  await addNew(page, "Add a guest");
   await page.getByLabel(/^Name/).fill("Quinn Example");
   await page.getByRole("button", { name: "Add another guest" }).click();
   await page.getByRole("button", { name: "Remove guest 2" }).click();
@@ -440,7 +439,11 @@ test("each guest row has a three-dot menu: Edit guest, then Remove from wedding"
   const adaButton = page.getByRole("button", { name: "More actions for Ada Example" });
   await adaButton.click();
   const menu = page.getByRole("menu", { name: "Actions for Ada Example" });
-  await expect(menu.getByRole("menuitem")).toHaveText(["Edit guest", "Remove from wedding"]);
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "Edit guest",
+    "Select",
+    "Remove from wedding",
+  ]);
   await expect(menu.getByRole("separator")).toHaveCount(1);
   await page.keyboard.press("Escape");
 
@@ -458,7 +461,7 @@ test("each guest row has a three-dot menu: Edit guest, then Remove from wedding"
   await expect(diet).toBeHidden();
   await edit.getByText("Private details", { exact: true }).click();
   await expect(diet).toHaveValue(/Shellfish allergy/);
-  await edit.getByLabel(/^Household/).fill("The Examples");
+  await chooseHousehold(edit, "The Examples");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).toBeHidden();
   await expect(page.getByRole("heading", { name: "The Examples" })).toBeVisible();
@@ -466,8 +469,8 @@ test("each guest row has a three-dot menu: Edit guest, then Remove from wedding"
   // Private notes survive an edit that did not touch them, and clearing the household takes them out.
   await adaButton.click();
   await page.getByRole("menuitem", { name: "Edit guest" }).click();
-  await expect(edit.getByLabel(/^Household/)).toHaveValue("The Examples");
-  await edit.getByLabel(/^Household/).fill("");
+  await expect(householdField(edit)).toContainText("The Examples");
+  await chooseHousehold(edit, "");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).toBeHidden();
   await expect(page.getByRole("heading", { name: "The Examples" })).toHaveCount(0);
@@ -525,8 +528,11 @@ test("the desktop row menu works from the keyboard and never clicks through (RD-
   await page.keyboard.press("Enter");
   await expect(adaButton).toHaveAttribute("aria-expanded", "true");
   const edit = page.getByRole("menuitem", { name: "Edit guest" });
+  const select = page.getByRole("menuitem", { name: "Select", exact: true });
   const remove = page.getByRole("menuitem", { name: "Remove from wedding" });
   await expect(edit).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(select).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(remove).toBeFocused();
   await page.keyboard.press("ArrowDown");
@@ -753,11 +759,10 @@ test("household information saves separately in add and edit guest trays", async
   const wedding = await createWedding(owner, { name: "Households" });
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/guests`);
-  await page.getByRole("button", { name: "Add a guest" }).click();
+  await addNew(page, "Add a guest");
   let tray = page.getByRole("dialog", { name: "Add a guest" });
   await tray.getByLabel(/^Name/).fill("Alex Example");
-  await tray.getByText("Add to a household", { exact: true }).click();
-  await tray.getByLabel("Household (optional)").fill("Examples");
+  await chooseHousehold(tray, "Examples");
   await tray.getByRole("button", { name: "Add household information" }).click();
   await expect(tray.getByLabel("Household name")).toBeFocused();
   await tray.getByLabel("Mailing address").fill("123 Example Lane");
@@ -794,18 +799,18 @@ test("household information saves separately in add and edit guest trays", async
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(tray.getByLabel("Mailing address")).toBeVisible();
-    await tray.getByText("Household (optional)", { exact: true }).scrollIntoViewIfNeeded();
+    await householdField(tray).scrollIntoViewIfNeeded();
+    // The household search keeps the full width; Edit household sits under it, left aligned.
     const action = await tray
       .getByRole("button", { name: "Edit household", exact: true })
       .boundingBox();
-    const input = await tray.getByLabel("Household (optional)").boundingBox();
-    const label = await tray.getByText("Household (optional)", { exact: true }).boundingBox();
+    const input = await householdField(tray).boundingBox();
     expect(action).not.toBeNull();
     expect(input).not.toBeNull();
-    expect(label).not.toBeNull();
-    if (action && input && label) {
-      expect(Math.abs(action.x + action.width - input.x - input.width)).toBeLessThan(1);
-      expect(Math.abs(action.y + action.height / 2 - label.y - label.height / 2)).toBeLessThan(1);
+    if (action && input) {
+      expect(action.y).toBeGreaterThanOrEqual(input.y + input.height);
+      expect(Math.abs(action.x - input.x)).toBeLessThan(1);
+      expect(action.height).toBeGreaterThanOrEqual(44);
     }
     const fits = await tray.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth);
     expect(fits).toBe(true);
@@ -817,7 +822,7 @@ test("household information saves separately in add and edit guest trays", async
   await tray.getByLabel("Household name").fill("Renamed Examples");
   await tray.getByRole("button", { name: "Save household", exact: true }).click();
   await expect(tray.getByText("Household saved.")).toBeVisible();
-  await expect(tray.getByLabel("Household (optional)")).toHaveValue("Renamed Examples");
+  await expect(householdField(tray)).toContainText("Renamed Examples");
   await expect(tray.getByLabel("Phone")).toHaveValue("555 010 2000");
   await tray.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(tray).toBeHidden();
@@ -1168,7 +1173,7 @@ test("RD-01E: Edit guest closes when untouched, asks before discarding, keeps th
   const order = await Promise.all(
     [
       tray.getByLabel(/^Name/),
-      tray.getByLabel("Household (optional)"),
+      householdField(tray),
       tray.getByText("Contact and tags", { exact: true }),
       tray.getByText("Private details", { exact: true }),
       tray.getByRole("button", { name: "Save changes" }),
@@ -1240,13 +1245,13 @@ test("RD-01E: Edit guest closes when untouched, asks before discarding, keeps th
   expect(await guestNames(wedding)).toEqual(["Ada Example", "Bo Example"]);
 
   // A household change is described before saving.
-  await tray.getByLabel("Household (optional)").fill("The Smiths");
+  await chooseHousehold(tray, "The Smiths");
   const impact = tray.getByTestId("guest-edit-impact");
   await expect(impact).toContainText("Ada Renamed leaves The Examples.");
   await expect(impact).toContainText(
     "Creates a new household, The Smiths, with Ada Renamed in it.",
   );
-  await tray.getByLabel("Household (optional)").fill("The Examples");
+  await chooseHousehold(tray, "The Examples");
   await expect(impact).toHaveCount(0);
 
   // The server cannot be reached: the draft stays and the failure is said once.
@@ -1345,7 +1350,7 @@ test("RD-01E: on a phone Save and the discard choice stay on screen above the ke
   await tray.getByText("Contact and tags", { exact: true }).click();
   await email.fill("not-an-email");
   await tray.getByText("Contact and tags", { exact: true }).click();
-  await tray.getByLabel("Household (optional)").fill("The Smiths");
+  await chooseHousehold(tray, "The Smiths");
   await save.click();
   await expect(tray.getByRole("alert")).toHaveText("Not saved. Check Email.");
   await expect(tray.getByTestId("guest-edit-impact")).toBeVisible();
@@ -1353,7 +1358,7 @@ test("RD-01E: on a phone Save and the discard choice stay on screen above the ke
   await expect(email).toBeFocused();
   expect(await hits(email)).toBe(true);
   await email.fill("ada@example.test");
-  await tray.getByLabel("Household (optional)").fill("The Examples");
+  await chooseHousehold(tray, "The Examples");
   await tray.getByText("Private details", { exact: true }).click();
 
   // Tabbing onto a field that starts under the sticky footer brings it out from under it.

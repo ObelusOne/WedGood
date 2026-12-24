@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { eventRemovalEffects, weddingRemovalEffects, type RemovalEvent } from "./removal";
+import {
+  bulkWeddingRemovalEffects,
+  eventRemovalEffects,
+  weddingRemovalEffects,
+  type RemovalEvent,
+} from "./removal";
 
 const reception = (over: Partial<RemovalEvent> = {}): RemovalEvent => ({
   eventName: "Reception",
@@ -138,5 +143,47 @@ describe("weddingRemovalEffects", () => {
     const fx = weddingRemovalEffects("Ada Example", []);
     expect(fx.events).toEqual([]);
     expect(fx.unchanged).toHaveLength(2);
+  });
+});
+
+describe("bulkWeddingRemovalEffects (ADR-071)", () => {
+  it("counts everyone leaving per event and counts seats instead of naming them", () => {
+    const seat = { tableLabel: "", seatNumber: 2, tentative: false };
+    const effects = bulkWeddingRemovalEffects(3, [
+      {
+        eventName: "Reception",
+        people: [
+          { name: "A", status: "accepted", mealName: "Fish", seat },
+          { name: "B", status: "accepted", mealName: "Fish", seat: null },
+          { name: "C", status: "declined", mealName: null, seat },
+        ],
+        layout: { finalizedRevision: 4, stale: false },
+        guarantee: 80,
+        closesInvitation: false,
+      },
+    ]);
+    expect(effects.events).toEqual([
+      {
+        eventName: "Reception",
+        lines: [
+          "Invited: 3 fewer.",
+          "Attending: 2 fewer.",
+          "Fish meals: 2 fewer.",
+          "2 seats are released.",
+          "The finalized seating plan (version 4) goes out of date. Finalize it again before you print or share it.",
+          "Needs attention will list the released seats.",
+        ],
+      },
+    ]);
+    expect(effects.unchanged[0]).toMatch(/^Their records and reply histories are kept/);
+    expect(effects.unchanged).toContain(
+      "The locked caterer count for Reception (80) stays as it is.",
+    );
+  });
+
+  it("says nothing about events when none is invited", () => {
+    const effects = bulkWeddingRemovalEffects(1, []);
+    expect(effects.events).toEqual([]);
+    expect(effects.unchanged[0]).toMatch(/^Their record and reply history are kept/);
   });
 });

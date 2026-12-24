@@ -306,7 +306,7 @@ export function GuestForm({
         householdNames={householdNames}
         defaultValue={v("household")}
         error={errors.household}
-        hint="Choose an existing household or type a new name. Clear it to take them out of their household."
+        hint="Search your households or add a new one. Choose No household to take them out of theirs."
         onSelectionChange={(name, exists) => {
           // Settle before describing the change, so a screen reader is not told about every letter.
           window.clearTimeout(householdTimer.current);
