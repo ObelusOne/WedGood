@@ -217,6 +217,8 @@ These values guide selection of semantic tokens. Preserve the original Stitch pa
 
 Allow reflow at 320px and 200% zoom. Only two-dimensional content such as tables, comparison matrices and floor plans may need contained scrolling. Provide a usable list or equivalent alternative. Check the visible and tappable area with long names, browser zoom, software keyboard, safe areas, sticky bars and open menus. A page can have zero horizontal overflow and still have covered controls.
 
+Keyboard focus is never hidden under the shell (WCAG 2.4.11). The workspace sets scroll padding for its sticky masthead and the phone bar, so the browser scrolls a focused control clear of them (`globals.css`). A bar pinned to the bottom of a page, such as `SaveBar`, the website's draft bar or a selection bar, carries `data-sticky-bar` so that padding grows to clear it too. A new sticky bar needs the same attribute, and its height must stay within the values in `globals.css`.
+
 ## Brand & Style
 
 This design system embodies the intimacy, composure, and timeless beauty of bespoke editorial stationery. Designed for high-end wedding curation, the aesthetic balances warm classical refinement with contemporary operational clarity. 

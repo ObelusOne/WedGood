@@ -22,6 +22,7 @@ Prefix `W = /api/v1/weddings/{weddingId}`. CRUD = GET list/detail, POST create, 
 | `W/dashboard` | GET derived rollups | scoped projection |
 | `W/candidates`, `W/vendors`, `W/proposals` | CRUD, filters | vendor read/write |
 | `W/discovery/search` | GET personal or configured catalog | discovery read |
+| `W/search?q=` (route handler `app/[w]/search/route.ts`, RF-06D, ADR-067) | GET names and titles of venues, vendors, bookings and tasks, and with `guests.manage` events, guests and households; `{ kind, id, title, href }` only; the member's own database session (RLS applies); 2 to 80 characters; 120 a minute per member (429 with `Retry-After`); `private, no-store` | member; guests, households and events need `guests.manage` |
 | `W/comparisons` | CRUD | compare read/write |
 | `W/comparisons/{id}/evaluate` | POST normalize + score, no mutation | compare read |
 | `W/comparisons/{id}/decide` | POST decision snapshot | compare write |

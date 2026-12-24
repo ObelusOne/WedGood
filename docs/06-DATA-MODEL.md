@@ -60,6 +60,7 @@ Not a migration. Translate into SQL migrations, generated types and integration 
 | document_links | document_id, entity_type, entity_id | prefer concrete FK join tables in SQL; if generic, enforce tenant ownership/existence transactionally |
 | design_boards / design_items | title, description, category nullable, cover_item_id nullable, palette / board_id, storage_key or url, note, position | One ready image from the same board can be the chosen cover. Removing it clears the reference. |
 | website_versions | draft/published, slug, template, public_blocks JSON, published_at, revision | globally unique active slug via site record; explicit public allowlist; no secret nested fields |
+| wedding_sites.photos (RF-04B) | `{cover?, story?}`, each `{id, alt, w, h, rights}`; files in the private `wedding-site-photos` bucket | beside the draft, never inside it; three WebP sizes per photo; the published snapshot copies id, alt and size only; `rights` never leaves the database |
 | packages | type, recipient_role, sections, redaction_policy, source_revision, status, snapshot_hash, requested_by | immutable snapshot; mutable generation status separate |
 | package_artifacts | package_id, private storage_key, format, checksum, size, generated_at | safe download |
 | share_grants | package_id, token_hash, expires_at, revoked_at, audience, redeemed_at nullable | opaque random token; no raw token logs |
