@@ -12,7 +12,9 @@ Warm, calm, clear, inclusive. Speak to the task rather than guilt or urgency. Us
 | Onboarding date | The date. / Have a date in mind? It's okay if you're still deciding. |
 | Onboarding place | The place. / Where will it be? A city or region is plenty. |
 | Onboarding guests and budget | Guests and budget. / Rough numbers are fine. Set them now, or come back when you're ready. |
-| Onboarding close | Ready to start. / You can add or change anything later in Settings. Then one line: “Pacific Time · US dollars · Change”. |
+| Onboarding events | What are you hosting? / Choose each event you're planning, or add your own. Dates can wait. Chips: Ceremony, Reception, Rehearsal dinner, Welcome party, Brunch; “Something else?” (Such as a golf outing or an after-party.) with “Add this event”; “Dates, if you know them” (Leave any blank; add it later.). The Events page's “Add several events” tray uses the same words (EVT-3). |
+| Onboarding planning | Where are you in planning? / We'll start you in the right place. Everything else stays open. Choices: Just starting (We'll begin with your guest list.), We have a venue (Add it first, then the rest follows.), Most things are booked (See your team and what's left to choose.), Not sure (Same as just starting.) (PATH-2). |
+| Onboarding close | Ready to start. / You can add or change anything later in Settings. Then “Your events: …” when there are any, one line: “Pacific Time · US dollars · Change”, and where Create leads: “Next, you'll start your guest list.” / “Next, you'll add your venue.” / “Next, you'll see your team and record what's booked.” |
 | Dashboard unknown | Add a venue or guest to start bringing your plan together. |
 | Discovery empty | Save a venue or vendor you love. Add a link or enter details yourself. |
 | Unknown price | Pricing not confirmed. Ask the vendor for a full proposal. |
