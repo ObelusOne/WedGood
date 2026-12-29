@@ -29,6 +29,8 @@ function demand(over: Partial<Parameters<typeof buildDemand>[0]> = {}) {
       yes: 90,
       waitingOpen: 0,
       waitingClosed: 0,
+      notSentOpen: 0,
+      notSentClosed: 0,
       no: 10,
       openPlusOnes: 0,
       seatedConfirmed: 90,

@@ -9,7 +9,7 @@ import {
   type TestUser,
 } from "../integration/helpers";
 import { focusHiddenUnderChrome } from "./focus";
-import { pinLayout } from "./pick";
+import { openView, pinLayout } from "./pick";
 
 // RD-05A: the Guest list as a reference screen. Drives the real app against the local stack.
 let stackUp = true;
@@ -355,15 +355,20 @@ test("replies for every event, then one event's answers and exceptions; private 
   await expect(
     page.getByRole("navigation", { name: "Guests by answer" }).getByRole("link"),
   ).toHaveText([/^All/, "Attending2", "Waiting4", /^Declined/]);
-  // The list keeps to names and replies; contact details are in the table and on the guest.
+  // The list keeps to names and replies. The table leaves contact details out until they are
+  // ticked under View › Columns (ADR-077); they are always on the guest's page.
   await expect(row(page, "Avery Example")).not.toContainText("avery@example.test");
   await page.goto(`/app/${w}/guests?layout=table`);
-  await expect(
-    page
-      .getByRole("table", { name: "Your guests" })
-      .getByRole("cell", { name: "avery@example.test" }),
-  ).toBeVisible();
+  const table = page.getByRole("table", { name: "Your guests" });
+  await expect(table.getByRole("cell", { name: "avery@example.test" })).toHaveCount(0);
+  await openView(page);
+  const columns = page.getByTestId("column-chooser");
+  await columns.getByRole("checkbox", { name: "Email" }).check();
+  await columns.getByRole("checkbox", { name: "Phone" }).check();
+  await expect(table.getByRole("cell", { name: "avery@example.test" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "555-0101" })).toBeVisible();
+  await columns.getByRole("button", { name: "Reset columns" }).click();
+  await expect(table.getByRole("cell", { name: "avery@example.test" })).toHaveCount(0);
 
   await page.goto(`/app/${w}/guests`);
   await page.getByLabel("Show replies for").selectOption({ label: "Reception" });

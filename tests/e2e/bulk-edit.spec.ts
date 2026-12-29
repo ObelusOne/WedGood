@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import {
   adminClient,
@@ -10,7 +10,7 @@ import {
   type TestUser,
 } from "../integration/helpers";
 
-// ADR-040: the list's tick boxes also drive bulk changes. Real app, real local stack.
+// ADR-040, ADR-071: the list's tick boxes also drive bulk changes, through the shared Change menu. Real app, real local stack.
 let stackUp = true;
 try {
   localStack();
@@ -85,7 +85,14 @@ async function axe(page: Page, within?: string) {
 const box = (page: Page, name: string) =>
   page.getByRole("checkbox", { name: `Select ${name}` }).first();
 
-test("venues: every bar action previews first and saves only on confirm", async ({ page }) => {
+const change = async (page: Page, bar: Locator, count: string, item: string | RegExp) => {
+  await bar.getByRole("button", { name: `Change ${count}` }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+};
+
+test("venues: one Change menu; every change previews first and saves only on confirm", async ({
+  page,
+}) => {
   const owner = await appUser("bulk-venues");
   const wedding = await createWedding(owner, { name: "Bulk venues" });
   for (const name of ["Alder Hall", "Birch Barn", "Cedar Court"]) await mk(owner, wedding, name);
@@ -96,33 +103,34 @@ test("venues: every bar action previews first and saves only on confirm", async 
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/discover/venues?layout=list`);
 
+  // No bar (and so no Select all) until something is ticked (ADR-071).
   const bar = page.getByRole("region", { name: "Selected venues" });
   await expect(bar).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /status of/i })).toHaveCount(0);
-  await page.getByTestId("select-all").check();
+  await expect(page.getByTestId("select-all")).toHaveCount(0);
+  await box(page, "Alder Hall").check();
+  await bar.getByTestId("select-all").check();
   await expect(bar).toContainText("4 venues selected.");
 
   // Keyboard: the menu opens on the first item, arrows move, Escape returns to the button.
-  const stage = bar.getByRole("button", { name: "Change status of 4 venues" });
-  await stage.focus();
+  const menuButton = bar.getByRole("button", { name: "Change 4 venues" });
+  await menuButton.focus();
   await page.keyboard.press("Enter");
-  const stages = page.getByRole("menu", { name: "Statuses" });
-  await expect(stages.getByRole("menuitem").first()).toBeFocused();
+  const menu = page.getByRole("menu", { name: "Change 4 venues" });
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  await expect(stages.getByRole("menuitem", { name: "Contacted" })).toBeFocused();
+  await expect(menu.getByRole("menuitem", { name: "Type of venue…" })).toBeFocused();
   await axe(page, '[role="menu"]');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/bulk-menu-1280.png` });
   await page.keyboard.press("Escape");
-  await expect(stages).toBeHidden();
-  await expect(stage).toBeFocused();
+  await expect(menu).toBeHidden();
+  await expect(menuButton).toBeFocused();
 
-  // The booked venue would be skipped, so this one asks first.
-  await stage.click();
-  await stages.getByRole("menuitem", { name: "Considering" }).click();
-  const confirm = page.getByRole("dialog", { name: "Move to Considering: 4 venues" });
+  // Status: choose in the tray; the booked venue is skipped.
+  await change(page, bar, "4 venues", "Change the status…");
+  const confirm = page.getByRole("dialog", { name: /^Change the status: 4 venues/ });
+  await confirm.getByLabel("Set to").selectOption("considering");
   await expect(confirm.getByTestId("bulk-preview")).toContainText("3 will change.");
   await expect(confirm.getByTestId("bulk-preview")).toContainText("Dogwood Estate skipped.");
-  await expect(confirm.getByLabel("New status")).toHaveCount(0);
   await axe(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/bulk-confirm-1280.png` });
   await confirm.getByRole("button", { name: "Move to Considering (3)" }).click();
@@ -135,45 +143,39 @@ test("venues: every bar action previews first and saves only on confirm", async 
     "booked",
   ]);
 
-  // A new type needs a value, so it asks for one.
-  await bar.getByRole("button", { name: "Clear" }).click();
+  // A new type of venue, added from the picker as a household is on the guest list.
+  await bar.getByRole("button", { name: "Clear selection" }).click();
   await box(page, "Alder Hall").check();
   await box(page, "Birch Barn").check();
-  await bar.getByRole("button", { name: "Type of venue for 2 venues" }).click();
-  await page.getByRole("menuitem", { name: "New type…" }).click();
-  const typeTray = page.getByRole("dialog", { name: "Set type for 2 venues" });
-  await typeTray.getByLabel("New venue type").fill("Barn");
+  await change(page, bar, "2 venues", "Type of venue…");
+  const typeTray = page.getByRole("dialog", { name: /^Type of venue: 2 venues/ });
+  await expect(typeTray.getByRole("button", { name: "Choose a value" })).toBeDisabled();
+  await typeTray.getByRole("button", { name: /^Type of venue/ }).click();
+  await typeTray.getByRole("combobox", { name: /^Search Type of venue/ }).fill("Barn");
+  await typeTray.getByRole("option", { name: "Add new type “Barn”" }).click();
+  await expect(typeTray.getByTestId("bulk-preview")).toContainText(
+    "Adds a new type of venue, Barn.",
+  );
   await typeTray.getByRole("button", { name: "Set type to Barn (2)" }).click();
   await expect(typeTray).toBeHidden();
 
-  // An existing type also opens the preview first; closing it saves nothing.
-  await bar.getByRole("button", { name: "Clear" }).click();
+  // An existing type; closing the preview saves nothing.
+  await bar.getByRole("button", { name: "Clear selection" }).click();
   await box(page, "Cedar Court").check();
-  await bar.getByRole("button", { name: "Type of venue for 1 venue" }).click();
-  await page
-    .getByRole("menu", { name: "Venue types" })
-    .getByRole("menuitem", { name: "Barn" })
-    .click();
-  const typeConfirm = page.getByRole("dialog", { name: "Set type to Barn: 1 venue" });
-  await expect(typeConfirm.getByTestId("bulk-preview")).toContainText("1 will change.");
-  expect((await stages_(wedding)).map((r) => r.venue_category)).toEqual([
-    "Barn",
-    "Barn",
-    null,
-    null,
-  ]);
+  const pickBarn = async () => {
+    await change(page, bar, "1 venue", "Type of venue…");
+    const tray = page.getByRole("dialog", { name: /^Type of venue: 1 venue/ });
+    await tray.getByRole("button", { name: /^Type of venue/ }).click();
+    await tray.getByRole("option", { name: "Barn", exact: true }).click();
+    await expect(tray.getByTestId("bulk-preview")).toContainText("1 will change.");
+    return tray;
+  };
+  let typeConfirm = await pickBarn();
   await typeConfirm.getByRole("button", { name: "Cancel" }).click();
   await expect(typeConfirm).toBeHidden();
   expect((await stages_(wedding))[2]!.venue_category).toBeNull();
-  await bar.getByRole("button", { name: "Type of venue for 1 venue" }).click();
-  await page
-    .getByRole("menu", { name: "Venue types" })
-    .getByRole("menuitem", { name: "Barn" })
-    .click();
-  await page
-    .getByRole("dialog", { name: "Set type to Barn: 1 venue" })
-    .getByRole("button", { name: "Set type to Barn (1)" })
-    .click();
+  typeConfirm = await pickBarn();
+  await typeConfirm.getByRole("button", { name: "Set type to Barn (1)" }).click();
   await expect(page.getByText("Set 1 venue to Barn.")).toBeVisible();
   expect((await stages_(wedding)).map((r) => r.venue_category)).toEqual([
     "Barn",
@@ -182,16 +184,19 @@ test("venues: every bar action previews first and saves only on confirm", async 
     null,
   ]);
 
-  // Favorite is not saved by the click either.
-  await bar.getByRole("button", { name: "Add 1 venue to favorites" }).click();
-  const fav = page.getByRole("dialog", { name: "Add to favorites: 1 venue" });
+  // Favorites open a preview too; the menu then offers the way back.
+  await change(page, bar, "1 venue", "Add to favorites…");
+  const fav = page.getByRole("dialog", { name: /^Add to favorites: 1 venue/ });
   await expect(fav.getByTestId("bulk-preview")).toContainText("1 will change.");
   await fav.getByRole("button", { name: "Add to favorites (1)" }).click();
   await expect(page.getByText("Added 1 venue to favorites.")).toBeVisible();
-  await expect(bar.getByRole("button", { name: "Remove 1 venue from favorites" })).toBeVisible();
+  await bar.getByRole("button", { name: "Change 1 venue" }).click();
+  await expect(page.getByRole("menuitem", { name: "Remove from favorites…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Add to favorites…" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 });
 
-test("vendors on a phone: one Actions menu, type change, then Remove (a booked one stays)", async ({
+test("vendors on a phone: the same Change menu, type change, then Remove (a booked one stays)", async ({
   page,
 }) => {
   const owner = await appUser("bulk-vendors");
@@ -208,21 +213,19 @@ test("vendors on a phone: one Actions menu, type change, then Remove (a booked o
 
   await box(page, "Petal Co").check();
   const bar = page.getByRole("region", { name: "Selected vendors" });
-  await expect(bar.getByRole("button", { name: "Change status of 1 vendor" })).toBeHidden();
-  await bar.getByRole("button", { name: "Actions for 1 vendor" }).click();
+  await bar.getByRole("button", { name: "Change 1 vendor" }).click();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/bulk-actions-320.png` });
-  await page.getByRole("menuitem", { name: "Change type of vendor…" }).click();
-  const tray = page.getByRole("dialog", { name: "Change type of 1 vendor" });
-  await tray.getByLabel("New vendor type").selectOption("florist");
+  await page.getByRole("menuitem", { name: "Type of vendor…" }).click();
+  const tray = page.getByRole("dialog", { name: /^Type of vendor: 1 vendor/ });
+  await tray.getByLabel("Type of vendor").selectOption("florist");
   await axe(page);
   await tray.getByRole("button", { name: "Change to Florist (1)" }).click();
   await expect(tray).toBeHidden();
   expect((await stages_(wedding)).find((r) => r.name === "Petal Co")?.category).toBe("florist");
 
-  await page.getByTestId("select-all").check();
-  await bar.getByRole("button", { name: "Actions for 3 vendors" }).click();
-  await page.getByRole("menuitem", { name: "Remove vendors…" }).click();
-  const remove = page.getByRole("dialog", { name: "Remove 2 vendors?" });
+  await bar.getByTestId("select-all").check();
+  await change(page, bar, "3 vendors", "Remove from your list…");
+  const remove = page.getByRole("dialog", { name: /^Remove from your list: 3 vendors/ });
   await expect(remove.getByTestId("bulk-preview")).toContainText("Sound Waves skipped.");
   await remove.getByRole("button", { name: "Remove from your list (2)" }).click();
   await expect(remove).toBeHidden();
@@ -239,7 +242,9 @@ test("vendors on a phone: one Actions menu, type change, then Remove (a booked o
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test("Remove on a wide screen always asks first", async ({ page }) => {
+test("Remove always asks first, and removing every pick hands focus to a tick box", async ({
+  page,
+}) => {
   const owner = await appUser("bulk-remove");
   const wedding = await createWedding(owner, { name: "Bulk remove" });
   await mk(owner, wedding, "Alder Hall");
@@ -248,8 +253,8 @@ test("Remove on a wide screen always asks first", async ({ page }) => {
   await page.goto(`/app/${wedding}/discover/venues`);
   await box(page, "Alder Hall").check();
   const bar = page.getByRole("region", { name: "Selected venues" });
-  await page.getByRole("button", { name: "Remove 1 venue" }).click();
-  const dialog = page.getByRole("dialog", { name: "Remove 1 venue?" });
+  await change(page, bar, "1 venue", "Remove from your list…");
+  const dialog = page.getByRole("dialog", { name: /^Remove from your list: 1 venue/ });
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   expect((await stages_(wedding))[0]!.archived).toBe(false);
@@ -257,12 +262,11 @@ test("Remove on a wide screen always asks first", async ({ page }) => {
   await expect(bar).toContainText("1 venue selected.");
   await expect(box(page, "Alder Hall")).toBeChecked();
 
-  // Removing every pick takes the bar away and hands focus to Select all.
-  await page.getByRole("button", { name: "Remove 1 venue" }).click();
+  await change(page, bar, "1 venue", "Remove from your list…");
   await dialog.getByRole("button", { name: "Remove from your list (1)" }).click();
   await expect(page.getByText("Removed 1 venue from your list.")).toBeVisible();
   await expect(bar).toHaveCount(0);
-  await expect(page.getByTestId("select-all")).toBeFocused();
+  await expect(box(page, "Birch Barn")).toBeFocused();
   expect((await stages_(wedding)).map((r) => [r.name, r.archived])).toEqual([
     ["Alder Hall", true],
     ["Birch Barn", false],
@@ -291,10 +295,9 @@ test("a status preview from a filtered compact list, with two records of the sam
   await box(page, "Rose Hall Annex").check();
   const bar = page.getByRole("region", { name: "Selected venues" });
   await expect(bar).toContainText("3 venues selected.");
-  await bar.getByRole("button", { name: "Actions for 3 venues" }).click();
-  await page.getByRole("menuitem", { name: /^Change status/ }).click();
-  const tray = page.getByRole("dialog", { name: /status of 3 venues/i });
-  await tray.getByLabel("New status").selectOption("contacted");
+  await change(page, bar, "3 venues", "Change the status…");
+  const tray = page.getByRole("dialog", { name: /^Change the status: 3 venues/ });
+  await tray.getByLabel("Set to").selectOption("contacted");
   const preview = tray.getByTestId("bulk-preview");
   await expect(preview).toContainText("2 will change.");
   await expect(preview).toContainText("Rose Hall Annex skipped.");
@@ -327,8 +330,9 @@ test("a viewer can tick and compare but gets no bulk actions", async ({ page }) 
   );
   await signInViaUi(page, viewer);
   await page.goto(`/app/${wedding}/discover/venues`);
-  await page.getByTestId("select-all").check();
+  await box(page, "Alder Hall").check();
   const bar = page.getByRole("region", { name: "Selected venues" });
+  await bar.getByTestId("select-all").check();
   await expect(bar.getByTestId("compare-button")).toBeEnabled();
-  await expect(bar.getByRole("button", { name: /status|Actions|Remove|favorites/ })).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: /^Change/ })).toHaveCount(0);
 });

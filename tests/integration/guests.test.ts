@@ -323,6 +323,50 @@ describe("import commit", () => {
     expect(await count("guests", w)).toBe(0);
   });
 
+  it("stores each row's priority and private notes, and checks the priority", async () => {
+    const w = await createWedding(owner);
+    expect(
+      (
+        await importRows(owner, w, [
+          guest("Pri Must", { priority: "must", notes: "Sits near the door" }),
+          guest("Pri None"),
+        ])
+      ).error,
+    ).toBeNull();
+    const rowsBack = await withSuperuser(async (db) =>
+      db.query(
+        "select g.full_name, g.priority, d.notes from public.guests g left join public.guest_private_details d on d.guest_id=g.id where g.wedding_id=$1 order by g.full_name",
+        [w],
+      ),
+    );
+    expect(rowsBack.rows).toEqual([
+      { full_name: "Pri Must", priority: "must", notes: "Sits near the door" },
+      { full_name: "Pri None", priority: null, notes: null },
+    ]);
+    for (const bad of ["urgent", "Must invite", 1]) {
+      const r = await importRows(owner, w, [guest("Bad Priority", { priority: bad })]);
+      expect(r.error?.code).toBe("22023");
+    }
+    expect(await count("guests", w)).toBe(2);
+  });
+
+  it("refuses private notes from a member who can't see private details", async () => {
+    const w = await createWedding(owner);
+    const editor = await addMember(w, "editor", "guests-import-editor");
+    await withSuperuser((db) =>
+      db.query(
+        `update public.memberships set permissions = '{"guests":true}' where user_id=$1 and wedding_id=$2`,
+        [editor.id, w],
+      ),
+    );
+    const notes = await importRows(editor, w, [guest("Noted", { notes: "Private" })]);
+    expect(notes.error?.code).toBe("42501");
+    expect(await count("guests", w)).toBe(0);
+    const plain = await importRows(editor, w, [guest("Plain", { priority: "maybe" })]);
+    expect(plain.error).toBeNull();
+    expect(await count("guests", w, "and priority = 'maybe'")).toBe(1);
+  });
+
   it("stores formula-looking text verbatim and audits counts only", async () => {
     const w = await createWedding(owner);
     const { data } = await importRows(owner, w, [guest("=HYPERLINK(1)", { dietary: "=1+1" })]);

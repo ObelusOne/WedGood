@@ -220,6 +220,8 @@ export async function readGuestConsequences(
               yes: d.yes,
               waitingOpen: d.waiting_open,
               waitingClosed: d.waiting_closed,
+              notSentOpen: d.not_sent_open,
+              notSentClosed: d.not_sent_closed,
               no: d.no,
               openPlusOnes: d.open_plus_ones,
               seatedConfirmed: d.seated_confirmed,

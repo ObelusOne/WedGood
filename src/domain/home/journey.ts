@@ -2,13 +2,28 @@ import { formatDateOnly, parseDateOnly } from "@/domain/dates/date-only";
 import { formatMinor } from "@/domain/money/money";
 
 /**
- * The couple's journey on Home (FLOW-4, ADR-050): the natural order of planning, each step read
- * from real data with one next action. Nothing here is stored or invented; a step is "done" only
+ * The couple's journey on Home (FLOW-4, ADR-050, reordered by ADR-074): the natural order of
+ * planning, each step read from real data with one next action. The guest list and the events come
+ * before the venue, because the headcount decides which venues are possible. A recommended path,
+ * never a gate: every section stays open. Nothing here is stored or invented; a step is "done" only
  * when the data says so, and the first step not done is the one to work on now. Pure.
  */
 
 export type JourneyStatus = "done" | "now" | "later";
-export type JourneyKey = "basics" | "venue" | "vendors" | "guests" | "days" | "money";
+export type JourneyKey =
+  "basics" | "events" | "guestList" | "venue" | "vendors" | "replies" | "days" | "money";
+
+/** The steps in journey order. Members who can't see guests skip the two guest steps. */
+export const JOURNEY_ORDER: readonly JourneyKey[] = [
+  "basics",
+  "events",
+  "guestList",
+  "venue",
+  "vendors",
+  "replies",
+  "days",
+  "money",
+];
 
 export type JourneyStep = {
   key: JourneyKey;
@@ -23,8 +38,11 @@ export type JourneyStep = {
 };
 
 export type JourneyInput = {
-  basics: { hasDate: boolean; hasGuestTarget: boolean; hasBudgetTarget: boolean };
+  /** The rough guest count (the wedding's guest target) and whether a budget target is set. */
+  basics: { guestTarget: number | null; hasBudgetTarget: boolean };
   venue: {
+    /** The wedding date (YYYY-MM-DD), shown with the venue wherever it was entered. */
+    date: string | null;
     booked: { name: string } | null;
     chosen: { id: string; name: string } | null;
     /** Saved venues still in play (not passed or cancelled). */
@@ -37,7 +55,17 @@ export type JourneyInput = {
     open: readonly { label: string; category: string | null }[];
   };
   /** Null when this person may not see guest figures. */
-  guests: { onList: number; invited: number; replied: number } | null;
+  guests: {
+    /** Active guests on the list. */
+    onList: number;
+    /** Event invitations (one guest asked to two events is two) and replies to them. */
+    invited: number;
+    replied: number;
+    /** Active guests with a priority set (ADR-073 tiers). */
+    prioritized: number;
+    /** Active guests on at least one event's guest list (ADR-075). */
+    onEvents: number;
+  } | null;
   days: { events: number; withPlace: number };
   /** Null when there is nothing booked. */
   money: {
@@ -57,12 +85,12 @@ export type JourneyInput = {
 type Draft = Omit<JourneyStep, "status"> & { done: boolean };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const longDate = (iso: string) => formatDateOnly(parseDateOnly(iso));
 
 function basics(b: JourneyInput["basics"]): Draft {
   const missing = [
-    !b.hasDate && "date",
-    !b.hasGuestTarget && "guest count",
-    !b.hasBudgetTarget && "budget",
+    !b.hasBudgetTarget && "your budget",
+    b.guestTarget === null && "a rough guest count",
   ].filter((m): m is string => typeof m === "string");
   return {
     key: "basics",
@@ -70,8 +98,8 @@ function basics(b: JourneyInput["basics"]): Draft {
     done: missing.length === 0,
     summary:
       missing.length === 0
-        ? "Date, guest count and budget are set."
-        : `Still to add: your ${missing.join(", ")}.`,
+        ? "Budget and guest count are set."
+        : `Still to add: ${missing.join(" and ")}.`,
     action:
       missing.length === 0
         ? null
@@ -79,22 +107,87 @@ function basics(b: JourneyInput["basics"]): Draft {
   };
 }
 
+function events(d: JourneyInput["days"]): Draft {
+  return {
+    key: "events",
+    label: "Your events",
+    done: d.events > 0,
+    summary:
+      d.events === 0
+        ? "Add the ceremony, reception and anything else you're hosting."
+        : `You're hosting ${plural(d.events, "event")}.`,
+    action:
+      d.events === 0
+        ? { label: "Add your events", path: "plan/events?several=1", target: "events" }
+        : null,
+  };
+}
+
+/**
+ * From "Start your guest list" to a working headcount (ADR-074, ADR-076). Done once the list has
+ * people and either the guest target or an event's guest list gives the headcount, or once the
+ * venue is booked (the headcount has done its job for the venue by then). The next action sets
+ * priorities when the list is over the target and nobody has one, then puts guests on events.
+ */
+function guestList(
+  g: NonNullable<JourneyInput["guests"]>,
+  target: number | null,
+  events: number,
+  venueBooked: boolean,
+): Draft {
+  const base = { key: "guestList" as const, label: "Your guest list" };
+  if (g.onList === 0) {
+    return {
+      ...base,
+      done: venueBooked,
+      summary: "No one on your guest list yet.",
+      action: { label: "Start your guest list", path: "guests", target: "guest-list" },
+    };
+  }
+  const onList = `${plural(g.onList, "guest")} on your list`;
+  const over = target !== null && g.onList > target;
+  const headcount =
+    target === null
+      ? `${onList}, no guest target yet.`
+      : over
+        ? `${onList}, ${g.onList - target} more than your target of ${target}.`
+        : `${onList}; your target is ${target}.`;
+  // Who is on no event yet matters once events exist; before anyone is on one, the action says it.
+  const off = events > 0 ? Math.max(0, g.onList - g.onEvents) : 0;
+  const offLine =
+    g.onEvents > 0 && off > 0 ? ` ${off} ${off === 1 ? "isn't" : "aren't"} on any event yet.` : "";
+  return {
+    ...base,
+    done: target !== null || g.onEvents > 0 || venueBooked,
+    summary: headcount + offLine,
+    action:
+      over && g.prioritized === 0
+        ? { label: "Set priorities", path: "guests", target: "guest-priority" }
+        : off > 0
+          ? { label: "Add guests to events", path: "guests?on=none", target: "guest-events" }
+          : null,
+  };
+}
+
 function venue(v: JourneyInput["venue"]): Draft {
+  const base = { key: "venue" as const, label: "Your venue and date" };
+  const date = v.date ? ` Your date: ${longDate(v.date)}.` : "";
   if (v.booked) {
     return {
-      key: "venue",
-      label: "Your venue",
-      done: true,
-      summary: `Booked: ${v.booked.name}.`,
-      action: null,
+      ...base,
+      // A date is usually settled with the venue; the step waits for both.
+      done: v.date !== null,
+      summary: `Booked: ${v.booked.name}.${date || " No date yet."}`,
+      action: v.date
+        ? null
+        : { label: "Add your date", path: "settings/event", target: "settings:date" },
     };
   }
   if (v.chosen) {
     return {
-      key: "venue",
-      label: "Your venue",
+      ...base,
       done: false,
-      summary: `${v.chosen.name} is chosen, not booked yet.`,
+      summary: `${v.chosen.name} is chosen, not booked yet.${date}`,
       action: {
         label: "Record the booking",
         path: `discover/${v.chosen.id}/book`,
@@ -103,13 +196,12 @@ function venue(v: JourneyInput["venue"]): Draft {
     };
   }
   return {
-    key: "venue",
-    label: "Your venue",
+    ...base,
     done: false,
     summary:
-      v.options === 0
-        ? "It sets your date, guest count and much of the budget, so it comes first."
-        : `${plural(v.options, "venue")} saved.`,
+      (v.options === 0
+        ? "Find a place that fits your guest list and budget."
+        : `${plural(v.options, "venue")} saved.`) + date,
     action:
       v.options >= 2
         ? { label: "Compare them", path: "discover/venues", target: "venue" }
@@ -143,28 +235,27 @@ function vendors(v: JourneyInput["vendors"]): Draft {
   };
 }
 
-function guests(g: NonNullable<JourneyInput["guests"]>): Draft {
+/** Links and replies, once there is someone to invite. */
+function replies(g: NonNullable<JourneyInput["guests"]>): Draft {
+  const base = { key: "replies" as const, label: "Invitations and replies" };
   if (g.onList === 0) {
     return {
-      key: "guests",
-      label: "Your guests",
+      ...base,
       done: false,
-      summary: "No one on your guest list yet.",
-      action: { label: "Start your guest list", path: "guests", target: "guest-list" },
+      summary: "Invitations come once your guest list has people on it.",
+      action: null,
     };
   }
   if (g.invited === 0) {
     return {
-      key: "guests",
-      label: "Your guests",
+      ...base,
       done: false,
       summary: `${plural(g.onList, "guest")} on your list, none invited yet.`,
       action: { label: "Invite guests", path: "guests/invitations", target: "invite" },
     };
   }
   return {
-    key: "guests",
-    label: "Your guests",
+    ...base,
     done: g.replied >= g.invited,
     // Counted per event invitation, not per person: one guest asked to two events is two replies.
     summary: `${g.replied} of ${g.invited} event replies are in.`,
@@ -172,14 +263,15 @@ function guests(g: NonNullable<JourneyInput["guests"]>): Draft {
   };
 }
 
+/** Each event's place, then its schedule. Adding the events is its own step. */
 function days(d: JourneyInput["days"]): Draft {
   if (d.events === 0) {
     return {
       key: "days",
       label: "The days",
       done: false,
-      summary: "Add the ceremony, reception and anything else you're hosting.",
-      action: { label: "Add your events", path: "plan/events", target: "events" },
+      summary: "Each event gets a place, then a schedule.",
+      action: null,
     };
   }
   const placed = d.withPlace >= d.events;
@@ -199,25 +291,19 @@ function days(d: JourneyInput["days"]): Draft {
 }
 
 function money(m: JourneyInput["money"]): Draft {
+  const base = { key: "money" as const, label: "Paying along the way" };
   if (!m) {
-    return {
-      key: "money",
-      label: "Paying",
-      done: false,
-      summary: "Payments start once you book.",
-      action: null,
-    };
+    return { ...base, done: false, summary: "Payments start once you book.", action: null };
   }
   const fmt = (n: number) => formatMinor(n, m.currency);
   const paidUp = m.paidMinor >= m.committedMinor;
   return {
-    key: "money",
-    label: "Paying",
+    ...base,
     done: paidUp,
     summary: `${fmt(m.paidMinor)} paid of ${fmt(m.committedMinor)} booked.`,
     action: m.nextDue
       ? {
-          label: `${m.nextDue.overdue ? "Past due" : "Next"}: ${fmt(m.nextDue.outstandingMinor)} on ${formatDateOnly(parseDateOnly(m.nextDue.dueOn))}`,
+          label: `${m.nextDue.overdue ? "Past due" : "Next"}: ${fmt(m.nextDue.outstandingMinor)} on ${longDate(m.nextDue.dueOn)}`,
           path: `plan/budget/bookings/${m.nextDue.commitmentId}`,
           target: `pay:${m.nextDue.commitmentId}`,
           dueOn: m.nextDue.dueOn,
@@ -233,11 +319,16 @@ function money(m: JourneyInput["money"]): Draft {
 }
 
 export function buildJourney(input: JourneyInput): JourneyStep[] {
+  const g = input.guests;
   const drafts: Draft[] = [
     basics(input.basics),
+    events(input.days),
+    ...(g
+      ? [guestList(g, input.basics.guestTarget, input.days.events, input.venue.booked !== null)]
+      : []),
     venue(input.venue),
     vendors(input.vendors),
-    ...(input.guests ? [guests(input.guests)] : []),
+    ...(g ? [replies(g)] : []),
     days(input.days),
     money(input.money),
   ];
@@ -272,11 +363,15 @@ export function permittedJourney(
       case "basics":
         return can.settings;
       case "venue":
-        return target.startsWith("book:") ? can.vendors && can.budget : can.vendors;
+        if (target.startsWith("book:")) return can.vendors && can.budget;
+        if (target.startsWith("settings:")) return can.settings;
+        return can.vendors;
       case "vendors":
         return can.vendors;
-      case "guests":
+      case "guestList":
+      case "replies":
         return can.guests;
+      case "events":
       case "days":
       case "money":
         return true;

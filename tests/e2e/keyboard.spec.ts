@@ -62,11 +62,11 @@ test.describe("mobile bottom navigation", () => {
     const nav = page.getByRole("navigation", { name: "Workspace" });
     // Home and four sections, as a live wedding (ADR-042, RF-06A); Share and Settings are in the
     // account menu.
-    await expect(nav.getByRole("link")).toHaveText(["Home", "Vendors", "Plan", "Guests", "Money"]);
+    await expect(nav.getByRole("link")).toHaveText(["Home", "Plan", "Guests", "Vendors", "Money"]);
     for (const [label, path] of [
-      ["Vendors", "/preview/vendors"],
       ["Plan", "/preview/plan"],
       ["Guests", "/preview/guests"],
+      ["Vendors", "/preview/vendors"],
       ["Money", "/preview/money"],
     ] as const) {
       await nav.getByRole("link", { name: label }).click();

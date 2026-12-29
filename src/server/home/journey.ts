@@ -7,6 +7,7 @@ import { isActiveStage } from "@/domain/proposals/stages";
 import { netPaid, scheduledPayments } from "@/features/ledger/view";
 import { loadCandidates } from "@/server/candidates/queries";
 import { loadEventLocations } from "@/server/events/location";
+import type { GuestPlanProgress } from "@/server/guests/event-lists-read";
 import { loadCoverage } from "@/server/inclusions/queries";
 import type { LedgerData } from "@/server/ledger/queries";
 
@@ -24,7 +25,11 @@ export async function loadJourneyInput(input: {
   };
   eventIds: readonly string[];
   /** Null when this person may not see guest figures. */
-  guests: { onList: number; byEvent: ReadonlyMap<string, EventDemand> } | null;
+  guests: {
+    onList: number;
+    byEvent: ReadonlyMap<string, EventDemand>;
+    progress: GuestPlanProgress;
+  } | null;
   ledger: LedgerData;
   currency: string;
 }): Promise<JourneyInput> {
@@ -56,11 +61,11 @@ export async function loadJourneyInput(input: {
 
   return {
     basics: {
-      hasDate: input.settings.date !== null,
-      hasGuestTarget: input.settings.targetGuestCount !== null,
+      guestTarget: input.settings.targetGuestCount,
       hasBudgetTarget: input.settings.targetBudgetMinor !== null,
     },
     venue: {
+      date: input.settings.date,
       booked: bookedVenue ? { name: bookedVenue.name } : null,
       chosen: chosenVenue ? { id: chosenVenue.id, name: chosenVenue.name } : null,
       options: candidates.filter((c) => c.kind === "venue" && isActiveStage(c.stage)).length,
@@ -73,7 +78,15 @@ export async function loadJourneyInput(input: {
         .filter((o) => o.kind !== "venue")
         .map((o) => ({ label: o.label, category: o.category })),
     },
-    guests: input.guests ? { onList: input.guests.onList, invited, replied } : null,
+    guests: input.guests
+      ? {
+          onList: input.guests.onList,
+          invited,
+          replied,
+          prioritized: input.guests.progress.prioritized,
+          onEvents: input.guests.progress.onEvents,
+        }
+      : null,
     days: {
       events: input.eventIds.length,
       withPlace: input.eventIds.filter((id) => locations.has(id)).length,

@@ -159,7 +159,8 @@ test("first screen: progress and one lead action; the overdue deposit leads once
     await page.goto(`/app/${f.wedding}`);
     const journey = page.getByTestId("home-journey");
     await expect(journey.getByRole("heading", { name: "Your planning" })).toBeInViewport();
-    await expect(journey.getByTestId("journey-count")).toHaveText("2 of 6 steps done");
+    // Basics, events, the guest list (the venue is booked) and the venue and date (ADR-074).
+    await expect(journey.getByTestId("journey-count")).toHaveText("4 of 8 steps done");
     const lead = nextUp(page).getByTestId("next-up-lead");
     await expect(lead).toContainText("Deposit for Garden House is 10 days overdue");
     await expect(lead).toContainText("$2,500.00 still to pay");
@@ -338,9 +339,11 @@ test("without a wedding date nothing is given one; setup leads", async ({ page }
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto(`/app/${wedding}`);
   await expect(page.getByText("Date to be decided")).toBeVisible();
+  // The basics lead; the date waits for the venue (ADR-074).
   const lead = nextUp(page).getByTestId("next-up-lead");
-  await expect(lead).toContainText("Pick your wedding date");
-  await reachable(page, lead.getByRole("link", { name: "Add your date" }));
+  await expect(lead).toContainText("Set a budget target");
+  await reachable(page, lead.getByLabel(/^Budget target/));
+  await expect(nextUp(page)).not.toContainText("Pick your wedding date");
   await expect(nextUp(page)).not.toContainText(/Overdue|Due /);
   const due = await withSuperuser(
     async (db) =>
@@ -368,7 +371,8 @@ test("a restricted member sees only what they can open", async ({ page }) => {
   await expect(page.getByRole("link", { name: "View event details" })).toBeVisible();
   const journey = page.getByTestId("home-journey");
   await journey.getByText("All steps").click();
-  await expect(journey.getByRole("listitem")).toHaveCount(5); // no guest step without guest access
+  // Neither guest step without guest access.
+  await expect(journey.getByRole("listitem")).toHaveCount(6);
   await expect(journey.getByRole("link", { name: /Next: Photographer/ })).toHaveCount(0);
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
   expect(axe.violations).toEqual([]);

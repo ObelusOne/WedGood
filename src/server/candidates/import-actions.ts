@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { columnSamples } from "@/domain/imports/review";
 import { VENDOR_CATEGORIES, type CandidateCategory } from "@/domain/candidates/categories";
 import {
   buildCandidatePreview,
@@ -125,14 +126,6 @@ async function loadExisting(workspaceId: string): Promise<ExistingCandidate[] | 
   }));
 }
 
-function samplesOf(headers: string[], rows: string[][]): string[] {
-  return headers.map((_, i) => {
-    const value = rows.find((r) => (r[i] ?? "").trim() !== "")?.[i] ?? "";
-    const line = value.replace(/\s+/g, " ").trim();
-    return line.length > 60 ? `${line.slice(0, 57)}…` : line;
-  });
-}
-
 type Prepared =
   | { ok: false; error: string }
   | {
@@ -185,7 +178,7 @@ export async function previewCandidateImport(
     ok: true as const,
     headers: ready.headers,
     rowCount: ready.rows.length,
-    samples: samplesOf(ready.headers, ready.rows),
+    samples: columnSamples(ready.headers, ready.rows),
     mapping: ready.mapping,
     options: ready.options,
     currency: ready.currency,

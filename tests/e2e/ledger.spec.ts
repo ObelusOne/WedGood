@@ -592,10 +592,11 @@ test("FLOW-4: Home shows the planning journey above Next up and follows real pro
   // The steps open on demand (RD-03A); the summary shows the count and the current step.
   await strip.getByText("All steps").click();
   const step = (name: string) => strip.getByRole("listitem").filter({ hasText: name });
-  // No date yet, so the basics come first; the saved venue is counted, nothing invented.
-  await expect(step("The basics")).toHaveAttribute("aria-current", "step");
-  await expect(step("The basics")).toContainText("Still to add: your date.");
-  await expect(step("Your venue")).toContainText("1 venue saved.");
+  // Budget and guest count set, so the events come next (ADR-074), not the date; the saved venue
+  // is counted, nothing invented.
+  await expect(step("The basics")).toContainText("Budget and guest count are set.");
+  await expect(step("Your events")).toHaveAttribute("aria-current", "step");
+  await expect(step("Your venue and date")).toContainText("1 venue saved.");
   await expect(step("Paying")).toContainText("Payments start once you book.");
 
   await rpc(owner, "book_commitment", {

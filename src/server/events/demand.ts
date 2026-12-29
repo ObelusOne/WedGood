@@ -53,6 +53,8 @@ export async function loadEventDemand(
           yes: r.yes,
           waitingOpen: r.waiting_open,
           waitingClosed: r.waiting_closed,
+          notSentOpen: r.not_sent_open,
+          notSentClosed: r.not_sent_closed,
           no: r.no,
           openPlusOnes: r.open_plus_ones,
           seatedConfirmed: r.seated_confirmed,

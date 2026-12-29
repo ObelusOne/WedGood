@@ -406,7 +406,7 @@ test("a viewer sees only what their role allows, until the owner shares guest to
   await tabs.getByRole("link", { name: "Guests" }).click();
   await expect(page.getByTestId("totals-hidden")).toBeVisible();
   await expect(page.getByTestId("count-strip")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /Invitations and answers/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Invitations & replies/ })).toHaveCount(0);
   await tabs.getByRole("link", { name: "Meals" }).click();
   await expect(page.getByTestId("totals-hidden")).toBeVisible();
   await expect(page.getByTestId("meal-totals")).toHaveCount(0);
@@ -439,7 +439,7 @@ test("a viewer sees only what their role allows, until the owner shares guest to
   await expect(page.getByTestId("planning-number")).toContainText("Planning for 3 people");
   await expect(page.getByTestId("fact-rsvps")).toContainText("2 attending");
   // Totals only: no links into the guest-level pages, and no names.
-  await expect(page.getByRole("link", { name: /Invitations and answers/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Invitations & replies/ })).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText("Ada Example");
   await page.goto(`/app/${f.w}/plan/events/${f.reception}/meals`);
   await expect(page.getByTestId("meal-totals")).toContainText("Chicken: 1");
@@ -523,22 +523,55 @@ test("edit one event guest list using the master list", async ({ page }) => {
     .getByRole("link", { name: "Guests" })
     .click();
   await expect(page.getByRole("heading", { name: "Ceremony guest list" })).toBeVisible();
-  await expect(page.getByText("No guests invited yet")).toBeVisible();
+  await expect(page.getByText("No guests on this list yet")).toBeVisible();
+  // Step one (ADR-078, INV-1): Add guests only plans who is invited; no link is created.
   await page.getByRole("button", { name: "Add guests" }).click();
   const picker = page.getByRole("dialog", { name: "Add guests to Ceremony" });
-  const search = picker.getByRole("searchbox", { name: "Search the master guest list" });
+  const search = picker.getByRole("searchbox", { name: "Search your guest list" });
   await search.fill("Ada");
-  await picker.getByRole("checkbox", { name: "Ada Example" }).check();
+  await picker.getByRole("checkbox", { name: /^Ada Example/ }).check();
   await search.fill("BO");
-  await picker.getByRole("checkbox", { name: "Bo Example" }).check();
+  await picker.getByRole("checkbox", { name: /^Bo Example/ }).check();
   await expect(picker.getByRole("status")).toHaveText("2 selected");
-  await picker.getByRole("button", { name: "Add to event and create links" }).click();
-  for (const name of ["Ada Example", "Bo Example"]) {
-    const url = await picker.getByLabel(`Private link for ${name}`).inputValue();
-    const reply = await (await page.context().request.get(url)).text();
-    expect(reply).toContain(name);
-  }
-  await picker.getByRole("button", { name: "Close" }).click();
+  await expect(picker.getByTestId("add-to-list-preview")).toContainText(
+    "2 guests will be added to the Ceremony list.",
+  );
+  await expect(picker.getByTestId("add-to-list-preview")).toContainText(
+    "No invitations are created and nothing is sent.",
+  );
+  const addAxe = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(addAxe.violations.map((rule) => rule.id)).toEqual([]);
+  await page.screenshot({ path: "test-results/screenshots/390/add-to-list.png" });
+  await picker.getByRole("button", { name: "Add to the list (2)" }).click();
+  await expect(picker).toBeHidden();
+  await expect(page.getByText("Added to 1 event. No invitations were created.")).toBeVisible();
+  await expect(page.getByTestId("event-list-counts")).toHaveText(
+    "2 guests on the list · 0 with a link · 0 replied",
+  );
+  await expect(page.getByTestId("planned-guests")).toContainText("Ada Example");
+  await expect(page.getByTestId("planned-guests")).toContainText("Bo Example");
+  // Already on the list, so not offered again.
+  await page.getByRole("button", { name: "Add guests" }).click();
+  await expect(picker.getByRole("checkbox", { name: /^Ada Example/ })).toHaveCount(0);
+  await expect(picker.getByRole("checkbox", { name: /^Cy Example/ })).toBeVisible();
+  await picker.getByRole("button", { name: "Cancel" }).click();
+
+  // Step two, on purpose (ADR-078): Prepare invitations opens with only this event chosen.
+  await page.getByRole("link", { name: /^Prepare invitations for 2 guests/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/guests/invitations/bulk\\?event=${ceremony}$`));
+  await expect(page.getByRole("checkbox", { name: /Ceremony/ })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /Reception/ })).not.toBeChecked();
+  await page.getByRole("button", { name: "Next: Check who is invited" }).click();
+  await page.getByRole("button", { name: /^Prepare invitations for/ }).click();
+  await expect(page.getByTestId("prepared-result")).toBeVisible();
+  // Back on the event: both read Not sent yet, and nothing is linked.
+  await page.goto(`${base}/plan/events/${ceremony}/guests`);
+  await expect(page.getByTestId("event-list-counts")).toHaveText(
+    "2 guests on the list · 0 with a link · 0 replied · 2 not sent yet",
+  );
+  await expect(page.getByTestId("planned-guests")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Ada Example", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Bo Example", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Cy Example", exact: true })).toHaveCount(0);
@@ -567,6 +600,9 @@ test("edit one event guest list using the master list", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Cy Example", exact: true })).toBeVisible();
   await page.goto(`${base}/plan/events/${ceremony}/guests`);
   await expect(page.getByRole("link", { name: "Ada Example", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Master guest list" }).click();
+  await page
+    .getByRole("navigation", { name: "Guests" })
+    .getByRole("link", { name: "Guest list" })
+    .click();
   await expect(page.getByText("Ada Example", { exact: true })).toBeVisible();
 });

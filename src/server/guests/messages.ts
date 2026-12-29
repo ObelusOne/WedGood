@@ -32,10 +32,49 @@ export type GuestMessageRecord = {
   sendingSince: string | null;
   sentAt: string | null;
   version: number;
+  /** A reminder's latest reply link (GC-5): never the link itself, only whether it still works. */
+  replyLink: ReplyLinkState | null;
+};
+
+export type ReplyLinkState = {
+  opens: "invitation" | "party";
+  expiresAt: string;
+  revokedAt: string | null;
+  revokedReason: string | null;
 };
 
 const KINDS = new Set<string>(["rsvp_confirmation", "reply_reminder"]);
 const STATUSES = new Set<string>(["draft", "sending", "sent", "failed", "cancelled"]);
+
+/**
+ * The newest reply link of each sent reminder. Never selects token_hash (not granted to clients);
+ * RLS limits rows to people who manage guests.
+ */
+async function loadReplyLinks(
+  workspaceId: string,
+  messageIds: readonly string[],
+): Promise<Map<string, ReplyLinkState>> {
+  const out = new Map<string, ReplyLinkState>();
+  if (messageIds.length === 0) return out;
+  const supabase = await createUserClient();
+  const { data, error } = await supabase
+    .from("reminder_links")
+    .select("message_id, party_id, expires_at, revoked_at, revoked_reason, created_at")
+    .eq("wedding_id", workspaceId)
+    .in("message_id", [...messageIds])
+    .order("created_at", { ascending: false });
+  if (error) throw new Error("Could not load reply links");
+  for (const r of data) {
+    if (out.has(r.message_id)) continue;
+    out.set(r.message_id, {
+      opens: r.party_id ? "party" : "invitation",
+      expiresAt: r.expires_at,
+      revokedAt: r.revoked_at,
+      revokedReason: r.revoked_reason,
+    });
+  }
+  return out;
+}
 
 /**
  * One event's guest emails, newest first. RLS limits rows to people who manage guests; anyone else
@@ -57,6 +96,10 @@ export async function loadGuestMessages(
     .order("id", { ascending: false })
     .limit(500);
   if (error) throw new Error("Could not load guest emails");
+  const links = await loadReplyLinks(
+    workspaceId,
+    data.filter((r) => r.kind === "reply_reminder" && r.status === "sent").map((r) => r.id),
+  );
   return data.flatMap((r): GuestMessageRecord[] =>
     KINDS.has(r.kind) && STATUSES.has(r.status)
       ? [
@@ -78,6 +121,7 @@ export async function loadGuestMessages(
             sendingSince: r.sending_since,
             sentAt: r.sent_at,
             version: r.version,
+            replyLink: links.get(r.id) ?? null,
           },
         ]
       : [],

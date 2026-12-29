@@ -104,11 +104,18 @@ test("a viewer comments, edits and deletes their own comment; the owner moderate
   await expect(viewerPage.getByRole("textbox", { name: /^Add a comment/ })).toHaveText("");
 
   // Edit.
-  await mine.getByRole("button", { name: "Edit" }).click();
+  await mine.getByRole("button", { name: "More actions for this comment" }).click();
+  await viewerPage.getByRole("menuitem", { name: "Pin comment" }).click();
+  await expect(mine).toContainText("Pinned");
+  await mine.getByRole("button", { name: "More actions for this comment" }).click();
+  await viewerPage.getByRole("menuitem", { name: "Edit comment" }).click();
   const edit = viewerPage.getByRole("textbox", { name: /Edit your comment/ });
   await edit.fill("Peonies, please, in blush");
   await edit.press("ControlOrMeta+a");
-  await mine.getByRole("button", { name: "Bold", exact: true }).click();
+  await viewerPage
+    .getByRole("group", { name: "Edit your comment formatting" })
+    .getByRole("button", { name: "Bold", exact: true })
+    .click();
   await viewerPage.getByRole("button", { name: "Save", exact: true }).click();
   const edited = viewerPage.getByRole("listitem").filter({ hasText: "Peonies, please, in blush" });
   await expect(edited).toBeVisible();
@@ -126,12 +133,14 @@ test("a viewer comments, edits and deletes their own comment; the owner moderate
   await expect(
     seen.locator("strong").filter({ hasText: "Peonies, please, in blush" }),
   ).toBeVisible();
-  await expect(seen.getByRole("button", { name: "Edit" })).toHaveCount(0);
-  await seen.getByRole("button", { name: "Delete" }).click();
+  await seen.getByRole("button", { name: "More actions for this comment" }).click();
+  await expect(ownerPage.getByRole("menuitem", { name: "Edit comment" })).toHaveCount(0);
+  await ownerPage.getByRole("menuitem", { name: "Delete comment" }).click();
   await expect(seen.getByText(/can.t be undone/)).toBeVisible();
   await seen.getByRole("button", { name: "Keep" }).click();
   await expect(seen).toBeVisible();
-  await seen.getByRole("button", { name: "Delete" }).click();
+  await seen.getByRole("button", { name: "More actions for this comment" }).click();
+  await ownerPage.getByRole("menuitem", { name: "Delete comment" }).click();
   await seen.getByRole("button", { name: "Yes, delete" }).click();
   await expect(ownerPage.getByText("No comments yet")).toBeVisible();
 
@@ -143,7 +152,12 @@ test("a viewer comments, edits and deletes their own comment; the owner moderate
   await viewerPage.reload();
   const theirs = viewerPage.getByRole("listitem").filter({ hasText: "Owner note" });
   await expect(theirs).toBeVisible();
-  await expect(theirs.getByRole("button")).toHaveCount(0);
+  await theirs.getByRole("button", { name: "More actions for this comment" }).click();
+  await expect(viewerPage.getByRole("menuitem", { name: "Pin comment" })).toBeVisible();
+  await expect(viewerPage.getByRole("menuitem", { name: /^(Edit|Delete) comment$/ })).toHaveCount(
+    0,
+  );
+  await viewerPage.keyboard.press("Escape");
   await viewerCtx.close();
   await ownerCtx.close();
 });

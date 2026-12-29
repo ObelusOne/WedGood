@@ -3,6 +3,7 @@
 import { CircleAlert } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { ChoiceChip } from "@/components/ui/choice-chip";
 import { TextAreaField } from "@/components/ui/text-area-field";
 import { TextField } from "@/components/ui/text-field";
 import { FORM_LIMITS, type AnswersDraft, type FormQuestion } from "@/domain/guests/rsvp-form";
@@ -100,9 +101,6 @@ export type NeedsPerson = {
   context?: string;
 };
 
-const chipClass =
-  "inline-flex min-h-11 cursor-pointer items-center rounded-full border border-border-control bg-surface px-4 py-2 text-label-lg text-ink has-[:checked]:border-selected has-[:checked]:bg-selected has-[:checked]:font-semibold has-[:checked]:text-on-selected has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus";
-
 /** Food chips, a wheelchair chip, and two plain notes for one person (RF-03B). */
 function NeedsChips({
   person,
@@ -134,25 +132,20 @@ function NeedsChips({
       {person.context && <p className="text-body-sm text-ink-muted">{person.context}</p>}
       <div className="flex flex-wrap gap-2">
         {DIETARY_CHIPS.map((chip) => (
-          <label key={chip} className={chipClass}>
-            <input
-              type="checkbox"
-              className="sr-only"
-              checked={needs.dietary.includes(chip)}
-              onChange={() => toggleDietary(chip)}
-            />
+          <ChoiceChip
+            key={chip}
+            checked={needs.dietary.includes(chip)}
+            onChange={() => toggleDietary(chip)}
+          >
             {chip}
-          </label>
+          </ChoiceChip>
         ))}
-        <label className={chipClass}>
-          <input
-            type="checkbox"
-            className="sr-only"
-            checked={needs.wheelchair}
-            onChange={() => write({ wheelchair: !needs.wheelchair })}
-          />
+        <ChoiceChip
+          checked={needs.wheelchair}
+          onChange={() => write({ wheelchair: !needs.wheelchair })}
+        >
           {ACCESS_CHIP}
-        </label>
+        </ChoiceChip>
       </div>
       <TextAreaField
         label={`Food and allergy notes for ${person.name}`}

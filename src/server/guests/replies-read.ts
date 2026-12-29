@@ -33,7 +33,7 @@ export async function readGuestReplies(
       .limit(5000),
     supabase
       .from("invitations")
-      .select("id, deadline, expires_at")
+      .select("id, deadline, expires_at, issued_at")
       .eq("wedding_id", workspaceId)
       .eq("event_id", eventId)
       .limit(2500),
@@ -99,6 +99,7 @@ export async function readGuestReplies(
       id: i.id,
       deadline: i.deadline,
       expiresAt: i.expires_at,
+      issued: i.issued_at !== null,
     })),
     mealOptions: meals.data,
     seats,
@@ -119,14 +120,25 @@ export async function readGuestEventAnswers(
   const rows: {
     guest_id: string;
     event_id: string;
+    invitation_id: string;
     is_plus_one: boolean;
     active: boolean;
     rsvp_status: string;
   }[] = [];
+  // Prepared invitations not sent yet (ADR-078): few, so read apart and matched by id.
+  const unsent = await supabase
+    .from("invitations")
+    .select("id")
+    .eq("wedding_id", workspaceId)
+    .is("issued_at", null)
+    .is("revoked_at", null)
+    .limit(5000);
+  if (unsent.error) throw new Error("Could not load replies");
+  const notSent = new Set(unsent.data.map((i) => i.id));
   for (let from = 0; from < 20 * PAGE; from += PAGE) {
     const { data, error } = await supabase
       .from("invitation_members")
-      .select("guest_id, event_id, is_plus_one, active, rsvp_status")
+      .select("guest_id, event_id, invitation_id, is_plus_one, active, rsvp_status")
       .eq("wedding_id", workspaceId)
       .eq("active", true)
       .order("id")
@@ -142,6 +154,7 @@ export async function readGuestEventAnswers(
       isPlusOne: m.is_plus_one,
       active: m.active,
       status: statusOf(m.rsvp_status),
+      issued: !notSent.has(m.invitation_id),
     })),
   );
 }

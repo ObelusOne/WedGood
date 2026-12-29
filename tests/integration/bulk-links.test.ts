@@ -9,7 +9,8 @@ import {
   type TestUser,
 } from "./helpers";
 
-// RF-03D: links for everyone not yet invited. Real local Postgres, PostgREST and RLS.
+// RF-03D, EVT-4: links for the people on the events' guest lists who have none yet. Each household
+// or guest gets links for exactly the events they are on. Real local Postgres, PostgREST and RLS.
 
 let owner: TestUser;
 
@@ -62,12 +63,22 @@ async function event(w: string, name: string) {
   )) as string;
 }
 
+/** Puts each guest on each event's guest list (planned, no link). Fixture data, written directly. */
+async function putOnLists(w: string, eventIds: string[], guestIds: string[]) {
+  await q(
+    `insert into public.event_guests (wedding_id, event_id, guest_id)
+       select $1, e, g from unnest($2::uuid[]) e cross join unnest($3::uuid[]) g
+     on conflict do nothing`,
+    [w, eventIds, guestIds],
+  );
+}
+
 type Row = {
   o_kind: "party" | "event";
   o_key: string;
   o_household_id: string | null;
   o_label: string;
-  o_guest_names: string[];
+  o_guests: { name: string; events: string[] }[];
   o_event_ids: string[];
   o_hash_position: number | null;
   o_replayed: boolean;
@@ -118,6 +129,9 @@ type Preview = {
   o_status: string;
   o_guests: number;
   o_plus_one: boolean;
+  o_events: string[];
+  o_people: { name: string; events: string[] }[];
+  o_skipped: { event: string; reason: string; guests: number }[];
 };
 async function preview(u: TestUser, w: string, events: string[]) {
   const r = await u.client.rpc("preview_bulk_links", { p_wedding: w, p_event_ids: events });
@@ -126,7 +140,7 @@ async function preview(u: TestUser, w: string, events: string[]) {
 const statusOf = (rows: Preview[], label: string) =>
   rows.find((r) => r.o_label === label)?.o_status;
 
-/** Two households, one guest alone, and two events. All example names. */
+/** Two households, one guest alone, and two events, all four guests on both lists. Example names. */
 async function setup() {
   const w = await createWedding(owner, { name: "Links (example)" });
   const hhA = await household(w, "The Examples");
@@ -137,6 +151,7 @@ async function setup() {
   const dee = await guest(w, "Dee Alone");
   const ceremony = await event(w, "Ceremony");
   const reception = await event(w, "Reception");
+  await putOnLists(w, [ceremony, reception], [ada, bo, cy, dee]);
   return { w, hhA, hhB, ada, bo, cy, dee, ceremony, reception };
 }
 
@@ -150,7 +165,7 @@ describe("create_bulk_links", () => {
     expect(rows.map((r) => r.o_label)).toEqual(["Dee Alone", "The Examples", "The Samples"]);
     expect(rows.every((r) => r.o_kind === "party" && !r.o_replayed)).toBe(true);
     const ex = rows.find((r) => r.o_label === "The Examples")!;
-    expect(ex.o_guest_names).toEqual(["Ada Example", "Bo Example"]);
+    expect(ex.o_guests.map((g) => g.name)).toEqual(["Ada Example", "Bo Example"]);
     expect(ex.o_event_ids).toEqual([s.ceremony, s.reception]);
     expect(ex.o_household_id).toBe(s.hhA);
 
@@ -279,7 +294,7 @@ describe("create_bulk_links", () => {
     const rows = rowsOf(again);
     expect(rows.map((r) => r.o_label)).toEqual(first.map((r) => r.o_label));
     expect(rows.every((r) => r.o_replayed && r.o_hash_position === null)).toBe(true);
-    expect(rows.find((r) => r.o_label === "The Examples")!.o_guest_names).toEqual([
+    expect(rows.find((r) => r.o_label === "The Examples")!.o_guests.map((g) => g.name)).toEqual([
       "Ada Example",
       "Bo Example",
     ]);
@@ -346,7 +361,7 @@ describe("create_bulk_links", () => {
     ).toBe(3);
   });
 
-  it("leaves out a household with a link to any chosen event, and one whose link was revoked", async () => {
+  it("leaves a household alone for an event it already has a link to, or had one revoked, and links the rest", async () => {
     const s = await setup();
     // The Examples already have the ceremony link by hand.
     const made = await owner.client.rpc("create_invitations", {
@@ -378,28 +393,78 @@ describe("create_bulk_links", () => {
     });
     expect(rv.error).toBeNull();
 
+    // Event by event: with only the ceremony chosen the Examples have nothing to do, and with only
+    // the reception chosen the Samples' revoked link is named.
+    const onlyCeremony = await preview(owner, s.w, [s.ceremony]);
+    expect(statusOf(onlyCeremony.rows, "The Examples")).toBe("has_link");
+    expect(statusOf(onlyCeremony.rows, "The Samples")).toBe("new");
+    const onlyReception = await preview(owner, s.w, [s.reception]);
+    expect(statusOf(onlyReception.rows, "The Examples")).toBe("new");
+    expect(statusOf(onlyReception.rows, "The Samples")).toBe("revoked_before");
+
+    // With both chosen, each gets a link for the event it has none for, and says what it left out.
     const p = await preview(owner, s.w, [s.ceremony, s.reception]);
-    expect(statusOf(p.rows, "The Examples")).toBe("has_link");
-    expect(statusOf(p.rows, "The Samples")).toBe("revoked_before");
-    expect(statusOf(p.rows, "Dee Alone")).toBe("new");
+    const row = (label: string) => p.rows.find((r) => r.o_label === label)!;
+    expect(row("The Examples")).toMatchObject({
+      o_status: "new",
+      o_events: [s.reception],
+      o_skipped: [{ event: s.ceremony, reason: "has_link", guests: 2 }],
+    });
+    expect(row("The Samples")).toMatchObject({
+      o_status: "new",
+      o_events: [s.ceremony],
+      o_skipped: [{ event: s.reception, reason: "revoked_before", guests: 1 }],
+    });
+    expect(row("Dee Alone")).toMatchObject({
+      o_status: "new",
+      o_events: [s.ceremony, s.reception],
+    });
 
     const rows = rowsOf(await bulk(owner, s.w, [s.ceremony, s.reception]));
-    expect(rows.map((r) => r.o_label)).toEqual(["Dee Alone"]);
-    // The revoked household is still without a live link, and nothing was added for them.
+    expect(rows.map((r) => [r.o_label, r.o_kind])).toEqual([
+      ["Dee Alone", "party"],
+      ["The Examples", "event"],
+      ["The Samples", "event"],
+    ]);
+    // The Examples keep their own ceremony link and gain one for the reception, never topped up.
     expect(
       await n(
-        "select count(*) n from public.invitations where wedding_id = $1 and household_id = $2",
-        [s.w, s.hhB],
+        `select count(*) n from public.invitations
+          where wedding_id = $1 and household_id = $2 and revoked_at is null`,
+        [s.w, s.hhA],
+      ),
+    ).toBe(2);
+    expect(
+      await n(
+        `select count(*) n from public.invitations
+          where wedding_id = $1 and household_id = $2 and event_id = $3`,
+        [s.w, s.hhA, s.ceremony],
       ),
     ).toBe(1);
+    // The Samples' revoked reception link stays revoked and gets no replacement.
+    expect(
+      await n(
+        `select count(*) n from public.invitations
+          where wedding_id = $1 and household_id = $2 and event_id = $3`,
+        [s.w, s.hhB, s.reception],
+      ),
+    ).toBe(1);
+    expect(
+      await n(
+        `select count(*) n from public.invitations
+          where wedding_id = $1 and household_id = $2 and event_id = $3 and revoked_at is null`,
+        [s.w, s.hhB, s.reception],
+      ),
+    ).toBe(0);
   });
 
-  it("covers only the guests not already invited one by one, and skips archived guests", async () => {
+  it("invites each person to exactly the events they are on, across a mixed household, and skips archived guests", async () => {
     const s = await setup();
     const hh = await household(s.w, "The Mixed");
     const a = await guest(s.w, "Eli Mixed", hh);
     const b = await guest(s.w, "Fay Mixed", hh);
     const gone = await guest(s.w, "Gus Mixed", hh);
+    await putOnLists(s.w, [s.ceremony, s.reception], [a, b, gone]);
     await q("update public.guests set archived_at = now() where id = $1", [gone]);
     const solo = await owner.client.rpc("create_invitations", {
       p_wedding: s.w,
@@ -413,24 +478,53 @@ describe("create_bulk_links", () => {
     expect(solo.error).toBeNull();
     const rows = rowsOf(await bulk(owner, s.w, [s.ceremony, s.reception]));
     const mixed = rows.find((r) => r.o_label === "The Mixed")!;
-    expect(mixed.o_guest_names).toEqual(["Fay Mixed"]);
+    // Eli already has the ceremony (by hand), so only the reception is new for him; Fay gets both.
+    expect(mixed.o_guests).toEqual([
+      { name: "Eli Mixed", events: [s.reception] },
+      { name: "Fay Mixed", events: [s.ceremony, s.reception] },
+    ]);
+    expect(mixed.o_event_ids).toEqual([s.ceremony, s.reception]);
+    expect(mixed.o_kind).toBe("party");
+    const members = async (event: string) =>
+      (
+        await q<{ full_name: string }>(
+          `select g.full_name from public.invitation_members m
+             join public.invitations i on i.id = m.invitation_id
+             join public.guests g on g.id = m.guest_id
+            where m.wedding_id = $1 and i.household_id = $2 and m.event_id = $3 and m.active
+            order by g.full_name`,
+          [s.w, hh, event],
+        )
+      ).map((r) => r.full_name);
+    // The ceremony link made here holds Fay alone; the reception link holds both. One link covers both.
+    expect(await members(s.ceremony)).toEqual(["Fay Mixed"]);
+    expect(await members(s.reception)).toEqual(["Eli Mixed", "Fay Mixed"]);
     expect(
       await n(
-        `select count(*) n from public.invitation_members
-          where wedding_id = $1 and guest_id = any ($2) and active`,
-        [s.w, [a, b, gone]],
+        `select count(distinct party_id) n from public.invitations
+          where wedding_id = $1 and household_id = $2 and party_id is not null`,
+        [s.w, hh],
       ),
-    ).toBe(3);
-    // Eli (ceremony only, by hand) and Fay (both events) are in; archived Gus is in nothing.
+    ).toBe(1);
+    // Archived Gus is in nothing.
     expect(
       await n("select count(*) n from public.invitation_members where guest_id = $1", [gone]),
     ).toBe(0);
+    expect(
+      await n("select count(*) n from public.invitation_members where guest_id = $1 and active", [
+        a,
+      ]),
+    ).toBe(2);
   });
 
   it("leaves out a household with more than 12 people to invite", async () => {
     const s = await setup();
     const big = await household(s.w, "The Many");
-    for (let i = 0; i < 13; i++) await guest(s.w, `Many ${String(i).padStart(2, "0")}`, big);
+    const crowd: string[] = [];
+    for (let i = 0; i < 13; i++) {
+      crowd.push(await guest(s.w, `Many ${String(i).padStart(2, "0")}`, big));
+    }
+    await putOnLists(s.w, [s.ceremony], crowd);
     const p = await preview(owner, s.w, [s.ceremony]);
     expect(statusOf(p.rows, "The Many")).toBe("too_large");
     const rows = rowsOf(await bulk(owner, s.w, [s.ceremony]));
@@ -502,6 +596,11 @@ describe("create_bulk_links", () => {
        select $1, 'Solo ' || lpad(g::text, 3, '0') from generate_series(1, 203) g`,
       [w],
     );
+    await q(
+      `insert into public.event_guests (wedding_id, event_id, guest_id)
+       select $1, $2, id from public.guests where wedding_id = $1`,
+      [w, e],
+    );
     const first = await bulk(owner, w, [e], { hashes: pool(300) });
     expect(first.error).toBeNull();
     expect(rowsOf(first)).toHaveLength(200);
@@ -557,11 +656,18 @@ describe("create_bulk_links", () => {
 
   it("does not expose the planning helpers to signed-in clients", async () => {
     const s = await setup();
-    const r = await owner.client.rpc("bulk_link_plan", {
+    const r = await owner.client.rpc("event_link_plan", {
       p_wedding: s.w,
       p_event_ids: [s.ceremony],
     });
     expect(r.error).not.toBeNull();
+    // Not reachable by the API roles even by name, and the old planner is gone.
+    const [priv] = await q<{ authed: boolean; anon: boolean; old: boolean }>(
+      `select has_function_privilege('authenticated', 'app_private.event_link_plan(uuid, uuid[])', 'execute') authed,
+              has_function_privilege('anon', 'app_private.event_link_plan(uuid, uuid[])', 'execute') anon,
+              to_regprocedure('app_private.bulk_link_plan(uuid, uuid[])') is not null old`,
+    );
+    expect(priv).toEqual({ authed: false, anon: false, old: false });
   });
 });
 
@@ -597,7 +703,8 @@ describe("ticking the households to cover", () => {
     const seen = await preview(owner, s.w, [s.ceremony]);
     const ticked = seen.rows.map((x) => x.o_key);
     const late = await household(s.w, "The Latecomers");
-    await guest(s.w, "Lee Latecomer", late);
+    const lee = await guest(s.w, "Lee Latecomer", late);
+    await putOnLists(s.w, [s.ceremony], [lee]);
     const r = await bulk(owner, s.w, [s.ceremony], { keys: ticked });
     expect(r.error).toBeNull();
     expect(rowsOf(r)).toHaveLength(3);
@@ -698,11 +805,12 @@ describe("a person a guest named as their plus-one", () => {
     const s = await setup();
     // Pat is a plus-one by tag, in a household of their own with a regular guest.
     const hh = await household(s.w, "The Plusses");
-    await guest(s.w, "Quinn Plusses", hh);
+    const quinn = await guest(s.w, "Quinn Plusses", hh);
     const pat = await guest(s.w, "Pat Plusses", hh);
     await q("update public.guests set tags = array['plus-one'] where id = $1", [pat]);
     // Sam is a plus-one by an earlier invitation: named on the ceremony, not yet invited to dinner.
     const sam = await guest(s.w, "Sam Alone");
+    await putOnLists(s.w, [s.ceremony, s.reception], [quinn, pat, sam]);
     const solo = await owner.client.rpc("create_invitations", {
       p_wedding: s.w,
       p_event_id: s.ceremony,
@@ -726,7 +834,7 @@ describe("a person a guest named as their plus-one", () => {
       keys: [seen.rows.find((x) => x.o_label === "The Plusses")!.o_key],
     });
     expect(r.error).toBeNull();
-    expect(rowsOf(r)[0]!.o_guest_names).toEqual(["Pat Plusses", "Quinn Plusses"]);
+    expect(rowsOf(r)[0]!.o_guests.map((g) => g.name)).toEqual(["Pat Plusses", "Quinn Plusses"]);
   });
 
   it("is not flagged once that person is already invited to the chosen events", async () => {
@@ -734,6 +842,7 @@ describe("a person a guest named as their plus-one", () => {
     const hh = await household(s.w, "The Plusses");
     const pat = await guest(s.w, "Pat Plusses", hh);
     const quinn = await guest(s.w, "Quinn Plusses", hh);
+    await putOnLists(s.w, [s.ceremony], [pat, quinn]);
     await q("update public.guests set tags = array['plus-one'] where id = $1", [pat]);
     // Pat already has a place on the ceremony by an earlier link of the household's.
     const made = await owner.client.rpc("create_invitations", {

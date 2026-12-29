@@ -352,6 +352,9 @@ describe("who can read guest totals (D2)", () => {
         "invited",
         "meals",
         "no",
+        // ADR-078: how many of the waiting have not been sent their invitation; counts only.
+        "not_sent_closed",
+        "not_sent_open",
         "open_plus_ones",
         "plan_open_plus_ones",
         "planning_basis",
@@ -362,10 +365,11 @@ describe("who can read guest totals (D2)", () => {
         "yes",
         "yes_without_meal",
       ]);
-      // Guest rows themselves stay owner and partner only.
-      const rows = await u.client.from("invitation_members").select("id");
+      // Guest rows themselves stay owner and partner only. Read for this wedding, so the check
+      // doesn't scan every wedding a long-lived local database has collected.
+      const rows = await u.client.from("invitation_members").select("id").eq("wedding_id", f.w);
       expect(rows.data ?? []).toEqual([]);
-      const guests = await u.client.from("guests").select("id");
+      const guests = await u.client.from("guests").select("id").eq("wedding_id", f.w);
       expect(guests.data ?? []).toEqual([]);
     }
 

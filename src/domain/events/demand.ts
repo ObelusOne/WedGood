@@ -31,6 +31,13 @@ export type EventCounts = {
   waitingOpen: number;
   /** Waiting, but the reply date or link expiry has passed. */
   waitingClosed: number;
+  /**
+   * Of waitingOpen and waitingClosed, people whose invitation is prepared but not sent (ADR-078).
+   * Nobody has asked them, so screens show them apart from waiting; the planning number keeps them,
+   * since they are invited and haven't answered.
+   */
+  notSentOpen: number;
+  notSentClosed: number;
   no: number;
   /** Plus-one places allowed but not named yet. Never part of `yes`. */
   openPlusOnes: number;
@@ -43,8 +50,10 @@ export type EventCounts = {
 export type PlanningSettings = { basis: PlanningBasis; includeOpenPlusOnes: boolean };
 
 export type EventDemand = EventCounts & {
-  /** Waiting in total (open and closed), for the plain "waiting" figure. */
+  /** Sent and not answered (open and closed), for the plain "waiting" figure. */
   waiting: number;
+  /** Invitation prepared, not sent yet (open and closed). */
+  notSent: number;
   /** The number to plan for: seats, catering estimates and per-guest costs. */
   planningNumber: number;
   /** Which waiting guests the number includes, after the deadline rule. */
@@ -76,7 +85,11 @@ export function buildDemand(counts: EventCounts, settings: PlanningSettings): Ev
   const plan = planningNumber(counts, settings);
   return {
     ...counts,
-    waiting: counts.waitingOpen + counts.waitingClosed,
+    waiting: Math.max(
+      counts.waitingOpen + counts.waitingClosed - counts.notSentOpen - counts.notSentClosed,
+      0,
+    ),
+    notSent: counts.notSentOpen + counts.notSentClosed,
     planningNumber: plan.total,
     waitingCounted: plan.waitingCounted,
     openPlusOnesCounted: plan.openPlusOnesCounted,
@@ -91,17 +104,22 @@ const places = (n: number) => `${n} plus-one ${n === 1 ? "place" : "places"} not
 
 /** Plain-words arithmetic behind the planning number, for the "how we count" text. */
 export function describePlanningNumber(demand: EventDemand): string {
+  // Not sent yet (ADR-078) is part of the waiting the number counts; it is named apart.
+  const notSentCounted =
+    demand.basis === "auto"
+      ? demand.notSentOpen
+      : demand.basis === "yes_waiting"
+        ? demand.notSentOpen + demand.notSentClosed
+        : 0;
+  const waitingCounted = demand.waitingCounted - notSentCounted;
   const parts = [`${demand.yes} attending`];
-  if (demand.basis !== "yes") {
-    if (demand.waitingCounted > 0) {
-      parts.push(`${demand.waitingCounted} still waiting`);
-    }
-  }
+  if (waitingCounted > 0) parts.push(`${waitingCounted} still waiting`);
+  if (notSentCounted > 0) parts.push(`${notSentCounted} not sent yet`);
   if (demand.openPlusOnesCounted > 0) {
     parts.push(places(demand.openPlusOnesCounted));
   }
   const excluded: string[] = [];
-  const waitingLeft = demand.waiting - demand.waitingCounted;
+  const waitingLeft = demand.waiting - waitingCounted;
   if (waitingLeft > 0) {
     excluded.push(
       demand.basis === "yes"
@@ -109,6 +127,8 @@ export function describePlanningNumber(demand: EventDemand): string {
         : `${waitingLeft} who did not answer by the reply date`,
     );
   }
+  const notSentLeft = demand.notSent - notSentCounted;
+  if (notSentLeft > 0) excluded.push(`${notSentLeft} not sent yet`);
   if (!demand.includeOpenPlusOnes && demand.openPlusOnes > 0) {
     excluded.push(places(demand.openPlusOnes));
   }
@@ -123,7 +143,15 @@ export const HOW_WE_COUNT: readonly { term: string; meaning: string }[] = [
     meaning: "People with an active invitation to this event, plus-ones included.",
   },
   { term: "Attending", meaning: "Guests who answered yes." },
-  { term: "Waiting", meaning: "Invited guests who have not answered yet." },
+  {
+    term: "Waiting",
+    meaning: "Invited guests who were sent their invitation and haven't answered.",
+  },
+  {
+    term: "Not sent yet",
+    meaning:
+      "Invitations you've prepared but not sent, so nobody has asked these guests yet. They count toward the planning number like guests who are waiting.",
+  },
   { term: "Not attending", meaning: "Guests who answered no." },
   {
     term: "Plus-ones not named",

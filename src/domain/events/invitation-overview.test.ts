@@ -21,6 +21,7 @@ const inv = (over: Partial<OverviewInvitation> = {}): OverviewInvitation => ({
   expiresAt: "2027-03-01T04:59:59Z",
   deadline: "2027-02-01T04:59:59Z",
   deliveryStatus: "not_sent",
+  issued: true,
   ...over,
 });
 
@@ -37,13 +38,19 @@ describe("invitationOverview", () => {
       ],
       now,
     );
-    expect(links).toEqual({ shared: 1, notShared: 2, expired: 1, revoked: 1 });
+    expect(links).toEqual({ notSent: 0, shared: 1, notShared: 2, expired: 1, revoked: 1 });
     expect(linkCountsText(links)).toBe(
       "1 shared by you · 2 not shared yet · 1 expired · 1 revoked",
     );
-    expect(linkCountsText({ shared: 0, notShared: 0, expired: 0, revoked: 0 })).toBe(
+    expect(linkCountsText({ notSent: 0, shared: 0, notShared: 0, expired: 0, revoked: 0 })).toBe(
       "No links yet",
     );
+  });
+
+  it("counts prepared invitations as not sent yet, never as unshared links (ADR-078)", () => {
+    const { links } = invitationOverview([inv({ issued: false }), inv()], now);
+    expect(links).toMatchObject({ notSent: 1, notShared: 1 });
+    expect(linkCountsText(links)).toBe("1 not sent yet · 1 not shared yet");
   });
 
   it("reports one reply-by date, several, or none, ignoring revoked and expired links", () => {
@@ -69,6 +76,15 @@ describe("invitationOverview", () => {
 });
 
 describe("invitationCommands", () => {
+  it("offers no shared marks for an invitation that is not sent, but still a link (ADR-078)", () => {
+    expect(invitationCommands("open", false, false)).toMatchObject({
+      markShared: false,
+      markNotShared: false,
+      newLink: true,
+      revoke: true,
+    });
+  });
+
   it("never offers a new link or Mark as shared on an expired link", () => {
     expect(invitationCommands("expired", false)).toEqual({
       markShared: false,

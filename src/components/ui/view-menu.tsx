@@ -2,7 +2,7 @@
 
 import { ChevronDown, LayoutGrid, List, Rows3, Rows4, Table } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
   LIST_VIEWS,
   LIST_VIEW_LABELS,
@@ -13,7 +13,9 @@ import {
   type ListView,
   type RowSpacing,
 } from "@/domain/display/view";
+import type { ColumnMenu } from "@/domain/display/columns";
 import { cn } from "@/lib/cn";
+import { setTableColumns } from "@/server/display/actions";
 
 const VIEW_ICONS: Record<ListView, typeof List> = { table: Table, list: List, grid: LayoutGrid };
 const SPACING_ICONS: Record<RowSpacing, typeof List> = { comfortable: Rows3, compact: Rows4 };
@@ -37,6 +39,8 @@ export function ViewMenu({
   view,
   spacing,
   placement = "row",
+  columns,
+  titleLabel,
 }: {
   /** Names the choices, such as "Guest list view". */
   label: string;
@@ -51,10 +55,15 @@ export function ViewMenu({
    * side keeps it on screen, for a control that sits alone or beside a title.
    */
   placement?: "row" | "auto";
+  /** The table's column choices (ADR-077, from `chooseColumns`); shown with the Table layout. */
+  columns?: ColumnMenu | undefined;
+  /** The table's name column, which always shows, such as "Guest". */
+  titleLabel?: string | undefined;
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const layoutId = useId();
   const spacingId = useId();
+  const columnsId = useId();
 
   useEffect(() => {
     const details = ref.current;
@@ -193,7 +202,90 @@ export function ViewMenu({
             <p className="px-3 text-body-sm text-ink-muted">For this visit only.</p>
           </div>
         )}
+        {columns && view === "table" && columns.choices.length > 0 && (
+          <ColumnsForm id={columnsId} columns={columns} titleLabel={titleLabel} />
+        )}
       </nav>
     </details>
+  );
+}
+
+/**
+ * View › Columns (ADR-077): a tick box per column of the table. Each tick saves at once for this
+ * browser and this page; Reset goes back to the page's defaults. The name column always shows, so it
+ * is stated, not offered. Not a form of its own: the View menu often sits inside a filter form, and
+ * forms cannot nest, so the boxes carry no name and call the server action directly.
+ */
+function ColumnsForm({
+  id,
+  columns,
+  titleLabel,
+}: {
+  id: string;
+  columns: ColumnMenu;
+  titleLabel: string | undefined;
+}) {
+  // What each box shows: the saved choice, updated at once on a tick and again when the page
+  // comes back (Reset changes every box), without remounting the box that has focus.
+  const saved = columns.choices.map((c) => (c.shown ? "1" : "0")).join("");
+  const [shown, setShown] = useState(saved);
+  const [seen, setSeen] = useState(saved);
+  const [, startTransition] = useTransition();
+  if (seen !== saved) {
+    setSeen(saved);
+    setShown(saved);
+  }
+  const save = (next: string | null) => {
+    const form = new FormData();
+    form.set("workspaceId", columns.workspaceId);
+    form.set("page", columns.page);
+    if (next === null) form.set("reset", "1");
+    else columns.choices.forEach((c, i) => next[i] === "1" && form.append("show", c.key));
+    startTransition(() => setTableColumns(form));
+  };
+  return (
+    <div className="space-y-1 border-t border-border-hairline pt-3" data-testid="column-chooser">
+      <fieldset aria-describedby={`${id}-hint`}>
+        <legend id={id} className="px-3 text-body-sm font-semibold text-ink-muted uppercase">
+          Columns
+        </legend>
+        <p id={`${id}-hint`} className="px-3 pb-1 text-body-sm text-ink-muted">
+          {titleLabel ? `${titleLabel} always shows. ` : ""}Saved in this browser.
+        </p>
+        <ul className="space-y-0.5">
+          {columns.choices.map((c, i) => (
+            <li key={c.key}>
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-3 text-body-md text-ink hover:bg-surface-sunken">
+                <input
+                  type="checkbox"
+                  checked={shown[i] === "1"}
+                  onChange={(e) => {
+                    const next =
+                      shown.slice(0, i) +
+                      (e.currentTarget.checked ? "1" : "0") +
+                      shown.slice(i + 1);
+                    setShown(next);
+                    save(next);
+                  }}
+                  className="size-5 shrink-0 accent-action-secondary"
+                />
+                {c.label}
+              </label>
+            </li>
+          ))}
+        </ul>
+      </fieldset>
+      {columns.customized && (
+        <div className="px-3 pt-1">
+          <button
+            type="button"
+            onClick={() => save(null)}
+            className="min-h-11 rounded-control px-2 text-label-lg font-semibold text-action-emphasis underline underline-offset-4"
+          >
+            Reset columns
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

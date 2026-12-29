@@ -74,11 +74,12 @@ test("the mobile bar opens Home and four sections at useful work, and Share is i
   await page.goto(`/app/${wedding}`);
 
   const nav = page.getByRole("navigation", { name: "Workspace" });
-  // Destination map (docs/04-UX-FLOWS.md): My team, Checklist, Guest list, then the overviews.
+  // Destination map (docs/04-UX-FLOWS.md): My team, Checklist, the Guests dashboard (GC-6), then
+  // the overviews. Plan and Guests before Vendors: the guest list comes before venues (ADR-074).
   const phases = [
-    ["Vendors", "vendors", "My team"],
     ["Plan", "plan", "Checklist"],
-    ["Guests", "guests", "Guest list"],
+    ["Guests", "guests/overview", "Dashboard"],
+    ["Vendors", "vendors", "My team"],
     ["Money", "money", "Money"],
   ] as const;
   // Home first (RF-06A); Share and Settings moved into the account menu.
@@ -165,13 +166,13 @@ test("the rail and mobile section menu show ordered subpages with breadcrumbs", 
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   expect(await rail.getByRole("link").allTextContents()).toEqual([
     "Home",
+    "Plan",
+    "Guests",
     "Vendors",
     "My team",
     "Venues",
     "Vendors",
     "Compare",
-    "Plan",
-    "Guests",
     "Money",
     "Share",
     "Settings",
@@ -287,10 +288,20 @@ test("checklist is in Plan, guest tools in Guests, and wedding details in Settin
     await expect(tools.getByRole("link", { name: /Checklist/ })).toBeVisible();
     await expect(tools.getByRole("link", { name: /Wedding details/ })).toHaveCount(0);
     await page.goto(`${base}/guests/overview`);
-    const guestTools = page.getByRole("list", { name: "Guests tools" });
-    for (const name of [/Guest list/, /Invitations & RSVPs/, /Seating/, /Meals/]) {
-      await expect(guestTools.getByRole("link", { name })).toBeVisible();
-    }
+    // The Dashboard is a tab with stats only; its tools are in the menu, not cards (ADR-077, GC-7).
+    await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Guests tools" })).toHaveCount(0);
+    const guestTabs = page.getByRole("navigation", { name: "Guests", exact: true });
+    // The tab row at every width.
+    await expect(guestTabs.getByRole("link")).toHaveText([
+      "Dashboard",
+      "Guest list",
+      "Invitations & replies",
+    ]);
+    await expect(guestTabs.getByRole("link", { name: "Dashboard" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     if (width < 1024) {
       await page.getByRole("banner").getByRole("button", { name: "Account menu" }).click();
       await page
@@ -341,7 +352,7 @@ test.describe("RD-02A: each section opens at useful work", () => {
     );
     await expect(rail.getByRole("link", { name: "Guests", exact: true })).toHaveAttribute(
       "href",
-      `${base}/guests`,
+      `${base}/guests/overview`,
     );
     await rail.getByRole("link", { name: "Plan", exact: true }).click();
     await expect(page).toHaveURL(`${base}/plan`);
@@ -386,23 +397,30 @@ test.describe("RD-02A: each section opens at useful work", () => {
     await expect(crumbs.getByRole("link", { name: "Back to Events" })).toBeHidden();
 
     // The overviews keep their URLs, tools and calendar, under a link back to the section.
-    for (const [path, section, tools] of [
-      ["plan/overview", "Plan", "Plan tools"],
-      ["guests/overview", "Guests", "Guests tools"],
+    // Plan's overview is a page beside its landing; Guests' is its landing, the Dashboard tab with
+    // no tool cards (GC-6, GC-7).
+    for (const [path, section, heading, tools, current] of [
+      ["plan/overview", "Plan", "Plan", "Plan tools", "location"],
+      ["guests/overview", "Guests", "Dashboard", null, "page"],
     ] as const) {
       await page.goto(`${base}/${path}`);
-      await expect(page.getByRole("heading", { level: 1, name: section })).toBeVisible();
-      await expect(page.getByRole("list", { name: tools })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+      if (tools) await expect(page.getByRole("list", { name: tools })).toBeVisible();
       // An overview is a section-level page: the sidebar is the one control (RF-06B).
       await expect(crumbs).toHaveCount(0);
       await expect(rail.getByRole("link", { name: section, exact: true })).toHaveAttribute(
         "aria-current",
-        "location",
+        current,
       );
     }
-    await expect(
-      page.getByRole("list", { name: "Guests tools" }).getByRole("link", { name: /Guest list/ }),
-    ).toBeVisible();
+    await expect(rail.getByRole("link", { name: "Dashboard", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    // Every Guests page is in view in the sidebar, with no inner scroll hiding the last ones.
+    for (const name of ["Guest website", "Seating", "Meals"]) {
+      await expect(rail.getByRole("link", { name, exact: true })).toBeInViewport();
+    }
     await page.goto(`${base}/plan/overview`);
     await expect(page.getByRole("link", { name: "Download calendar (.ics)" })).toBeVisible();
 
@@ -425,27 +443,44 @@ test.describe("RD-02A: each section opens at useful work", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Reception" })).toBeVisible();
 
     const bar = page.getByRole("navigation", { name: "Workspace" });
+    // Guests opens on its Dashboard, with the Guests tabs instead of the chooser (GC-6).
     await bar.getByRole("link", { name: "Guests", exact: true }).click();
+    await expect(page).toHaveURL(`${base}/guests/overview`);
+    await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+    await expect(chooser(page)).toHaveCount(0);
+    const guestTabs = page.getByRole("navigation", { name: "Guests", exact: true });
+    await expect(guestTabs.getByRole("link", { name: "Dashboard" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await guestTabs.getByRole("link", { name: "Guest list" }).click();
     await expect(page).toHaveURL(`${base}/guests`);
     await expect(page.getByRole("heading", { level: 1, name: "Guest list" })).toBeVisible();
-    await expect(chooser(page)).toHaveText("Guests pages: Guest list");
+    await expect(guestTabs.getByRole("link", { name: "Guest list" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(chooser(page)).toHaveCount(0);
+    await expect(bar.getByRole("link", { name: "Guests", exact: true })).toHaveAttribute(
+      "aria-current",
+      "location",
+    );
+    // A tool keeps the chooser, which lists every Guests page.
+    await page.goto(`${base}/seating`);
+    await expect(chooser(page)).toHaveText("Guests pages: Seating");
     await chooser(page).click();
     const pages = page.getByRole("navigation", { name: "Guests pages" });
     await expect(pages.getByRole("link")).toHaveText([
+      "Dashboard",
       "Guest list",
-      "Invitations & RSVPs",
-      "Guest emails",
+      "Invitations & replies",
       "Guest website",
       "Seating",
       "Meals",
     ]);
-    await expect(pages.getByRole("link", { name: "Guest list" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 800 });
-      for (const path of [`plan/events/${reception}`, "plan", "guests"]) {
+      for (const path of [`plan/events/${reception}`, "plan", "guests", "guests/overview"]) {
         await page.goto(`${base}/${path}`);
         const results = await new AxeBuilder({ page })
           .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
@@ -459,7 +494,7 @@ test.describe("RD-02A: each section opens at useful work", () => {
     }
   });
 
-  test("a viewer's Guests opens on the first page they may open, and the Guest list URL explains why", async ({
+  test("a viewer's Guests opens on the Dashboard, and the Guest list URL explains why", async ({
     page,
   }) => {
     const owner = await ownerWithWorkspace("nav-viewer-owner");
@@ -476,16 +511,17 @@ test.describe("RD-02A: each section opens at useful work", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(base);
     const rail = page.getByRole("navigation", { name: "Workspace" });
+    // Every member may read the Dashboard, as counts only (GC-6).
     await expect(rail.getByRole("link", { name: "Guests", exact: true })).toHaveAttribute(
       "href",
-      `${base}/plan/meals`,
+      `${base}/guests/overview`,
     );
     // Lodging, Guest emails and the guest tools are on in this suite but not for a viewer.
     await rail.getByRole("button", { name: "Guests pages" }).click();
     const guestPages = rail.locator("li", {
       has: page.getByRole("button", { name: "Guests pages" }),
     });
-    await expect(guestPages.getByRole("list").getByRole("link")).toHaveText(["Meals"]);
+    await expect(guestPages.getByRole("list").getByRole("link")).toHaveText(["Dashboard", "Meals"]);
     await rail.getByRole("button", { name: "Plan pages" }).click();
     const planPages = rail.locator("li", { has: page.getByRole("button", { name: "Plan pages" }) });
     await expect(planPages.getByRole("list").getByRole("link")).toHaveText([
@@ -498,13 +534,15 @@ test.describe("RD-02A: each section opens at useful work", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     const bar = page.getByRole("navigation", { name: "Workspace" });
     await bar.getByRole("link", { name: "Guests", exact: true }).click();
-    await expect(page).toHaveURL(`${base}/plan/meals`);
-    await expect(page.getByRole("heading", { level: 1, name: "Meals" })).toBeVisible();
+    await expect(page).toHaveURL(`${base}/guests/overview`);
+    await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
     await expect(bar.getByRole("link", { name: "Guests", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    await expect(chooser(page)).toHaveText("Guests pages: Meals");
+    // No Guests tabs without the Guest list: the chooser is the way to Meals.
+    await expect(page.getByRole("navigation", { name: "Guests", exact: true })).toHaveCount(0);
+    await expect(chooser(page)).toHaveText("Guests pages: Dashboard");
 
     await bar.getByRole("link", { name: "Plan", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Checklist" })).toBeVisible();
@@ -526,8 +564,8 @@ test.describe("RD-02A: each section opens at useful work", () => {
     await expect(
       page
         .getByRole("navigation", { name: "Breadcrumb" })
-        .getByRole("link", { name: "Back to Home" }),
-    ).toBeVisible();
+        .getByRole("link", { name: "Back to Guests" }),
+    ).toHaveAttribute("href", `${base}/guests/overview`);
   });
 
   test("switching weddings keeps each section's entry inside the chosen wedding", async ({
@@ -555,9 +593,9 @@ test.describe("RD-02A: each section opens at useful work", () => {
     const bar = page.getByRole("navigation", { name: "Workspace" });
     for (const [label, path] of [
       ["Home", ""],
-      ["Vendors", "vendors"],
       ["Plan", "plan"],
-      ["Guests", "guests"],
+      ["Guests", "guests/overview"],
+      ["Vendors", "vendors"],
       ["Money", "money"],
     ] as const) {
       await expect(bar.getByRole("link", { name: label, exact: true })).toHaveAttribute(

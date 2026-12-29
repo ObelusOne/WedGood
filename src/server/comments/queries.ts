@@ -11,6 +11,7 @@ export type CommentRow = {
   version: number;
   createdAt: string;
   edited: boolean;
+  pinned: boolean;
 };
 export type RecentComment = {
   id: string;
@@ -45,6 +46,7 @@ export async function loadComments(
     version: r.version,
     createdAt: r.created_at,
     edited: r.edited_at !== null,
+    pinned: r.pinned_at !== null,
   }));
 }
 

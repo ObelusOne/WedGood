@@ -1,10 +1,10 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 import { CircleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SearchSelect } from "@/components/ui/search-select";
 import { SelectField } from "@/components/ui/select-field";
-import { TextField } from "@/components/ui/text-field";
 import { useTrayActionState, useTrayClose } from "@/components/ui/tray";
 import {
   describeBulkAction,
@@ -19,62 +19,90 @@ import { bulkUpdateCandidates, type BulkActionState } from "@/server/candidates/
 
 const idle: BulkActionState = { status: "idle" };
 const PREVIEW_NAMES = 6;
+const TYPE_MAX = 60;
+
+/** "No type" as a choice, kept apart from "nothing chosen yet". */
+const NONE = "__none__";
+
+/** The value a change starts with: one that would change something, where there is a list. */
+function startValue(
+  kind: CandidateKind,
+  items: readonly BulkItem[],
+  type: BulkActionType,
+  favorite: boolean,
+): string {
+  switch (type) {
+    case "stage":
+      return MOVABLE_STAGES.find((s) => !items.every((i) => i.stage === s)) ?? "contacted";
+    case "category":
+      if (kind === "venue") return "";
+      return (
+        VENDOR_CATEGORIES.find((c) => !items.every((i) => i.category === c.value))?.value ??
+        VENDOR_CATEGORIES[0]!.value
+      );
+    case "favorite":
+      return String(favorite);
+    case "remove":
+      return "";
+  }
+}
+
+function names(list: readonly BulkItem[]) {
+  const shown = list.slice(0, PREVIEW_NAMES).map((i) => i.name);
+  return list.length <= PREVIEW_NAMES
+    ? shown.join(", ")
+    : `${shown.join(", ")} and ${list.length - PREVIEW_NAMES} more`;
+}
 
 /**
- * Confirms one bulk change: shows what it will change, what already matches and what is skipped
- * (the same rules as the database, `planBulk`), then saves. Used for Remove, for changes where
- * something will be skipped, and when the value still needs choosing (a new venue type, or a
- * stage or type picked from the phone menu).
+ * One bulk change on saved venues or vendors, laid out as the guest list's (ADR-071): the value to
+ * set, a preview made with the same rules as the database (`planBulk`), then save. Nothing saves
+ * until the confirm button.
  */
 export function BulkConfirmForm({
   kind,
   workspaceId,
   items,
   type,
-  initialValue,
-  askValue,
+  favorite,
   venueCategories,
 }: {
   kind: CandidateKind;
   workspaceId: string;
   items: readonly (BulkItem & { version: number })[];
   type: BulkActionType;
-  initialValue: string;
-  /** Show a field to choose the value (stage, type) instead of taking `initialValue` as given. */
-  askValue: boolean;
+  /** For favorites: add (true) or remove (false), as chosen from the menu. */
+  favorite: boolean;
+  /** Existing venue types, offered in the type picker. */
   venueCategories: readonly string[];
 }) {
   const [state, formAction, pending] = useTrayActionState(bulkUpdateCandidates, idle);
   const close = useTrayClose();
-  const [value, setValue] = useState(initialValue);
-  const listId = useId();
+  const [value, setValue] = useState(() => startValue(kind, items, type, favorite));
+  const [drafts, setDrafts] = useState<string[]>([]);
 
-  const action = parseBulkAction(kind, type, value);
+  // An empty venue type means nothing is chosen yet; "No type" clears it.
+  const sent = value === NONE ? "" : value;
+  const action = parseBulkAction(kind, type, sent);
+  const ready = action !== null && !(type === "category" && kind === "venue" && value === "");
   const plan = action ? planBulk(kind, items, action) : null;
   const changing = plan?.change.length ?? 0;
-  const names = (list: readonly BulkItem[]) =>
-    list.length <= PREVIEW_NAMES
-      ? list.map((i) => i.name).join(", ")
-      : `${list
-          .slice(0, PREVIEW_NAMES)
-          .map((i) => i.name)
-          .join(", ")} and ${list.length - PREVIEW_NAMES} more`;
 
   return (
-    <form action={formAction} className="space-y-5">
+    <form action={formAction} className="space-y-5" noValidate>
       <input type="hidden" name="workspaceId" value={workspaceId} />
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="action" value={type} />
-      <input type="hidden" name="value" value={value} />
+      <input type="hidden" name="value" value={sent} />
       <input
         type="hidden"
         name="items"
         value={JSON.stringify(items.map((i) => ({ id: i.id, version: i.version })))}
       />
 
-      {askValue && type === "stage" && (
+      {type === "stage" && (
         <SelectField
-          label="New status"
+          label="Set to"
           value={value}
           onChange={(e) => setValue(e.currentTarget.value)}
           hint="Booked and cancelled come from the booking, so they're never changed here."
@@ -86,9 +114,9 @@ export function BulkConfirmForm({
           ))}
         </SelectField>
       )}
-      {askValue && type === "category" && kind === "vendor" && (
+      {type === "category" && kind === "vendor" && (
         <SelectField
-          label="New vendor type"
+          label="Type of vendor"
           value={value}
           onChange={(e) => setValue(e.currentTarget.value)}
         >
@@ -99,24 +127,29 @@ export function BulkConfirmForm({
           ))}
         </SelectField>
       )}
-      {askValue && type === "category" && kind === "venue" && (
-        <>
-          <TextField
-            label="New venue type"
-            hint="Pick one you've used or type a new one. Leave blank to clear it."
-            value={value}
-            maxLength={60}
-            list={listId}
-            autoComplete="off"
-            onChange={(e) => setValue(e.currentTarget.value)}
-            error={action ? undefined : "Use 60 characters or fewer."}
-          />
-          <datalist id={listId}>
-            {venueCategories.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
-        </>
+      {type === "category" && kind === "venue" && (
+        <SearchSelect
+          label="Type of venue"
+          options={[
+            { value: NONE, label: "No type" },
+            ...[...venueCategories, ...drafts]
+              .sort((a, b) => a.localeCompare(b))
+              .map((c) => ({ value: c, label: c, detail: drafts.includes(c) ? "New" : undefined })),
+          ]}
+          value={value}
+          onChange={setValue}
+          onCreate={(q) => {
+            const name = q.replace(/\s+/g, " ").trim().slice(0, TYPE_MAX);
+            if (!name) return;
+            const known = venueCategories.find((c) => c.toLowerCase() === name.toLowerCase());
+            if (!known && !drafts.includes(name)) setDrafts((d) => [...d, name]);
+            setValue(known ?? name);
+          }}
+          createLabel={(q) => `Add new type “${q}”`}
+          placeholder="Choose a type"
+          searchPlaceholder="Search or type a new one…"
+          hint="Choose No type to clear it."
+        />
       )}
 
       {plan && (
@@ -139,7 +172,7 @@ export function BulkConfirmForm({
           )}
           {plan.skipped.length > 0 && (
             <ul className="space-y-1">
-              {plan.skipped.map(({ item, reason }) => (
+              {plan.skipped.slice(0, PREVIEW_NAMES).map(({ item, reason }) => (
                 <li key={item.id} className="flex gap-1.5 text-status-pending-fg">
                   <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                   <span>
@@ -147,7 +180,15 @@ export function BulkConfirmForm({
                   </span>
                 </li>
               ))}
+              {plan.skipped.length > PREVIEW_NAMES && (
+                <li className="text-status-pending-fg">
+                  {plan.skipped.length - PREVIEW_NAMES} more skipped.
+                </li>
+              )}
             </ul>
+          )}
+          {type === "category" && kind === "venue" && drafts.includes(value) && changing > 0 && (
+            <p className="text-ink-muted">Adds a new type of venue, {value}.</p>
           )}
           {type === "remove" && changing > 0 && (
             <p className="text-ink-muted">
@@ -167,10 +208,10 @@ export function BulkConfirmForm({
         <Button type="button" variant="quiet" onClick={close}>
           Cancel
         </Button>
-        <Button type="submit" variant="primary" disabled={!action || changing === 0 || pending}>
+        <Button type="submit" variant="primary" disabled={!ready || changing === 0 || pending}>
           {pending
             ? "Saving…"
-            : action
+            : action && ready
               ? `${describeBulkAction(kind, action)} (${changing})`
               : "Choose a value"}
         </Button>

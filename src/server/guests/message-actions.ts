@@ -3,8 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ForbiddenError, requireCapability } from "@/server/auth/workspace-guard";
-import { draftMatchesPlan } from "@/domain/guests/guest-mail";
+import { draftMatchesPlan, withReplyLink } from "@/domain/guests/guest-mail";
+import { eventLinkUrl, partyLinkUrl } from "@/server/events/link-urls";
 import { getMailProvider, type MailOutcome } from "@/server/mail/provider";
+import { generateInviteToken } from "@/server/members/invite-token";
 import { guestEmailEnabled } from "@/server/rsvp/flags";
 import { createUserClient } from "@/server/supabase/server";
 import { planEventMessages } from "./messages";
@@ -104,7 +106,7 @@ export async function prepareGuestMessages(
   if (error) return { status: "error", message: friendlyMessageError(error) };
   const counts = z.object({ created: z.number().int(), skipped: z.number().int() }).safeParse(data);
   if (!counts.success) return { status: "error", message: RELOAD };
-  revalidatePath(`/app/${workspaceId}/guests/messages`);
+  revalidatePath(`/app/${workspaceId}/guests/invitations`);
   const { created, skipped } = counts.data;
   const more = planned.length > MAX_ITEMS ? ` Prepare again for the next ${MAX_ITEMS}.` : "";
   const noun = kind === "rsvp_confirmation" ? "confirmation" : "reminder";
@@ -152,7 +154,7 @@ export async function discardGuestMessage(
     p_expected_version: version,
   });
   if (error) return { status: "error", message: friendlyMessageError(error) };
-  revalidatePath(`/app/${workspaceId}/guests/messages`);
+  revalidatePath(`/app/${workspaceId}/guests/invitations`);
   return { status: "ok", message: "Discarded. It won't be sent." };
 }
 
@@ -176,6 +178,7 @@ const begun = z.object({
   to: z.string().min(3).max(254),
   subject: z.string().min(1).max(200),
   body: z.string().min(1).max(5000),
+  link: z.object({ id: z.uuid(), opens: z.enum(["invitation", "party"]) }).nullable(),
 });
 
 /**
@@ -196,6 +199,13 @@ export async function sendGuestMessage(
   const provider = getMailProvider();
   if (!provider.configured) {
     return { status: "error", message: "Email sending isn't set up, so nothing was sent." };
+  }
+  if (!eventLinkUrl("check")) {
+    return {
+      status: "error",
+      message:
+        "The app's web address isn't set up, so reply links can't be made. Nothing was sent.",
+    };
   }
 
   const supabase = await createUserClient();
@@ -237,21 +247,43 @@ export async function sendGuestMessage(
         "This email no longer matches what we would write today (a reply, the event details or the reply date changed). Nothing was sent. Discard it and prepare a new one.",
     };
   }
+  // A reminder carries a reply link of its own (GC-5, ADR-076). The token is made only now, at
+  // approval; the database receives its hash, and the raw link goes only into the text handed to
+  // the mail adapter below. It is never stored, logged or returned to the page.
+  const token = kind === "reply_reminder" ? generateInviteToken() : null;
   const start = await supabase.rpc("begin_guest_message_send", {
     p_wedding: workspaceId,
     p_message: messageId,
     p_expected_version: version,
+    ...(token ? { p_link_hash: token.hash } : {}),
   });
   if (start.error) return { status: "error", message: friendlyMessageError(start.error) };
   const msg = begun.safeParse(start.data);
   if (!msg.success) return { status: "error", message: RELOAD };
 
-  const outcome = await deliver({
-    to: msg.data.to,
-    subject: msg.data.subject,
-    text: msg.data.body,
-    idempotencyKey: msg.data.id,
-  });
+  const link = msg.data.link;
+  let text: string | null = msg.data.body;
+  if (kind === "reply_reminder") {
+    const url =
+      link && token
+        ? link.opens === "party"
+          ? partyLinkUrl(token.raw)
+          : eventLinkUrl(token.raw)
+        : null;
+    text = url ? withReplyLink(msg.data.body, url) : null;
+  } else if (link) {
+    text = null;
+  }
+  // A reminder's key is its link, so approving again after an unknown result sends a fresh email
+  // with the new link instead of being folded into the attempt whose link was just stopped.
+  const outcome: MailOutcome = text
+    ? await deliver({
+        to: msg.data.to,
+        subject: msg.data.subject,
+        text,
+        idempotencyKey: link ? link.id : msg.data.id,
+      })
+    : { status: "failed", reason: "The reply link couldn't be added." };
   const error =
     outcome.status === "failed"
       ? outcome.reason.slice(0, 300)
@@ -267,7 +299,7 @@ export async function sendGuestMessage(
     ...(outcome.status === "succeeded" ? { p_receipt: outcome.providerReceipt } : {}),
     ...(error ? { p_error: error } : {}),
   });
-  revalidatePath(`/app/${workspaceId}/guests/messages`);
+  revalidatePath(`/app/${workspaceId}/guests/invitations`);
   if (finish.error) {
     // The provider answered but the record didn't save; the row stays "sending" and can be
     // approved again after ten minutes with the same idempotency key.
@@ -297,4 +329,41 @@ export async function sendGuestMessage(
     case "failed":
       return { status: "error", message: "The email service refused it. Nothing was sent." };
   }
+}
+
+/**
+ * Stops the reply link a sent reminder carried (GC-5). Anyone who manages guests may; the
+ * invitation's own link keeps working.
+ */
+export async function revokeReminderLink(
+  _: GuestMessageActionState,
+  form: FormData,
+): Promise<GuestMessageActionState> {
+  if (!guestEmailEnabled()) return { status: "error", message: OFF };
+  const parsed = z
+    .object({ workspaceId: z.uuid(), messageId: z.uuid() })
+    .safeParse({ workspaceId: form.get("workspaceId"), messageId: form.get("messageId") });
+  if (!parsed.success) return { status: "error", message: RELOAD };
+  const { workspaceId, messageId } = parsed.data;
+  const denied = await guard(workspaceId, "guests.manage");
+  if (denied) return { status: "error", message: denied };
+  const supabase = await createUserClient();
+  const { error } = await supabase.rpc("revoke_reminder_link", {
+    p_wedding: workspaceId,
+    p_message: messageId,
+  });
+  if (error) {
+    return {
+      status: "error",
+      message:
+        error.code === "55000"
+          ? "That link had already stopped working. Reload to see the latest."
+          : friendlyMessageError(error),
+    };
+  }
+  revalidatePath(`/app/${workspaceId}/guests/invitations`);
+  return {
+    status: "ok",
+    message: "The reminder's link no longer works. The link in their invitation still does.",
+  };
 }

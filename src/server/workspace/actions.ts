@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { checkEventBatch, readEventBatch } from "@/domain/events/several";
 import { previewReschedule } from "@/domain/tasks/schedule";
 import { toScheduled } from "@/features/plan/mappers";
 import { loadTasks } from "@/server/plan/queries";
+import { planningStartPath, readPlanningStage } from "@/domain/wedding/onboarding";
 import {
   minorToMajorInput,
   parseSettingsInput,
@@ -25,6 +27,8 @@ export type SettingsFormState =
       message: string;
       fieldErrors: Partial<Record<SettingsField, string>>;
       values: Partial<Record<SettingsField, string>>;
+      /** Onboarding only: what is wrong with the events it would create (EVT-3). */
+      eventsError?: string;
     };
 
 const FIELDS: SettingsField[] = [
@@ -86,9 +90,18 @@ export async function createWorkspace(
     return { status: "error", message: "Reload the page and try again.", fieldErrors: {}, values };
   }
 
+  // What they're hosting (EVT-3): created with the wedding in the same call, never afterwards.
+  const batch = readEventBatch(form.get("events"));
+  const events = batch === null ? null : checkEventBatch(batch);
+  if (!events || !events.ok) {
+    const eventsError = events?.error ?? "Please check the events and try again.";
+    return { status: "error", message: eventsError, fieldErrors: {}, values, eventsError };
+  }
+
   const supabase = await createUserClient();
   const { data, error } = await supabase.rpc("create_wedding", {
     ...rpcArgs(parsed.value),
+    ...(events.events.length > 0 && { p_events: events.events }),
     p_idempotency_key: idem.data,
   });
   if (error || !data) {
@@ -99,7 +112,8 @@ export async function createWorkspace(
       values,
     };
   }
-  redirect(`/app/${data}`);
+  // "Where are you in planning?" (PATH-2) only picks the first page; nothing about it is stored.
+  redirect(`/app/${data}/${planningStartPath(readPlanningStage(form.get("stage")))}`);
 }
 
 export async function updateWorkspaceSettings(

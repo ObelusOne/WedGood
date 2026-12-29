@@ -3,9 +3,11 @@
  * message, the plain-text wording, and the dedupe key and reply fingerprint the database checks.
  *
  * What a message may contain: the wedding and event names, the event date, the reply-by date, the
- * names on the same invitation with their answer and chosen meal. Never: the RSVP link (raw tokens
- * are not stored), dietary or access notes, private notes, answers to the couple's questions,
- * addresses, or anyone outside the invitation.
+ * names on the same invitation with their answer and chosen meal, and (reminders only, GC-5) a
+ * reply link of its own. Never: the original RSVP link (raw tokens are not stored), dietary or
+ * access notes, private notes, answers to the couple's questions, addresses, or anyone outside the
+ * invitation. The stored reminder text has `REPLY_LINK_LINE` where the link goes; the real link is
+ * put in only in the text handed to the mail adapter (`withReplyLink`), so it is never stored.
  */
 
 export type GuestMessageKind = "rsvp_confirmation" | "reply_reminder";
@@ -16,6 +18,8 @@ export type MailInvitation = {
   revokedAt: string | null;
   expiresAt: string;
   deadline: string | null;
+  /** Its link has been made (ADR-078). A reminder needs one: nobody was asked otherwise. */
+  issued: boolean;
 };
 export type MailMember = {
   invitationId: string;
@@ -123,6 +127,34 @@ export function confirmationText(
   };
 }
 
+/**
+ * The line in a stored reminder that stands for its reply link. It is a whole line written only by
+ * this composer (names and event details always sit inside a sentence), and the review screen shows
+ * it as "a new reply link is added when this is sent".
+ */
+export const REPLY_LINK_LINE = "[Your reply link]";
+
+/**
+ * The text handed to the mail adapter: the stored reminder with its placeholder line replaced by
+ * the link. Null when the text has no placeholder line, or more than one, so a link is never
+ * appended to text this composer didn't write.
+ */
+export function withReplyLink(body: string, url: string): string | null {
+  const lines = body.split("\n");
+  const at = lines.flatMap((l, i) => (l === REPLY_LINK_LINE ? [i] : []));
+  if (at.length !== 1 || !/^https?:\/\/\S+$/.test(url)) return null;
+  lines[at[0]!] = url;
+  return lines.join("\n");
+}
+
+/** The stored text split around the placeholder, for showing a draft without any link in it. */
+export function replyLinkParts(body: string): { before: string; after: string } | null {
+  const lines = body.split("\n");
+  const i = lines.indexOf(REPLY_LINK_LINE);
+  if (i < 0) return null;
+  return { before: lines.slice(0, i).join("\n"), after: lines.slice(i + 1).join("\n") };
+}
+
 export function reminderText(
   ctx: MailContext,
   waitingFor: readonly string[],
@@ -142,9 +174,12 @@ export function reminderText(
     }.`,
     "",
     deadline
-      ? `Please reply by the end of ${ctx.replyBy(deadline)} using the link in your invitation.`
-      : "Please reply using the link in your invitation.",
-    "If you can't find it, let us know and we'll send it again.",
+      ? `Please reply by the end of ${ctx.replyBy(deadline)} using this link:`
+      : "Please reply using this link:",
+    "",
+    REPLY_LINK_LINE,
+    "",
+    "The link is just for your invitation, so please don't share it. The link in your invitation works too.",
     "",
     `With love, ${cleanLine(ctx.weddingName)}`,
   ];
@@ -242,7 +277,7 @@ export function planReminders(input: PlanInput): PlannedMessage[] {
   const guestById = new Map(input.guests.map((g) => [g.id, g]));
   const out: PlannedMessage[] = [];
   for (const inv of input.invitations) {
-    if (!isOpen(inv, input.now)) continue;
+    if (!isOpen(inv, input.now) || !inv.issued) continue;
     const mine = input.members.filter((m) => m.invitationId === inv.id && m.active);
     const waiting = mine.filter((m) => m.status === "pending");
     if (waiting.length === 0) continue;

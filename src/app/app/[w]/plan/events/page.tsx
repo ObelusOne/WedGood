@@ -1,16 +1,24 @@
+import { chooseColumns } from "@/server/display/columns";
 import type { Metadata } from "next";
 import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { CalendarDays, MapPin, Users } from "lucide-react";
 import { type BadgeTone } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
-import { CollectionView, DateTile, type CollectionItem } from "@/components/ui/collection-view";
+import {
+  type CollectionColumn,
+  CollectionView,
+  DateTile,
+  type CollectionItem,
+} from "@/components/ui/collection-view";
 import { ViewMenu } from "@/components/ui/view-menu";
 import { TrayButton } from "@/components/ui/tray";
 import type { EventDemand } from "@/domain/events/demand";
 import { todayInZone } from "@/domain/dates/date-only";
 import { eventCountdown } from "@/domain/events/countdown";
 import { formatEventDate, formatEventDateShort } from "@/domain/events/event";
+import { MAX_EVENTS } from "@/domain/events/several";
 import { listTimeZones } from "@/domain/wedding/settings";
+import { AddSeveralEventsForm } from "@/features/events/add-several-events-form";
 import { EventForm } from "@/features/events/event-forms";
 import { EventSummaryCard } from "@/features/events/event-summary-card";
 import { kindLabel } from "@/features/timeline/format";
@@ -27,6 +35,7 @@ export const metadata: Metadata = { title: "Events" };
 function replyStatus(counts: EventDemand): { tone: BadgeTone; label: string } {
   if (counts.invited === 0) return { tone: "neutral", label: "No guests" };
   if (counts.waiting > 0) return { tone: "pending", label: `${counts.waiting} waiting` };
+  if (counts.notSent > 0) return { tone: "neutral", label: `${counts.notSent} not sent yet` };
   return { tone: "confirmed", label: "All replied" };
 }
 
@@ -35,6 +44,7 @@ function guestLine(counts: EventDemand): string {
   return [
     `${counts.yes} attending`,
     counts.waiting > 0 ? `${counts.waiting} waiting` : null,
+    counts.notSent > 0 ? `${counts.notSent} not sent yet` : null,
     `planning for ${counts.planningNumber}`,
   ]
     .filter(Boolean)
@@ -67,6 +77,14 @@ export default async function EventsPage({
   ]);
   const view = await pageView(wid, query, "grid");
 
+  const eventColumns: CollectionColumn[] = [
+    { key: "date", label: "Date" },
+    { key: "venue", label: "Venue" },
+    { key: "attending", label: "Attending", numeric: true },
+    { key: "waiting", label: "Waiting", numeric: true },
+    { key: "planning", label: "Planning for", numeric: true },
+  ];
+  const eventColumnsMenu = await chooseColumns(wid, "events", eventColumns);
   return (
     <PageTemplate
       kind={view === "table" ? "canvas" : "list"}
@@ -76,19 +94,35 @@ export default async function EventsPage({
           detail="Each event’s venue, guests, meals, seating, agenda and budget."
           action={
             canManage && (
-              <TrayButton
-                label="Add an event"
-                title="Add an event"
-                openOnParam="add"
-                description="Such as your ceremony or reception. Guests are invited to each event separately."
-              >
-                <EventForm
-                  workspaceId={wid}
-                  submitLabel="Add event"
-                  weddingZone={access.wedding.timezone}
-                  timeZones={listTimeZones()}
-                />
-              </TrayButton>
+              <>
+                {events.length < MAX_EVENTS && (
+                  <TrayButton
+                    label="Add several events"
+                    variant="outline"
+                    title="Add several events"
+                    openOnParam="several"
+                    description="Choose from the usual ones or type your own. Dates are optional; add the details on each event's page."
+                  >
+                    <AddSeveralEventsForm
+                      workspaceId={wid}
+                      existing={events.map((event) => event.name)}
+                    />
+                  </TrayButton>
+                )}
+                <TrayButton
+                  label="Add an event"
+                  title="Add an event"
+                  openOnParam="add"
+                  description="Such as your ceremony or reception. Guests are invited to each event separately."
+                >
+                  <EventForm
+                    workspaceId={wid}
+                    submitLabel="Add event"
+                    weddingZone={access.wedding.timezone}
+                    timeZones={listTimeZones()}
+                  />
+                </TrayButton>
+              </>
             )
           }
         />
@@ -121,6 +155,8 @@ export default async function EventsPage({
                 path={`${base}/plan/events`}
                 query={query}
                 view={view}
+                columns={eventColumnsMenu}
+                titleLabel="Event"
               />
             </div>
           </div>
@@ -181,13 +217,8 @@ export default async function EventsPage({
               titleLabel="Event"
               testId="events-index"
               sorting={{ path: `${base}/plan/events`, query }}
-              columns={[
-                { key: "date", label: "Date" },
-                { key: "venue", label: "Venue" },
-                { key: "attending", label: "Attending", numeric: true },
-                { key: "waiting", label: "Waiting", numeric: true },
-                { key: "planning", label: "Planning for", numeric: true },
-              ]}
+              columns={eventColumns}
+              hiddenColumns={eventColumnsMenu.hidden}
               items={events.map((event): CollectionItem => {
                 const counts = demand.byEvent.get(event.id);
                 const place = locations.get(event.id);

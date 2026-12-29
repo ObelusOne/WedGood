@@ -293,9 +293,9 @@ test("import review names households and events, and a repeated import adds no o
     "Eve Bad,not-an-email,",
   ].join("\n");
   const file = { name: "guests.csv", mimeType: "text/csv", buffer: Buffer.from(csv) };
-  await page.getByLabel(/^CSV file/).setInputFiles(file);
+  await page.getByLabel("Choose a CSV file").setInputFiles(file);
   // A row that needs fixing keeps the name it was written with, so it can be found and fixed.
-  await expect(page.getByText(/Eve Bad · line 6/)).toBeVisible();
+  await expect(page.getByText(/Eve Bad · row 6/)).toBeVisible();
   const changes = page.getByTestId("import-changes");
   await expect(changes).toBeVisible();
   await expect(changes.getByRole("listitem")).toHaveText([
@@ -331,13 +331,13 @@ test("import review names households and events, and a repeated import adds no o
 
   // The same file again: everyone is a possible duplicate, nothing is ready, nothing is added.
   await page.goto(`/app/${w}/guests/import`);
-  await page.getByLabel(/^CSV file/).setInputFiles(file);
+  await page.getByLabel("Choose a CSV file").setInputFiles(file);
   await expect(page.getByTestId("import-nothing-new")).toContainText(
     "If you imported this file before, those guests are already there.",
   );
   await expect(page.getByTestId("import-changes")).toHaveCount(0);
   await page.getByLabel(/I have these guests/).check();
-  await expect(page.getByRole("button", { name: "Import 0 guests" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Nothing to import" })).toBeDisabled();
   expect(await guestCount(w)).toBe(5);
 });
 

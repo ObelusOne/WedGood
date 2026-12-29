@@ -3,6 +3,8 @@ import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { listTimeZones, minorToMajorInput } from "@/domain/wedding/settings";
 import { SettingsScopeNote } from "@/features/workspace/settings-scope-note";
 import { SettingsForm } from "@/features/workspace/settings-form";
+import { SidesSection } from "@/features/guests/sides-section";
+import { loadGuestSides } from "@/server/guests/queries";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadWeddingSettings } from "@/server/workspace/queries";
 import { updateWorkspaceSettings } from "@/server/workspace/actions";
@@ -11,7 +13,10 @@ export const metadata: Metadata = { title: "Wedding details" };
 
 export default async function EventSettingsPage({ params }: { params: Promise<{ w: string }> }) {
   const access = await requireWorkspace((await params).w);
-  const s = await loadWeddingSettings(access.wedding.id);
+  const [s, sides] = await Promise.all([
+    loadWeddingSettings(access.wedding.id),
+    loadGuestSides(access.wedding.id),
+  ]);
   const canEdit = hasCapability(access, "settings.edit");
   const zones = listTimeZones();
   return (
@@ -44,6 +49,7 @@ export default async function EventSettingsPage({ params }: { params: Promise<{ 
           location: s.location ?? "",
         }}
       />
+      <SidesSection workspaceId={s.id} sides={sides} canEdit={canEdit} />
     </PageTemplate>
   );
 }

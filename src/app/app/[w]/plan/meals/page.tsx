@@ -1,3 +1,4 @@
+import { chooseColumns } from "@/server/display/columns";
 import type { Metadata } from "next";
 import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { CalendarDays, Users, Utensils } from "lucide-react";
@@ -202,6 +203,7 @@ export default async function MealsIndexPage({
     ),
   }));
 
+  const columnMenu = await chooseColumns(wid, "meals", COLUMNS);
   return (
     <PageTemplate
       kind={view === "table" ? "canvas" : "list"}
@@ -226,6 +228,8 @@ export default async function MealsIndexPage({
               path={`${base}/plan/meals`}
               query={query}
               view={view}
+              columns={columnMenu}
+              titleLabel="Event"
             />
           </div>
         </div>
@@ -239,6 +243,7 @@ export default async function MealsIndexPage({
           testId="meals-index"
           sorting={{ path: `${base}/plan/meals`, query }}
           columns={COLUMNS}
+          hiddenColumns={columnMenu.hidden}
           items={[...plannedItems, ...(canManage ? unplannedItems : [])]}
         />
       ) : planned.length === 0 ? (
@@ -270,6 +275,7 @@ export default async function MealsIndexPage({
           titleLabel="Event"
           testId="meals-index"
           columns={COLUMNS}
+          hiddenColumns={columnMenu.hidden}
           items={plannedItems}
         />
       ) : (
@@ -329,6 +335,7 @@ export default async function MealsIndexPage({
               headingLevel={3}
               testId="events-without-meals"
               columns={COLUMNS}
+              hiddenColumns={columnMenu.hidden}
               items={unplannedItems}
             />
           ) : (

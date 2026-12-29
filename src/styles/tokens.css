@@ -181,6 +181,19 @@
   --color-progress-track: light-dark(var(--stitch-primary-fixed), var(--vbn-rose-container));
   --color-progress-fill: light-dark(var(--vb-eucalyptus), var(--vbn-eucalyptus));
 
+  /*
+   * Charts (ADR-077, GC-11). Replies use their own steps of the brand's eucalyptus and rose, with
+   * more colour than the interface tones and set apart in lightness, so attending, waiting and
+   * declined stay distinct under colour-vision deficiency (checked with the dataviz validator:
+   * adjacent CVD ΔE ≥ 8 light, ≥ 12 dark). Declined is a neutral grey on purpose ("not coming").
+   * Every chart prints its figures as text too. Single-series bars use the eucalyptus fill.
+   */
+  --color-chart-attending: light-dark(#00704e, #6fd0a8);
+  --color-chart-waiting: light-dark(#d4607f, #d9607f);
+  --color-chart-declined: light-dark(#d9d1d3, #5e5658);
+  --color-chart-bar: light-dark(var(--vb-eucalyptus), var(--vbn-eucalyptus));
+  --color-chart-track: light-dark(var(--vb-alabaster), var(--vbn-hairline));
+
   --color-status-confirmed-bg: light-dark(
     var(--stitch-secondary-container),
     var(--vbn-eucalyptus-container)

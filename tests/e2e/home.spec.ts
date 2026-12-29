@@ -74,20 +74,22 @@ test("an empty workspace is guided; the budget target is set inline", async ({ p
   await page.goto(`/app/${wedding}`);
 
   const next = page.getByRole("region", { name: "Next up" });
-  await expect(next.getByText("Pick your wedding date")).toBeVisible();
-  await expect(next.getByRole("link", { name: "Add your date" })).toBeVisible();
+  // The basics lead: budget and a rough guest count; the date waits for the venue (ADR-074).
+  await expect(next.getByTestId("next-up-lead")).toContainText("Set a budget target");
+  await expect(next).toContainText("Set a rough guest count");
+  await expect(next).not.toContainText("Pick your wedding date");
   // At most three prompts, one primary.
   await expect(next.getByRole("listitem")).toHaveCount(2);
 
   const budget = page.getByLabel(/^Budget target/);
   await expect(budget).toBeVisible();
   await budget.fill("not money");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save budget target" }).click();
   await expect(page.getByText(/valid|number|amount/i).first()).toBeVisible();
   await expect(budget).toHaveValue("not money");
 
   await budget.fill("25000");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save budget target" }).click();
   // The prompt resolves itself and the value shows in the overview. A confirmation toast
   // arrives with UX-03, since the prompt unmounts on revalidation.
   await expect(page.getByLabel(/^Budget target/)).toHaveCount(0);
@@ -103,7 +105,7 @@ test("a stale quick-set is refused and saves nothing", async ({ page }) => {
     db.query("update public.weddings set version = version + 1 where id = $1", [wedding]),
   );
   await page.getByLabel(/^Budget target/).fill("1000");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save budget target" }).click();
   await expect(page.getByRole("alert").or(page.getByText(/changed|reload|newer/i))).not.toHaveCount(
     0,
   );

@@ -29,7 +29,7 @@ describe("summarizeSelection", () => {
     const s = summarizeSelection({ ...base, picked: 1 });
     expect(s).toMatchObject({ showBar: true, canCompare: false, showBulk: true });
     expect(s.status).toBe("1 venue selected.");
-    expect(s.hint).toBe("Pick at least 2 to compare.");
+    expect(s.hint).toBe("Pick 1 more to compare.");
   });
 
   it.each([2, 3, 4])("%i picks can be compared with no hint", (picked) => {
@@ -41,18 +41,16 @@ describe("summarizeSelection", () => {
   it("five picks keep bulk actions and explain the compare limit", () => {
     const s = summarizeSelection({ ...base, picked: 5 });
     expect(s).toMatchObject({ canCompare: false, showBulk: true });
-    expect(s.hint).toBe("Compare works with 2 to 4. Changes apply to all 5.");
+    expect(s.hint).toBe("Compare takes 2 to 4.");
     const viewer = summarizeSelection({ ...base, picked: 5, canManage: false });
     expect(viewer).toMatchObject({ canCompare: false, showBulk: false });
-    expect(viewer.hint).toBe("Compare works with 2 to 4.");
+    expect(viewer.hint).toBe("Compare takes 2 to 4.");
   });
 
   it("names the bulk limit at the maximum", () => {
     const s = summarizeSelection({ ...base, saved: BULK_MAX, picked: BULK_MAX });
     expect(s.showBulk).toBe(true);
-    expect(s.hint).toBe(
-      `Compare works with 2 to 4. Changes apply to all ${BULK_MAX}. ${BULK_MAX} is the most one change can include.`,
-    );
+    expect(s.hint).toBe(`Compare takes 2 to 4. ${BULK_MAX} is the most one change can include.`);
     expect(summarizeSelection({ ...base, picked: BULK_MAX - 1 }).hint).not.toContain("the most");
   });
 

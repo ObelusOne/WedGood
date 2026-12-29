@@ -66,7 +66,8 @@ test("start the suggested checklist, once, and see it on the dashboard", async (
 
   await page.goto(`/app/${wedding}`);
   const next = page.getByRole("region", { name: "Next up" });
-  await expect(next.getByTestId("next-up-lead")).toContainText("Start your checklist");
+  // After the basics (budget and guest count), which lead (ADR-074).
+  await expect(next).toContainText("Start your checklist");
   await next.getByRole("link", { name: "Start the checklist" }).click();
   await expect(
     page.getByRole("heading", { name: "Start with a suggested checklist" }),
@@ -112,7 +113,7 @@ test("start the suggested checklist, once, and see it on the dashboard", async (
   await expect(page.getByRole("dialog", { name: "Edit task" })).toBeVisible();
 });
 
-test("without a date, suggested tasks are undated and the dashboard asks for one", async ({
+test("without a date, suggested tasks are undated and Home asks for it with the venue", async ({
   page,
 }) => {
   const owner = await appUser("chk-nodate");
@@ -124,8 +125,13 @@ test("without a date, suggested tasks are undated and the dashboard asks for one
   await expect(page.getByRole("heading", { name: /Needs attention/ })).toHaveCount(0);
   expect(await taskCount(wedding, "due_date is null")).toBe(await taskCount(wedding));
   await page.goto(`/app/${wedding}`);
-  await expect(page.getByRole("link", { name: "Add your date" })).toBeVisible();
-  await expect(page.getByText("Pick your wedding date")).toBeVisible();
+  await expect(page.getByText("Date to be decided")).toBeVisible();
+  // The date is settled with the venue (ADR-074), so the journey asks for it there.
+  const journey = page.getByTestId("home-journey");
+  await journey.getByText("All steps").click();
+  await expect(
+    journey.getByRole("listitem").filter({ hasText: "Your venue and date" }),
+  ).toBeVisible();
 });
 
 test("add, complete, edit and remove tasks; edits to a date make a flexible task fixed", async ({

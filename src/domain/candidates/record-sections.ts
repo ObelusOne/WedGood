@@ -9,7 +9,7 @@ export type RecordSection = { id: string; label: string };
 
 export type RecordSectionGroup =
   | { kind: "section"; section: RecordSection }
-  | { kind: "fit"; label: "Fit"; sections: readonly RecordSection[] };
+  | { kind: "fit"; label: "Info"; sections: readonly RecordSection[] };
 
 /** Section ids under Fit, in order. Only one of `spaces` (venues) and `events` (vendors) applies. */
 export const FIT_SECTION_IDS = ["details", "spaces", "events", "availability", "included"] as const;
@@ -39,7 +39,7 @@ export function recordSections(input: {
     one("overview", "Overview"),
     {
       kind: "fit",
-      label: "Fit",
+      label: "Info",
       sections: [
         { id: "details", label: "Details" },
         venue ? { id: "spaces", label: "Guests and spaces" } : { id: "events", label: "Events" },

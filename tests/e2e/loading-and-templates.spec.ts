@@ -97,7 +97,10 @@ for (const viewport of [
     ).toBeLessThanOrEqual(0);
 
     release();
-    await expect(page.getByRole("heading", { level: 1, name: "Guest list" })).toBeVisible();
+    // Guests opens on its Dashboard (GC-6).
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Dashboard", exact: true }),
+    ).toBeVisible();
     await expect(page.locator(".link-pending[data-pending]")).toHaveCount(0);
   });
 }
@@ -195,7 +198,6 @@ test("the Guests pages use the page templates, with no heading in a card and no 
     { path: `/app/${wedding}/guests/import`, kind: "reading" },
     { path: `/app/${wedding}/guests/invitations`, kind: "list" },
     { path: `/app/${wedding}/guests/invitations/bulk`, kind: "reading" },
-    { path: `/app/${wedding}/guests/messages`, kind: "reading" },
     { path: `/app/${wedding}/guests/${guest}`, kind: "reading" },
   ] as const;
   for (const width of [320, 390, 1280]) {
@@ -422,9 +424,8 @@ test("the Guests pages say plainly when a role has no access", async ({ page }) 
     for (const [path, title] of [
       ["guests", "Guest list"],
       ["guests/import", "Import guests"],
-      ["guests/invitations", "Events and invitations"],
-      ["guests/invitations/bulk", "Create links for everyone"],
-      ["guests/messages", "Guest emails"],
+      ["guests/invitations", "Invitations & replies"],
+      ["guests/invitations/bulk", "Prepare invitations"],
     ] as const) {
       await page.goto(`/app/${wedding}/${path}`);
       await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();

@@ -5,22 +5,20 @@ import { z } from "zod";
 import {
   BULK_STATUS_LABEL,
   bulkCounts,
-  bulkLinksCsv,
   BULK_LINK_LIMIT,
-  bulkTokensNeeded,
   parseBulkDates,
+  parseBulkPeople,
+  parseBulkSkips,
   type BulkCounts,
-  type BulkLinkResult,
-  type BulkLinksState,
   type BulkPreviewRow,
   type BulkStatus,
+  type PrepareState,
+  type PreparedInvitation,
 } from "@/domain/events/bulk-links";
 import { ForbiddenError, requireCapability } from "@/server/auth/workspace-guard";
-import { generateInviteToken, type InviteToken } from "@/server/members/invite-token";
 import { partyLinksEnabled } from "@/server/rsvp/flags";
 import { createUserClient } from "@/server/supabase/server";
 import { friendlyEventError } from "./errors";
-import { eventLinkUrl, linkAddressConfigured, partyLinkUrl } from "./link-urls";
 
 const uuid = z.uuid();
 /** A row's key as the preview lists it: "h:" a household, "g:" a guest on their own. */
@@ -32,7 +30,7 @@ export type BulkPreviewState =
   | { status: "ok"; counts: BulkCounts; rows: BulkPreviewRow[] }
   | { status: "error"; message: string };
 
-const fail = (message: string, fieldErrors: Record<string, string> = {}): BulkLinksState => ({
+const fail = (message: string, fieldErrors: Record<string, string> = {}): PrepareState => ({
   status: "error",
   message,
   fieldErrors,
@@ -51,11 +49,11 @@ async function authorize(workspaceId: string): Promise<string | null> {
 function friendlyBulkError(error: { code?: string }): string {
   switch (error.code) {
     case "40001":
-      return "Your guest list changed while you were setting this up. Nothing was created. Go back to the check and try again.";
+      return "Your guest list changed while you were setting this up. Nothing was prepared. Go back to the check and try again.";
     case "23505":
       return "This request was already used with different details. Reload the page and try again.";
     case "22023":
-      return "Check the events and dates, then try again. Nothing was created.";
+      return "Check the events and dates, then try again. Nothing was prepared.";
     default:
       return friendlyEventError(error);
   }
@@ -101,7 +99,7 @@ function readEventIds(form: FormData): string[] {
 }
 
 /**
- * Who would get a link for these events. Read only: the database makes the same plan the create
+ * Who can be invited to these events. Read only: the database makes the same plan the prepare
  * call will, so what this shows is what the call does (unless the guest list changes between).
  */
 export async function previewBulkLinks(
@@ -129,6 +127,9 @@ export async function previewBulkLinks(
             status: r.o_status as BulkStatus,
             guests: r.o_guests,
             plusOne: r.o_plus_one,
+            events: r.o_events,
+            people: parseBulkPeople(r.o_people),
+            skipped: parseBulkSkips(r.o_skipped),
           },
         ]
       : [],
@@ -137,13 +138,13 @@ export async function previewBulkLinks(
 }
 
 /**
- * Creates the links the couple ticked: an invitation per chosen event for each ticked household or
- * guest, and one link for all events when several are chosen. Only ticked rows are covered, never
- * "everyone else", and each must still be eligible (the database checks again). Nothing is sent.
- * The links are returned once, with the mail-merge file built from the same list; neither is
- * stored, and the database keeps only hashes.
+ * Prepares the invitations the couple ticked (ADR-078, INV-2): an invitation per event each ticked
+ * household or guest is on, and one invitation for all of them when several events are chosen.
+ * Only ticked rows are covered, never "everyone else", and each must still be eligible (the
+ * database checks again under its lock). No link is made and nothing is sent: the invitations are
+ * Not sent yet until their links are made (New link today; sending later).
  */
-export async function createBulkLinks(_: BulkLinksState, form: FormData): Promise<BulkLinksState> {
+export async function prepareInvitations(_: PrepareState, form: FormData): Promise<PrepareState> {
   const ids = z.object({ workspaceId: uuid, key: idemKey }).safeParse({
     workspaceId: form.get("workspaceId"),
     key: form.get("idempotencyKey"),
@@ -158,7 +159,7 @@ export async function createBulkLinks(_: BulkLinksState, form: FormData): Promis
     return fail(
       keys.length === 0
         ? "Tick at least one household or guest."
-        : `Tick ${BULK_LINK_LIMIT} at most at a time. Create those, then run this again for the rest.`,
+        : `Tick ${BULK_LINK_LIMIT} at most at a time. Prepare those, then run this again for the rest.`,
     );
   }
   const plusOnes = String(form.get("plusOnes") ?? "");
@@ -167,16 +168,9 @@ export async function createBulkLinks(_: BulkLinksState, form: FormData): Promis
   const denied = await authorize(ids.data.workspaceId);
   if (denied) return fail(denied);
   if (eventIds.length >= 2 && !partyLinksEnabled()) {
-    return fail("One link for all events is turned off. Choose a single event.", {
+    return fail("One invitation for all events is turned off. Choose a single event.", {
       events: "Choose a single event.",
     });
-  }
-
-  // The links are shown once and never stored, so refuse before creating any that could not be shown.
-  if (!linkAddressConfigured()) {
-    return fail(
-      "Links can't be made right now because this app's web address isn't set. Nothing was created.",
-    );
   }
 
   const supabase = await createUserClient();
@@ -200,48 +194,41 @@ export async function createBulkLinks(_: BulkLinksState, form: FormData): Promis
   const plan = await previewBulkLinks(ids.data.workspaceId, orderedIds);
   if (plan.status === "error") return fail(plan.message);
 
-  // Only hashes leave this server. A replayed call gets no raw link back, because none is kept.
-  // The database checks, under its lock, that every ticked key can still get a link and refuses the
-  // whole call if not. A retry of a call that already worked is answered from its saved result
-  // first, even though its households now have links, so this does not check eligibility itself.
-  const pool: InviteToken[] = Array.from(
-    { length: bulkTokensNeeded(keys.length, orderedIds.length) },
-    generateInviteToken,
-  );
-  const { data, error } = await supabase.rpc("create_bulk_links", {
+  // The database checks, under its lock, that every ticked key can still be invited and refuses
+  // the whole call if not. A retry of a call that already worked is answered from its saved result.
+  const { data, error } = await supabase.rpc("prepare_invitations", {
     p_wedding: ids.data.workspaceId,
     p_event_ids: orderedIds,
     p_keys: keys,
     p_plus_one_quota: Number(plusOnes),
     p_expires_at: dates.expires,
-    p_token_hashes: pool.map((t) => t.hash),
     p_idempotency_key: ids.data.key,
     ...(dates.deadline && { p_deadline: dates.deadline }),
   });
   if (error) return fail(friendlyBulkError(error));
 
   const eventName = new Map(events.map((e) => [e.id, e.name]));
-  const links: BulkLinkResult[] = data.map((r) => {
-    const raw = r.o_replayed ? undefined : pool[r.o_hash_position - 1]?.raw;
-    const url =
-      raw === undefined ? null : r.o_kind === "party" ? partyLinkUrl(raw) : eventLinkUrl(raw);
-    return {
-      label: r.o_label,
-      household: r.o_household_id !== null,
-      guests: r.o_guest_names,
-      events: r.o_event_ids.map((id) => eventName.get(id) ?? "Event"),
-      url,
-    };
-  });
+  // Events are named in the order guests see them (date, then name), as the page lists them.
+  const eventOrder = new Map(orderedIds.map((id, i) => [id, i]));
+  const named = (ids: readonly string[]) =>
+    [...new Set(ids)]
+      .sort((a, b) => (eventOrder.get(a) ?? 99) - (eventOrder.get(b) ?? 99))
+      .map((id) => eventName.get(id) ?? "Event");
+  const prepared: PreparedInvitation[] = data.map((r) => ({
+    label: r.o_label,
+    household: r.o_household_id !== null,
+    guests: parseBulkPeople(r.o_guests).map((p) => ({ name: p.name, events: named(p.events) })),
+    events: named(r.o_event_ids),
+  }));
   revalidatePath(`/app/${ids.data.workspaceId}`, "layout");
-  const shown = links.some((l) => l.url !== null);
+  const replayed = data.length > 0 && data.every((r) => r.o_replayed);
+  const who = `${prepared.length} ${prepared.length === 1 ? "household or guest" : "households and guests"}`;
   return {
     status: "ok",
-    message: shown
-      ? `Created links for ${links.length} ${links.length === 1 ? "household or guest" : "households and guests"}. Nothing has been sent.`
-      : "These links were already created. For privacy they can't be shown again. Use New link on a row to get a fresh one.",
-    links,
-    csv: bulkLinksCsv(links),
+    message: replayed
+      ? `These invitations were already prepared for ${who}. Nothing new was made.`
+      : `Prepared invitations for ${who}. Nothing has been sent, and no links exist yet.`,
+    prepared,
     leftOut: plan.rows.filter((r) => r.status === "new" && !chosen.has(r.key)).length,
   };
 }

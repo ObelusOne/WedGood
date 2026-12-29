@@ -1,10 +1,11 @@
+import { chooseColumns } from "@/server/display/columns";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ButtonLink } from "@/components/ui/button";
 import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { Card } from "@/components/ui/card";
 import { Clock, FileText, UserRound } from "lucide-react";
-import { CollectionView, IconTile } from "@/components/ui/collection-view";
+import { type CollectionColumn, CollectionView, IconTile } from "@/components/ui/collection-view";
 import { ViewMenu } from "@/components/ui/view-menu";
 import { presetDef } from "@/domain/packages/catalog";
 import { downloadHref, freshCopyHref, madeOn } from "@/features/packages/links";
@@ -32,6 +33,13 @@ export default async function PackagesPage({
   const packages = allowed ? await loadPackages(access.wedding.id) : [];
   const freshness = allowed ? await packageFreshness(access.wedding.id, packages) : new Map();
 
+  const packageColumns: CollectionColumn[] = [
+    { key: "kind", label: "Kind" },
+    { key: "recipient", label: "For" },
+    { key: "made", label: "Made" },
+    { key: "revision", label: "Plan revision", numeric: true },
+  ];
+  const packageColumnsMenu = await chooseColumns(access.wedding.id, "packages", packageColumns);
   return (
     <PageTemplate
       kind={view === "table" ? "canvas" : "list"}
@@ -72,6 +80,8 @@ export default async function PackagesPage({
                     path={`${base}/plan/packages`}
                     query={query}
                     view={view}
+                    columns={packageColumnsMenu}
+                    titleLabel="Package"
                   />
                 </div>
               </div>
@@ -81,12 +91,8 @@ export default async function PackagesPage({
                 titleLabel="Package"
                 testId="packages-collection"
                 sorting={{ path: `${base}/plan/packages`, query }}
-                columns={[
-                  { key: "kind", label: "Kind" },
-                  { key: "recipient", label: "For" },
-                  { key: "made", label: "Made" },
-                  { key: "revision", label: "Plan revision", numeric: true },
-                ]}
+                columns={packageColumns}
+                hiddenColumns={packageColumnsMenu.hidden}
                 items={packages.map((p) => {
                   const state = freshness.get(p.id) ?? "unknown";
                   return {

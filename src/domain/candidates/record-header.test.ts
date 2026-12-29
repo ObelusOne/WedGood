@@ -46,6 +46,22 @@ describe("record alerts (RD-04A)", () => {
     expect(holdAlert({ stage: "booked", today, heldUntil: "2027-04-30" })).toBeNull();
   });
 
+  it("names the event's list when the headcount comes from it (ADR-076)", () => {
+    const final = { eventListName: "Reception", targetGuestCount: 84 };
+    expect(texts({ ...final, seatedCapacity: 80 })).toEqual([
+      "danger: Seats 80, fewer than the 84 on the guest list for Reception",
+    ]);
+    expect(texts({ ...final, maxGuests: 70 })).toEqual([
+      "danger: Holds up to 70, fewer than the 84 on the guest list for Reception",
+    ]);
+    expect(texts({ ...final, seatedCapacity: 130, maxGuests: 70 })).toEqual([
+      "danger: Holds up to 70 (seats 130), fewer than the 84 on the guest list for Reception",
+    ]);
+    // Fitting, or not known, says nothing, whichever the source.
+    expect(texts({ ...final, seatedCapacity: 84 })).toEqual([]);
+    expect(texts({ ...final })).toEqual([]);
+  });
+
   it("flags capacity under the guest target, exactly at it fits, unknown says nothing", () => {
     expect(texts({ seatedCapacity: 100 })).toEqual([
       "danger: Seats 100, fewer than your 120 guests",

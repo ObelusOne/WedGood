@@ -137,6 +137,17 @@ async function fixture(label: string) {
   return { owner, w, event, ids };
 }
 
+const onList = async (w: string, event: string, name: string) =>
+  (
+    await withSuperuser((db) =>
+      db.query(
+        `select 1 from public.event_guests e join public.guests g on g.id = e.guest_id
+          where g.wedding_id = $1 and e.event_id = $2 and g.full_name = $3`,
+        [w, event, name],
+      ),
+    )
+  ).rowCount === 1;
+
 const tick = (page: Page, name: string) =>
   page.getByRole("checkbox", { name: `Select ${name}`, exact: true });
 
@@ -230,12 +241,14 @@ test("bulk edit guest fields: preview first, nothing saved on cancel, one change
   await tick(page, "Cat Sample").check();
   const bar = page.getByTestId("selection-bar");
   await expect(bar).toContainText("2 guests selected.");
-  await expect(bar).toContainText("To change replies or meals, choose an event");
+  await expect(bar).toContainText("For replies or meals, choose an event above.");
 
   // Cancel saves nothing.
   await bar.getByRole("button", { name: "Change 2 guests" }).click();
-  await page.getByRole("menuitem", { name: "Add a tag…" }).click();
-  let tray = page.getByRole("dialog", { name: /^Add a tag: 2 guests/ });
+  await page.getByRole("menuitem", { name: "Tags…" }).click();
+  let tray = page.getByRole("dialog", { name: /^Tags: 2 guests/ });
+  // Nobody has a tag yet, so there is nothing to remove and no Add | Remove switch.
+  await expect(tray.getByRole("radiogroup", { name: "Tags" })).toHaveCount(0);
   await tray.getByLabel(/^Tag/).fill("Bridal party");
   await expect(tray.getByTestId("bulk-preview")).toContainText("2 will change.");
   await axe(page, "bulk-tag@1280");
@@ -275,6 +288,26 @@ test("bulk edit guest fields: preview first, nothing saved on cancel, one change
     "Cat Sample",
   ]);
   expect(rows.find((r) => r.full_name === "Ben Example")?.household).toBe("The Examples");
+
+  // Tags is one tray: Add a tag to both, then the same tray's Remove takes it off again.
+  await bar.getByRole("button", { name: "Change 2 guests" }).click();
+  await page.getByRole("menuitem", { name: "Tags…" }).click();
+  tray = page.getByRole("dialog", { name: /^Tags: 2 guests/ });
+  await tray.getByLabel(/^Tag/).fill("Bridal party");
+  await tray.getByRole("button", { name: /\(2\)$/ }).click();
+  await expect(tray).toBeHidden();
+  await expect.poll(async () => (await guests(w)).filter((r) => r.tags.length > 0).length).toBe(2);
+  await bar.getByRole("button", { name: "Change 2 guests" }).click();
+  await page.getByRole("menuitem", { name: "Tags…" }).click();
+  await expect(tray.getByRole("radio", { name: "Add" })).toBeChecked();
+  await tray.getByText("Remove", { exact: true }).click(); // the radio's label
+  await expect(tray.getByLabel("Tag", { exact: true })).toHaveValue("Bridal party");
+  await expect(tray.getByTestId("bulk-preview")).toContainText("2 will change.");
+  await axe(page, "bulk-tag-remove@1280");
+  await page.screenshot({ path: "test-results/screenshots/1280/bulk-tags-remove.png" });
+  await tray.getByRole("button", { name: /\(2\)$/ }).click();
+  await expect(tray).toBeHidden();
+  await expect.poll(async () => (await guests(w)).filter((r) => r.tags.length > 0).length).toBe(0);
 
   // Clear removes the bar and puts focus on the first guest's tick box.
   await bar.getByRole("button", { name: "Clear selection" }).click();
@@ -395,4 +428,125 @@ test("bulk remove previews per event, then archives; a stale page saves nothing"
     "Dee Sample",
   ]);
   await expect(page.getByRole("link", { name: "View 2 archived guests" })).toBeVisible();
+});
+
+test("a guest row's menu offers the Change choices for that guest alone (GC-10)", async ({
+  page,
+}) => {
+  const { owner, w, event } = await fixture("row-change");
+  await signInViaUi(page, owner);
+  await pinLayout(page, w, "list");
+
+  // Desktop, by keyboard: Priority for Cat only, through the same preview tray.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/app/${w}/guests`);
+  const catMenu = page.getByRole("button", { name: "More actions for Cat Sample" });
+  await catMenu.focus();
+  await page.keyboard.press("Enter");
+  const priority = page.getByRole("menuitem", { name: "Priority…" });
+  await expect(priority).toBeVisible();
+  // Without an event chosen, reply and meal are not offered.
+  await expect(page.getByRole("menuitem", { name: /^Reply to/ })).toHaveCount(0);
+  await priority.focus();
+  await page.keyboard.press("Enter");
+  let tray = page.getByRole("dialog", { name: "Priority: Cat Sample" });
+  await expect(tray.getByTestId("bulk-preview")).toContainText("1 will change.");
+  await expect(tray.getByTestId("bulk-preview")).toContainText("Cat Sample");
+  await axe(page, "row-priority@1280");
+  await tray.getByLabel(/^Set to/).selectOption({ label: "Would like" });
+  await tray.getByRole("button", { name: "Set to Would like (1)" }).click();
+  await expect(tray).toBeHidden();
+  await expect(page.getByText("Set 1 guest to Would like.")).toBeVisible();
+  // Nothing was ticked by doing it.
+  await expect(page.getByTestId("selection-bar")).toHaveCount(0);
+  const priorities = await withSuperuser(
+    async (db) =>
+      (
+        await db.query<{ full_name: string; priority: string | null }>(
+          "select full_name, priority from public.guests where wedding_id = $1 order by full_name",
+          [w],
+        )
+      ).rows,
+  );
+  expect(priorities.map((r) => [r.full_name, r.priority])).toEqual([
+    ["Ana Example", null],
+    ["Ben Example", null],
+    ["Cat Sample", "want"],
+    ["Dee Sample", null],
+  ]);
+
+  // Phone, with an event chosen: the sheet offers Reply to Reception for that guest.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/app/${w}/guests?event=${event}`);
+  await page.getByRole("button", { name: "More actions for Ben Example" }).click();
+  const sheet = page.getByRole("dialog", { name: "Ben Example" });
+  await sheet.getByRole("button", { name: "Reply to Reception…" }).click();
+  tray = page.getByRole("dialog", { name: "Change the reply: Ben Example" });
+  await tray.getByLabel("Reply to Reception").selectOption("declined");
+  await tray.getByLabel(/^Reason/).fill("Told us by phone");
+  await axe(page, "row-reply@390");
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await tray.getByRole("button", { name: "Mark as not attending (1)" }).click();
+  await expect(tray).toBeHidden();
+  const rows = await guests(w, event);
+  expect(rows.find((r) => r.full_name === "Ben Example")?.status).toBe("declined");
+  expect(rows.find((r) => r.full_name === "Ana Example")?.status).toBe("pending");
+
+  // Event guest lists: Dee's own menu opens Edit guest at its Events boxes. Ticking changes nothing
+  // until Save changes, which saves the boxes with the rest of the form (ADR-077 amendment).
+  await page.getByRole("button", { name: "More actions for Dee Sample" }).click();
+  await page
+    .getByRole("dialog", { name: "Dee Sample" })
+    .getByRole("button", { name: "Events…" })
+    .click();
+  const edit = page.getByRole("dialog", { name: "Edit guest" });
+  const reception = edit.getByRole("checkbox", { name: /^Reception/ });
+  await expect(reception).toBeFocused();
+  await expect(reception).not.toBeChecked();
+  await reception.check();
+  await expect(edit.getByTestId("event-changes")).toContainText(
+    "Added to Reception. No invitation is created.",
+  );
+  await expect(edit.locator("summary", { hasText: "Events" })).toContainText(
+    "On 1 event: Reception",
+  );
+  // A tag in the same save, from the picker: a new one typed in.
+  await edit.getByText("Tags", { exact: true }).click();
+  await edit.getByRole("button", { name: /^Add a tag/ }).click();
+  await page.getByRole("combobox", { name: "Search Add a tag" }).fill("Neighbours");
+  await page.getByRole("option", { name: "Add new tag “Neighbours”" }).click();
+  await expect(edit.getByRole("button", { name: "Remove tag Neighbours" })).toBeVisible();
+  await axe(page, "row-events@390");
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: "test-results/screenshots/390/row-events.png" });
+  expect(await onList(w, event, "Dee Sample")).toBe(false); // nothing saved yet
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await expect(edit).toBeHidden();
+  expect(await onList(w, event, "Dee Sample")).toBe(true);
+  expect((await guests(w)).find((r) => r.full_name === "Dee Sample")?.tags).toEqual(["Neighbours"]);
+
+  // Ben has a Reception link: unticking shows the event's own removal preview, and Save removes him.
+  await page.getByRole("button", { name: "More actions for Ben Example" }).click();
+  await page
+    .getByRole("dialog", { name: "Ben Example" })
+    .getByRole("button", { name: "Events…" })
+    .click();
+  const benReception = edit.getByRole("checkbox", { name: /^Reception/ });
+  await expect(benReception).toBeChecked();
+  await benReception.uncheck();
+  const removal = edit.getByTestId("event-removal");
+  await expect(removal).toContainText("When you save, Ben Example is removed from Reception.");
+  await expect(removal.getByText("What changes at Reception")).toBeVisible();
+  await axe(page, "row-event-removal@390");
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: "test-results/screenshots/390/row-event-removal.png" });
+  // Ticking it again takes the removal back.
+  await benReception.check();
+  await expect(removal).toHaveCount(0);
+  await benReception.uncheck();
+  await expect(removal.getByText("What changes at Reception")).toBeVisible();
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await expect(edit).toBeHidden();
+  expect((await guests(w, event)).find((r) => r.full_name === "Ben Example")?.status).toBeNull();
+  expect(await onList(w, event, "Ben Example")).toBe(false);
 });

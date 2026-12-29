@@ -1,3 +1,4 @@
+import { chooseColumns } from "@/server/display/columns";
 import type { Metadata } from "next";
 import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { Armchair, CalendarDays } from "lucide-react";
@@ -183,6 +184,7 @@ export default async function SeatingIndexPage({
     ),
   );
 
+  const columnMenu = await chooseColumns(wid, "seating", COLUMNS);
   return (
     <PageTemplate
       kind={view === "table" ? "canvas" : "list"}
@@ -207,6 +209,8 @@ export default async function SeatingIndexPage({
               path={`${base}/seating`}
               query={query}
               view={view}
+              columns={columnMenu}
+              titleLabel="Event"
             />
           </div>
         </div>
@@ -220,6 +224,7 @@ export default async function SeatingIndexPage({
           testId="seating-index"
           sorting={{ path: `${base}/seating`, query }}
           columns={COLUMNS}
+          hiddenColumns={columnMenu.hidden}
           items={[...chartItems, ...startItems]}
         />
       ) : started.length === 0 ? (
@@ -247,6 +252,7 @@ export default async function SeatingIndexPage({
           titleLabel="Event"
           testId="seating-index"
           columns={COLUMNS}
+          hiddenColumns={columnMenu.hidden}
           items={chartItems}
         />
       ) : (
@@ -286,6 +292,7 @@ export default async function SeatingIndexPage({
               headingLevel={3}
               testId="events-without-seating"
               columns={COLUMNS}
+              hiddenColumns={columnMenu.hidden}
               items={startItems}
             />
           ) : (

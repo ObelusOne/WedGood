@@ -29,9 +29,26 @@ function input(over: Partial<ReplyInput> = {}): ReplyInput {
     now,
     members: [],
     invitations: [
-      { id: "inv-open", deadline: "2027-05-10T23:59:59Z", expiresAt: "2027-06-01T00:00:00Z" },
-      { id: "inv-late", deadline: "2027-04-30T23:59:59Z", expiresAt: "2027-06-01T00:00:00Z" },
-      { id: "inv-expired", deadline: null, expiresAt: "2027-04-01T00:00:00Z" },
+      {
+        id: "inv-open",
+        deadline: "2027-05-10T23:59:59Z",
+        expiresAt: "2027-06-01T00:00:00Z",
+        issued: true,
+      },
+      {
+        id: "inv-late",
+        deadline: "2027-04-30T23:59:59Z",
+        expiresAt: "2027-06-01T00:00:00Z",
+        issued: true,
+      },
+      { id: "inv-expired", deadline: null, expiresAt: "2027-04-01T00:00:00Z", issued: true },
+      // Prepared, not sent (ADR-078), with a reply date already past.
+      {
+        id: "inv-unsent",
+        deadline: "2027-04-30T23:59:59Z",
+        expiresAt: "2027-06-01T00:00:00Z",
+        issued: false,
+      },
     ],
     mealOptions: [
       { id: "fish", name: "Fish", active: true },
@@ -96,7 +113,12 @@ describe("buildGuestReplies", () => {
     const r = buildGuestReplies(
       input({
         invitations: [
-          { id: "inv-open", deadline: now.toISOString(), expiresAt: "2027-06-01T00:00:00Z" },
+          {
+            id: "inv-open",
+            deadline: now.toISOString(),
+            expiresAt: "2027-06-01T00:00:00Z",
+            issued: true,
+          },
         ],
         members: [member("a")],
       }),
@@ -150,12 +172,55 @@ describe("filters and totals", () => {
     expect(replyTotals(ids, replies)).toEqual({
       yes: 3,
       waiting: 2,
+      not_sent: 0,
+      // Both waiting guests are on an open link.
+      late: 0,
       no: 1,
       not_invited: 1,
       no_meal: 1,
       // A tentative seat is not a confirmed seat.
       not_seated: 2,
     });
+  });
+
+  it("finds guests who didn't answer by the reply date or before the link ran out (GC-3)", () => {
+    const late = buildGuestReplies(
+      input({
+        members: [
+          member("open"),
+          member("pastDate", { invitationId: "inv-late" }),
+          member("expired", { invitationId: "inv-expired" }),
+          member("answeredLate", { invitationId: "inv-late", status: "declined" }),
+        ],
+      }),
+    );
+    const all = ["open", "pastDate", "expired", "answeredLate", "stranger"];
+    expect(all.filter((id) => matchesReply(late.byGuest.get(id), "late"))).toEqual([
+      "pastDate",
+      "expired",
+    ]);
+    expect(replyTotals(all, late)).toMatchObject({ waiting: 3, late: 2 });
+  });
+
+  it("a prepared invitation is not sent yet, and never late even past its reply date (ADR-078)", () => {
+    const r = buildGuestReplies(
+      input({
+        members: [
+          member("unsent", { invitationId: "inv-unsent" }),
+          member("waits", { invitationId: "inv-late" }),
+          member("answered", { invitationId: "inv-unsent", status: "accepted" }),
+        ],
+      }),
+    );
+    expect(r.byGuest.get("unsent")).toMatchObject({ answer: "not_sent", replyClosed: false });
+    expect(r.byGuest.get("answered")?.answer).toBe("yes");
+    expect(replyTotals(["unsent", "waits", "answered"], r)).toMatchObject({
+      waiting: 1,
+      not_sent: 1,
+      late: 1,
+      yes: 1,
+    });
+    expect(matchesReply(r.byGuest.get("unsent"), "late")).toBe(false);
   });
 
   it("filters guests and treats an empty filter as everyone", () => {
@@ -187,13 +252,14 @@ describe("answers across all events", () => {
     guestId: string,
     eventId: string,
     status: "accepted" | "declined" | "pending",
-    extra: { active?: boolean; isPlusOne?: boolean } = {},
+    extra: { active?: boolean; isPlusOne?: boolean; issued?: boolean } = {},
   ) => ({
     guestId,
     eventId,
     status,
     active: extra.active ?? true,
     isPlusOne: extra.isPlusOne ?? false,
+    issued: extra.issued ?? true,
   });
 
   const answers = buildGuestEventAnswers([
@@ -206,9 +272,19 @@ describe("answers across all events", () => {
     m("mixedNo", "reception", "pending"),
     m("revoked", "ceremony", "accepted", { active: false }),
     m("plusOne", "reception", "accepted", { isPlusOne: true }),
+    m("prepared", "ceremony", "pending", { issued: false }),
   ]);
-  const ids = ["both", "yesOnly", "declinedAll", "mixedNo", "revoked", "plusOne", "never"];
-  const who = (f: "yes" | "waiting" | "no" | "not_invited") =>
+  const ids = [
+    "both",
+    "yesOnly",
+    "declinedAll",
+    "mixedNo",
+    "revoked",
+    "plusOne",
+    "never",
+    "prepared",
+  ];
+  const who = (f: "yes" | "waiting" | "not_sent" | "no" | "not_invited") =>
     ids.filter((id) => matchesOverallReply(answers.get(id), f));
 
   it("ignores inactive responses and keeps one answer per event", () => {
@@ -225,14 +301,29 @@ describe("answers across all events", () => {
     expect(who("waiting")).toEqual(["both", "mixedNo"]);
   });
 
+  it("a prepared invitation is not sent yet, never waiting (ADR-078)", () => {
+    expect(answers.get("prepared")).toEqual([
+      { eventId: "ceremony", answer: "not_sent", isPlusOne: false },
+    ]);
+    expect(who("not_sent")).toEqual(["prepared"]);
+    expect(who("waiting")).not.toContain("prepared");
+    expect(who("no")).not.toContain("prepared");
+  });
+
   it("not attending means every invited event is a decline; not invited means none", () => {
     expect(who("no")).toEqual(["declinedAll"]);
     expect(who("not_invited")).toEqual(["revoked", "never"]);
   });
 
   it("an empty filter matches everyone, and totals follow the same rules", () => {
-    expect(ids.filter((id) => matchesOverallReply(answers.get(id), ""))).toHaveLength(7);
-    expect(overallReplyTotals(ids, answers)).toEqual({ yes: 3, waiting: 2, no: 1, not_invited: 2 });
+    expect(ids.filter((id) => matchesOverallReply(answers.get(id), ""))).toHaveLength(8);
+    expect(overallReplyTotals(ids, answers)).toEqual({
+      yes: 3,
+      waiting: 2,
+      not_sent: 1,
+      no: 1,
+      not_invited: 2,
+    });
   });
 
   it("throws on two active responses to one event", () => {

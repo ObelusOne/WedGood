@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   NAMES_REQUIRED,
   ONBOARDING_STEPS,
+  PLANNING_STAGES,
   STEP_FIELDS,
   describeCurrency,
   describeTimeZone,
   firstStepWithError,
+  planningStartLine,
+  planningStartPath,
+  readPlanningStage,
   restrictToStep,
   stepErrors,
 } from "./onboarding";
@@ -132,5 +136,50 @@ describe("describeCurrency", () => {
 
   it("returns an unnamed code as it is", () => {
     expect(describeCurrency("XYZ")).toBe("XYZ");
+  });
+});
+
+describe("the events and planning screens (EVT-3, PATH-2)", () => {
+  it("come after guests and budget and before the last screen", () => {
+    expect(ONBOARDING_STEPS).toEqual([
+      "names",
+      "date",
+      "place",
+      "plans",
+      "events",
+      "stage",
+      "finish",
+    ]);
+  });
+
+  it("own none of the wedding's fields, so a refused field never sends a person to them", () => {
+    expect(STEP_FIELDS.events).toEqual([]);
+    expect(STEP_FIELDS.stage).toEqual([]);
+    expect(stepErrors("events", {})).toEqual({});
+    expect(stepErrors("stage", { targetBudget: "lots" })).toEqual({});
+    expect(firstStepWithError({ timezone: "Choose a time zone from the list." })).toBe("finish");
+  });
+});
+
+describe("where are you in planning", () => {
+  it("reads a known answer, and anything else as not sure", () => {
+    for (const stage of PLANNING_STAGES) expect(readPlanningStage(stage)).toBe(stage);
+    expect(readPlanningStage(null)).toBe("unsure");
+    expect(readPlanningStage("")).toBe("unsure");
+    expect(readPlanningStage("https://example.test")).toBe("unsure");
+  });
+
+  it("leads to the guest list, the venue quick add or My team", () => {
+    expect(planningStartPath("starting")).toBe("guests");
+    expect(planningStartPath("unsure")).toBe("guests");
+    expect(planningStartPath("venue")).toBe("discover/venues?addVenue=1");
+    expect(planningStartPath("booked")).toBe("vendors");
+  });
+
+  it("says where Create leads, and not sure is the same as just starting", () => {
+    expect(planningStartLine("unsure")).toBe(planningStartLine("starting"));
+    expect(planningStartLine("starting")).toBe("Next, you'll start your guest list.");
+    expect(planningStartLine("venue")).toBe("Next, you'll add your venue.");
+    expect(planningStartLine("booked")).toMatch(/your team/);
   });
 });

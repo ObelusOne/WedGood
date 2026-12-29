@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { effectiveEventZone, validateEvent } from "@/domain/events/event";
+import { checkEventBatch, readEventBatch } from "@/domain/events/several";
 import { buildInvitationGroups } from "@/domain/events/invitation";
 import { endOfLocalDay } from "@/domain/timeline/zoned";
 import { ForbiddenError, requireCapability } from "@/server/auth/workspace-guard";
@@ -114,6 +115,68 @@ export async function saveEvent(_: EventActionState, form: FormData): Promise<Ev
   if (error) return failEvent(error, values);
   refresh(ids.data.workspaceId);
   return { status: "ok", message: `Added ${checked.event.name}.` };
+}
+
+/**
+ * "Add several events" (EVT-3): the Events page's suggestions and typed names, created together in
+ * one transaction by `create_events`, or not at all. The names already used are read here so the
+ * message can name the clash; the database refuses it either way.
+ */
+export async function addSeveralEvents(
+  _: EventActionState,
+  form: FormData,
+): Promise<EventActionState> {
+  const raw = form.get("events");
+  const values = { events: typeof raw === "string" ? raw : "" };
+  const ids = z
+    .object({ workspaceId: uuid, key: idemKey })
+    .safeParse({ workspaceId: form.get("workspaceId"), key: form.get("idempotencyKey") });
+  if (!ids.success) return fail("Reload the page and try again.", {}, values);
+  const denied = await authorize(ids.data.workspaceId);
+  if (denied) return denied;
+  const batch = readEventBatch(raw);
+  if (batch === null) return fail("Please check the events and try again.", {}, values);
+
+  const supabase = await createUserClient();
+  const { data: existing, error: readError } = await supabase
+    .from("events")
+    .select("name")
+    .eq("wedding_id", ids.data.workspaceId)
+    .limit(50);
+  if (readError) return fail(friendlyEventError(readError), {}, values);
+  const checked = checkEventBatch(batch, {
+    existing: (existing ?? []).map((e) => e.name),
+    requireOne: true,
+  });
+  if (!checked.ok) {
+    return fail(
+      checked.error,
+      checked.date ? { [`date:${checked.date}`]: checked.error } : {},
+      values,
+    );
+  }
+
+  const { error } = await supabase.rpc("create_events", {
+    p_wedding: ids.data.workspaceId,
+    p_events: checked.events,
+    p_idempotency_key: ids.data.key,
+  });
+  if (error) {
+    return fail(
+      error.code === "23505"
+        ? "These events may already be added, or one of the names is in use. Reload to see your events."
+        : friendlyEventError(error),
+      {},
+      values,
+    );
+  }
+  refresh(ids.data.workspaceId);
+  const [only, ...rest] = checked.events;
+  return {
+    status: "ok",
+    message:
+      only && rest.length === 0 ? `Added ${only.name}.` : `Added ${checked.events.length} events.`,
+  };
 }
 
 function failEvent(error: { code?: string }, values: Record<string, string>): EventActionState {
@@ -387,7 +450,7 @@ export async function removeEventGuest(
   if (error) {
     return fail(
       error.code === "55006"
-        ? "Revoke the shared multi-event link in Invitations and answers before removing this guest."
+        ? "Revoke the shared multi-event link in Invitations & replies before removing this guest."
         : friendlyEventError(error),
     );
   }

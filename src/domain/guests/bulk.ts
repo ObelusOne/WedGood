@@ -12,6 +12,7 @@
  */
 import type { RsvpStatus } from "./rsvp";
 import { GUEST_LIMITS, type AgeGroup } from "./import";
+import { PRIORITY_LABELS, isPriority, type Priority } from "./priority";
 
 /** The most guests one bulk change may touch. */
 export const GUEST_BULK_MAX = 500;
@@ -22,6 +23,11 @@ export type GuestBulkAction =
   /** A household by name (an unknown name creates it); null takes them out of their household. */
   | { type: "household"; name: string | null }
   | { type: "age"; age: AgeGroup | null }
+  /** A priority tier (ADR-073); null clears it. */
+  | { type: "priority"; priority: Priority | null }
+  /** One of the wedding's sides (ADR-077); null clears it. */
+  | { type: "side"; sideId: string | null }
+  | { type: "wedding_party"; inParty: boolean }
   | { type: "tag_add"; tag: string }
   | { type: "tag_remove"; tag: string }
   | { type: "remove" }
@@ -41,6 +47,14 @@ export type GuestBulkItem = {
   householdName: string | null;
   ageGroup: AgeGroup | null;
   tags: readonly string[];
+  /** Priority tier (ADR-073). Omitted reads as not set. */
+  priority?: Priority | null;
+  /** The guest's side (ADR-077). Omitted reads as none. */
+  sideId?: string | null;
+  /** In the wedding party (ADR-077). Omitted reads as no. */
+  weddingParty?: boolean;
+  /** The events whose guest list they are on, by event id: true with a link (ADR-075). */
+  onEvents?: Readonly<Record<string, boolean>> | undefined;
   /**
    * The guest's response to the chosen event: null when not invited to it, undefined when no event
    * is chosen. The status and meal also go to the database as what the person saw, so a reply that
@@ -71,6 +85,18 @@ export function parseGuestBulkAction(type: unknown, value: unknown): GuestBulkAc
     case "age":
       return text === "adult" || text === "child" || text === ""
         ? { type: "age", age: text === "" ? null : text }
+        : null;
+    case "priority":
+      return text === "" || isPriority(text)
+        ? { type: "priority", priority: text === "" ? null : text }
+        : null;
+    case "side":
+      return text === "" || /^[0-9a-f-]{36}$/i.test(text)
+        ? { type: "side", sideId: text === "" ? null : text.toLowerCase() }
+        : null;
+    case "wedding_party":
+      return text === "true" || text === "false"
+        ? { type: "wedding_party", inParty: text === "true" }
         : null;
     case "tag_add":
     case "tag_remove":
@@ -129,6 +155,18 @@ export function planGuestBulk(
         if (item.ageGroup === action.age) plan.unchanged.push(item);
         else plan.change.push(item);
         break;
+      case "priority":
+        if ((item.priority ?? null) === action.priority) plan.unchanged.push(item);
+        else plan.change.push(item);
+        break;
+      case "side":
+        if ((item.sideId ?? null) === action.sideId) plan.unchanged.push(item);
+        else plan.change.push(item);
+        break;
+      case "wedding_party":
+        if ((item.weddingParty ?? false) === action.inParty) plan.unchanged.push(item);
+        else plan.change.push(item);
+        break;
       case "tag_add": {
         const has = item.tags.some((t) => same(t, action.tag));
         if (has) plan.unchanged.push(item);
@@ -172,6 +210,7 @@ const STATUS_WORDS: Record<RsvpStatus, string> = {
 export function describeGuestBulkAction(
   action: GuestBulkAction,
   mealName: (id: string) => string = () => "the chosen meal",
+  sideName: (id: string) => string = () => "the chosen side",
 ): string {
   switch (action.type) {
     case "household":
@@ -182,6 +221,12 @@ export function describeGuestBulkAction(
         : action.age === "child"
           ? "Mark as children"
           : "Clear adult or child";
+    case "priority":
+      return action.priority ? `Set to ${PRIORITY_LABELS[action.priority]}` : "Clear the priority";
+    case "side":
+      return action.sideId ? `Set side to ${sideName(action.sideId)}` : "Clear the side";
+    case "wedding_party":
+      return action.inParty ? "Add to the wedding party" : "Take out of the wedding party";
     case "tag_add":
       return `Add the tag ${action.tag}`;
     case "tag_remove":
@@ -199,30 +244,44 @@ export function describeGuestBulkAction(
 
 const guests = (n: number) => `${n} ${n === 1 ? "guest" : "guests"}`;
 
+function doneSentence(action: GuestBulkAction, n: string): string {
+  switch (action.type) {
+    case "household":
+      return action.name ? `Moved ${n} to ${action.name}.` : `Took ${n} out of their household.`;
+    case "age":
+      return `Updated adult or child for ${n}.`;
+    case "priority":
+      return action.priority
+        ? `Set ${n} to ${PRIORITY_LABELS[action.priority]}.`
+        : `Cleared the priority for ${n}.`;
+    case "side":
+      return action.sideId ? `Set the side for ${n}.` : `Cleared the side for ${n}.`;
+    case "wedding_party":
+      return action.inParty
+        ? `Added ${n} to the wedding party.`
+        : `Took ${n} out of the wedding party.`;
+    case "tag_add":
+      return `Added the tag ${action.tag} to ${n}.`;
+    case "tag_remove":
+      return `Removed the tag ${action.tag} from ${n}.`;
+    case "remove":
+      return `Removed ${n} from the wedding.`;
+    case "reply":
+      return `Marked ${n} as ${STATUS_WORDS[action.status].toLowerCase()}.`;
+    case "meal":
+      return `Updated the meal for ${n}.`;
+  }
+}
+
 /** Result sentence: "Moved 4 guests to The Parkers. 1 already matched." */
 export function guestBulkResultMessage(
   action: GuestBulkAction,
   counts: { changed: number; unchanged: number; skipped: number },
 ): string {
-  const n = guests(counts.changed);
   const done =
     counts.changed === 0
       ? "Nothing needed changing."
-      : action.type === "household"
-        ? action.name
-          ? `Moved ${n} to ${action.name}.`
-          : `Took ${n} out of their household.`
-        : action.type === "age"
-          ? `Updated adult or child for ${n}.`
-          : action.type === "tag_add"
-            ? `Added the tag ${action.tag} to ${n}.`
-            : action.type === "tag_remove"
-              ? `Removed the tag ${action.tag} from ${n}.`
-              : action.type === "remove"
-                ? `Removed ${n} from the wedding.`
-                : action.type === "reply"
-                  ? `Marked ${n} as ${STATUS_WORDS[action.status].toLowerCase()}.`
-                  : `Updated the meal for ${n}.`;
+      : doneSentence(action, guests(counts.changed));
   const extras = [
     counts.unchanged > 0 ? `${counts.unchanged} already matched` : null,
     counts.skipped > 0 ? `${counts.skipped} skipped` : null,

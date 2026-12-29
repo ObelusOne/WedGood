@@ -5,7 +5,13 @@ export type PlanningFitTargets = {
   regions?: string | undefined;
   /** The longest airport trip the couple wants guests to face, in minutes. */
   airportMinutes?: number | undefined;
+  /**
+   * The headcount venues are checked against: the guest target, or the guest list of the largest
+   * event held at the venue (ADR-076). `eventListName` says it is the latter.
+   */
   targetGuestCount: number | null;
+  /** The event whose guest list `targetGuestCount` counts, so the check names it. */
+  eventListName?: string | undefined;
   targetBudgetMinor: number | null;
   baseCurrency: string;
 };
@@ -43,6 +49,12 @@ export function planningFit(candidate: FilterableCandidate, targets: PlanningFit
     });
   }
   const guestTarget = targets.targetGuestCount;
+  const eventList = targets.eventListName;
+  // What the headcount is called in a reason: the guest target, or the event's list and its count.
+  const against =
+    eventList !== undefined
+      ? `the guest list for ${eventList}: ${guestTarget} ${guestTarget === 1 ? "guest" : "guests"}`
+      : `a target of ${guestTarget}`;
   // The lower of the seats and the most guests allowed (ADR-036 amendment, 2026-12-18).
   const { limit: capacity, source } = guestLimit(candidate);
   const capacityShort =
@@ -59,8 +71,10 @@ export function planningFit(candidate: FilterableCandidate, targets: PlanningFit
         capacity === null
           ? "No seated capacity or guest limit entered"
           : source === "max"
-            ? `Allows up to ${capacity} guests against a target of ${guestTarget}`
-            : `${capacity} seats against a target of ${guestTarget} guests`,
+            ? `Allows up to ${capacity} guests against ${against}`
+            : eventList !== undefined
+              ? `${capacity} seats against ${against}`
+              : `${capacity} seats against a target of ${guestTarget} guests`,
     });
   }
   const airportLimit = targets.airportMinutes;
@@ -101,11 +115,18 @@ export function planningFit(candidate: FilterableCandidate, targets: PlanningFit
     checks,
     known,
     capacityShort,
+    /** What the headcount is, for the words that name a shortfall. */
+    headcountSource: eventList !== undefined ? ("event" as const) : ("target" as const),
     score: known === 0 || capacityShort ? null : Math.round((100 * matches) / known),
   };
 }
 
 export type PlanningFit = ReturnType<typeof planningFit>;
+
+/** The short warning for a venue that holds fewer than the headcount, naming what it was checked against. */
+export function capacityShortLabel(fit: Pick<PlanningFit, "headcountSource">): string {
+  return fit.headcountSource === "event" ? "Below event's list" : "Below guest target";
+}
 
 /**
  * The fit in one line: how many checks it meets out of all of them, and how many aren't known yet.
@@ -115,7 +136,7 @@ export type PlanningFit = ReturnType<typeof planningFit>;
 export function fitSummary(fit: PlanningFit): string | null {
   const total = fit.checks.length;
   if (total === 0) return null;
-  if (fit.capacityShort) return "Below guest target";
+  if (fit.capacityShort) return capacityShortLabel(fit);
   if (fit.known === 0) return "Fit not known yet";
   const met = fit.checks.filter(({ state }) => state === "match").length;
   const unknown = total - fit.known;

@@ -68,6 +68,8 @@ type RowInvitation = {
   version: number;
   label: string;
   shared: boolean;
+  /** Its link has been made (ADR-078). False: prepared, not sent yet. */
+  issued: boolean;
   state: InvitationState;
   /** Also covered by a live link for all events. */
   inAllEventsLink: boolean;
@@ -135,17 +137,21 @@ function NewLinkForm({
         }}
       />
       <p className="text-body-md">
-        {invitation.shared
-          ? "The link you shared stops working as soon as you make a new one, so share the new link with them."
-          : "A link is shown only once, when it is made. Make a new one to copy it now. Any earlier link stops working."}
+        {!invitation.issued
+          ? "This invitation hasn't been sent. Making its link sends nothing: you copy it and share it yourself. It's shown only once, when it's made."
+          : invitation.shared
+            ? "The link you shared stops working as soon as you make a new one, so share the new link with them."
+            : "A link is shown only once, when it is made. Make a new one to copy it now. Any earlier link stops working."}
       </p>
       <p className="text-body-sm text-ink-muted">
-        It works until the same date as before and keeps their answers.
+        {invitation.issued
+          ? "It works until the same date as before and keeps their answers."
+          : "It works until the end date chosen when the invitation was prepared."}
       </p>
       <Feedback state={state} />
       <div className="flex flex-wrap gap-3">
         <Button type="submit" disabled={pending}>
-          {pending ? "Making…" : "Make a new link"}
+          {pending ? "Making…" : invitation.issued ? "Make a new link" : "Make its link"}
         </Button>
         <Button type="button" variant="outline" onClick={close}>
           Cancel
@@ -216,14 +222,20 @@ export function InvitationRowActions({
   meals: readonly { id: string; name: string }[];
 }) {
   const [open, setOpen] = useState<"answer" | "link" | "revoke" | "unshare" | null>(null);
-  const can = invitationCommands(invitation.state, invitation.shared);
+  const can = invitationCommands(invitation.state, invitation.shared, invitation.issued);
   const closed = () => setOpen(null);
   const first: ActionCommand[] = [
     ...(can.changeAnswer && people.length > 0
       ? [{ key: "answer", label: "Change an answer", onSelect: () => setOpen("answer") }]
       : []),
     ...(can.newLink
-      ? [{ key: "link", label: "Make a new link", onSelect: () => setOpen("link") }]
+      ? [
+          {
+            key: "link",
+            label: invitation.issued ? "Make a new link" : "Make its link",
+            onSelect: () => setOpen("link"),
+          },
+        ]
       : []),
     ...(can.markNotShared
       ? [{ key: "unshare", label: "Mark as not shared", onSelect: () => setOpen("unshare") }]

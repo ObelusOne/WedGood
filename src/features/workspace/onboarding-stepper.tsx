@@ -15,17 +15,29 @@ import { StepHeading } from "@/components/ui/stepper";
 import { TextField } from "@/components/ui/text-field";
 import { useTrayActionState } from "@/components/ui/tray";
 import {
+  checkEventBatch,
+  pickedEvents,
+  startingPicks,
+  type EventPick,
+} from "@/domain/events/several";
+import {
   describeCurrency,
   describeTimeZone,
   firstStepWithError,
   ONBOARDING_STEPS,
+  PLANNING_STAGES,
+  PLANNING_STAGE_LABELS,
+  planningStartLine,
+  readPlanningStage,
   restrictToStep,
   stepErrors,
   type OnboardingErrors,
   type OnboardingStep,
   type OnboardingValues,
+  type PlanningStage,
 } from "@/domain/wedding/onboarding";
 import { SUPPORTED_CURRENCIES, isValidTimeZone } from "@/domain/wedding/settings";
+import { EventPicker } from "@/features/events/event-picker";
 import type { SettingsFormState } from "@/server/workspace/actions";
 
 type Action = (state: SettingsFormState, form: FormData) => Promise<SettingsFormState>;
@@ -42,11 +54,13 @@ function readDeviceZone(): string {
 const noDeviceZone = (): null => null;
 
 /**
- * Creating a wedding, one question at a time (RF-05A): names, the date, the place, then guests and
- * budget, then a closing line that confirms the time zone and currency. The questions after the
- * names can all be skipped with "Not sure yet", and an unknown stays unknown: it is sent blank, never
- * as zero. Nothing is created until the last screen, in one request that carries the page's
- * idempotency key, so trying again after a lost response returns the same wedding.
+ * Creating a wedding, one question at a time (RF-05A): names, the date, the place, guests and
+ * budget, what they're hosting (EVT-3), where they are in planning (PATH-2), then a closing line
+ * that confirms the time zone and currency and says where Create leads. The questions after the
+ * names can all be skipped, and an unknown stays unknown: it is sent blank, never as zero. Nothing
+ * is created until the last screen, in one request that carries the page's idempotency key and the
+ * events, so trying again after a lost response returns the same wedding with one set of events.
+ * The planning answer only picks the first page; it is never stored.
  *
  * The answers live here, and every one of them is also sent as a hidden field, so a screen that is
  * not showing still reaches the server. The screen's own inputs carry no `name` for that reason.
@@ -78,6 +92,9 @@ export function OnboardingStepper({
     baseCurrency: "USD",
   });
   const [errors, setErrors] = useState<OnboardingErrors>({});
+  const [picks, setPicks] = useState<EventPick[]>(() => startingPicks());
+  const [eventsError, setEventsError] = useState<string | undefined>();
+  const [stage, setStage] = useState<PlanningStage | "">("");
   const [focusKey, setFocusKey] = useState(0);
   const [changing, setChanging] = useState(false);
 
@@ -88,6 +105,7 @@ export function OnboardingStepper({
   const mustChoose = device !== null && !deviceUsable && !values.timezone;
   const showPickers = changing || mustChoose;
   const all: OnboardingValues = { ...values, timezone };
+  const events = pickedEvents(picks);
 
   // A refused create sends the person back to the screen that holds the problem.
   const [seen, setSeen] = useState(state);
@@ -99,6 +117,10 @@ export function OnboardingStepper({
         setStep(target);
         setErrors(restrictToStep(target, state.fieldErrors));
         if (target === "finish") setChanging(true);
+      } else if (state.eventsError) {
+        setStep("events");
+        setEventsError(state.eventsError);
+        setFocusKey((n) => n + 1);
       }
     }
   }
@@ -125,10 +147,18 @@ export function OnboardingStepper({
   function go(next: OnboardingStep) {
     setStep(next);
     setErrors({});
+    setEventsError(undefined);
     setFocusKey((n) => n + 1);
   }
 
   function forward() {
+    if (step === "events") {
+      const checked = checkEventBatch(events);
+      if (!checked.ok) {
+        setEventsError(checked.error);
+        return;
+      }
+    }
     const found = stepErrors(step, all);
     if (Object.keys(found).length > 0) {
       setErrors(found);
@@ -150,6 +180,12 @@ export function OnboardingStepper({
     if (next) go(next);
   }
 
+  /** "Not sure yet" on the events screen: none is created; typed names stay as chips, turned off. */
+  function skipEvents() {
+    setPicks((prev) => prev.map((p) => ({ ...p, on: false })));
+    skip();
+  }
+
   function back() {
     const previous = ONBOARDING_STEPS[ONBOARDING_STEPS.indexOf(step) - 1];
     if (previous) go(previous);
@@ -163,7 +199,9 @@ export function OnboardingStepper({
     forward();
   }
 
-  const failure = state.status === "error" && !firstStepWithError(state.fieldErrors);
+  const failure =
+    state.status === "error" && !firstStepWithError(state.fieldErrors) && !state.eventsError;
+  const chosenStage = readPlanningStage(stage);
 
   return (
     <form action={formAction} noValidate onKeyDown={onKeyDown} className="space-y-6">
@@ -182,6 +220,8 @@ export function OnboardingStepper({
         <input key={field} type="hidden" name={field} value={values[field] ?? ""} />
       ))}
       <input type="hidden" name="timezone" value={timezone} />
+      <input type="hidden" name="events" value={JSON.stringify(events)} />
+      <input type="hidden" name="stage" value={stage} />
 
       <fieldset disabled={pending} className="m-0 min-w-0 space-y-6 border-0 p-0">
         {step === "names" && (
@@ -280,6 +320,63 @@ export function OnboardingStepper({
           </Screen>
         )}
 
+        {step === "events" && (
+          <Screen>
+            <StepHeading
+              title="What are you hosting?"
+              prompt="Choose each event you're planning, or add your own. Dates can wait."
+              focusKey={focusKey}
+            />
+            <EventPicker
+              picks={picks}
+              onChange={(next) => {
+                setPicks(next);
+                setEventsError(undefined);
+              }}
+              error={eventsError}
+            />
+            <Buttons onContinue={forward} onBack={back} onSkip={skipEvents} />
+          </Screen>
+        )}
+
+        {step === "stage" && (
+          <Screen>
+            <StepHeading
+              title="Where are you in planning?"
+              prompt="We'll start you in the right place. Everything else stays open."
+              focusKey={focusKey}
+            />
+            <fieldset className="mx-0 min-w-0 space-y-2 border-0 p-0">
+              <legend className="sr-only">Where are you in planning?</legend>
+              {PLANNING_STAGES.map((option) => (
+                <label
+                  key={option}
+                  className="flex min-h-11 cursor-pointer items-start gap-3 rounded-control border border-border-control bg-surface p-3 has-checked:border-action-primary has-checked:bg-selected-subtle has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
+                >
+                  <input
+                    type="radio"
+                    // Grouped for the arrow keys; the answer is sent by the hidden "stage" field.
+                    name="stage-choice"
+                    value={option}
+                    checked={stage === option}
+                    onChange={() => setStage(option)}
+                    className="mt-0.5 size-5 shrink-0 accent-action-secondary"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-body-md font-semibold">
+                      {PLANNING_STAGE_LABELS[option].label}
+                    </span>
+                    <span className="block text-body-sm text-ink-muted">
+                      {PLANNING_STAGE_LABELS[option].detail}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            <Buttons onContinue={forward} onBack={back} />
+          </Screen>
+        )}
+
         {step === "finish" && (
           <Screen>
             <StepHeading
@@ -287,6 +384,11 @@ export function OnboardingStepper({
               prompt="You can add or change anything later in Settings."
               focusKey={focusKey}
             />
+            {events.length > 0 && (
+              <p className="text-body-lg wrap-anywhere" data-testid="events-summary">
+                Your events: {events.map((e) => e.name).join(", ")}
+              </p>
+            )}
             {timezone && (
               <p
                 className="flex flex-wrap items-center gap-x-2 text-body-lg"
@@ -356,6 +458,9 @@ export function OnboardingStepper({
                 )}
               </div>
             )}
+            <p className="text-body-md text-ink-muted" data-testid="start-line">
+              {planningStartLine(chosenStage)}
+            </p>
             <div aria-live="polite" className="min-h-6">
               {failure && state.status === "error" && (
                 <p role="alert" className="text-body-md text-danger">

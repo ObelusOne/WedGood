@@ -98,13 +98,19 @@ export async function bulkUpdateGuests(_: GuestBulkState, form: FormData): Promi
       ? action.name
       : action.type === "age"
         ? action.age
-        : action.type === "tag_add" || action.type === "tag_remove"
-          ? action.tag
-          : action.type === "reply"
-            ? action.status
-            : action.type === "meal"
-              ? action.mealOptionId
-              : null;
+        : action.type === "priority"
+          ? action.priority
+          : action.type === "side"
+            ? action.sideId
+            : action.type === "wedding_party"
+              ? String(action.inParty)
+              : action.type === "tag_add" || action.type === "tag_remove"
+                ? action.tag
+                : action.type === "reply"
+                  ? action.status
+                  : action.type === "meal"
+                    ? action.mealOptionId
+                    : null;
   const supabase = await createUserClient();
   const { data, error } = await supabase.rpc("bulk_update_guests", {
     p_wedding: workspaceId,

@@ -42,6 +42,8 @@ export type InvitationRecord = {
   deliveryMarkedAt: string | null;
   /** The party link (UX-06) this invitation was grouped into, live or not. */
   partyId: string | null;
+  /** Its link has been made (ADR-078). False: prepared, not sent yet; nobody can open it. */
+  issued: boolean;
   version: number;
 };
 export type MemberRecord = {
@@ -80,6 +82,8 @@ export type PartyRecord = {
   label: string;
   expiresAt: string;
   revokedAt: string | null;
+  /** Its link has been made (ADR-078). */
+  issued: boolean;
   version: number;
 };
 export type EventData = {
@@ -170,7 +174,7 @@ export async function loadEventData(workspaceId: string): Promise<EventData> {
     supabase
       .from("invitations")
       .select(
-        "id, event_id, household_id, label, plus_one_quota, plus_ones_used, deadline, expires_at, revoked_at, last_responded_at, delivery_status, delivery_marked_at, party_id, version",
+        "id, event_id, household_id, label, plus_one_quota, plus_ones_used, deadline, expires_at, revoked_at, last_responded_at, delivery_status, delivery_marked_at, party_id, issued_at, version",
       )
       .eq("wedding_id", workspaceId)
       .order("label")
@@ -184,7 +188,7 @@ export async function loadEventData(workspaceId: string): Promise<EventData> {
       .limit(5000),
     supabase
       .from("invitation_parties")
-      .select("id, household_id, label, expires_at, revoked_at, version")
+      .select("id, household_id, label, expires_at, revoked_at, issued_at, version")
       .eq("wedding_id", workspaceId)
       .order("created_at")
       .limit(2500),
@@ -215,6 +219,7 @@ export async function loadEventData(workspaceId: string): Promise<EventData> {
       deliveryStatus: i.delivery_status === "shared_manually" ? "shared_manually" : "not_sent",
       deliveryMarkedAt: i.delivery_marked_at,
       partyId: i.party_id,
+      issued: i.issued_at !== null,
       version: i.version,
     })),
     members: members.data.map((m) => ({
@@ -233,6 +238,7 @@ export async function loadEventData(workspaceId: string): Promise<EventData> {
       label: p.label,
       expiresAt: p.expires_at,
       revokedAt: p.revoked_at,
+      issued: p.issued_at !== null,
       version: p.version,
     })),
   };

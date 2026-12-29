@@ -24,6 +24,7 @@ import {
 } from "@/domain/candidates/side-by-side";
 import { formatMinor } from "@/domain/money/money";
 import { guestLimit } from "@/domain/venues/capacity";
+import { listFitSentence, venueListGroups } from "@/domain/venues/headcount";
 import { plainNote } from "@/domain/notes/rich-notes";
 import { stageLabel, stageTone } from "@/domain/proposals/stages";
 import {
@@ -35,7 +36,8 @@ import {
 } from "@/domain/venues/scorecard";
 import { shortDate } from "@/features/plan/format";
 import { cn } from "@/lib/cn";
-import { requireWorkspace } from "@/server/auth/workspace-guard";
+import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
+import { loadVenueGuestContext } from "@/server/guests/venue-headcount";
 import { loadCandidates, type CandidateRecord } from "@/server/candidates/queries";
 import { unscannedDownloadsAllowed } from "@/server/supabase/admin";
 import { loadWeddingSettings } from "@/server/workspace/queries";
@@ -136,6 +138,18 @@ export async function SideBySide({
   const currency = settings.baseCurrency;
   const weights = settings.venueScoreWeights;
   const target = settings.targetGuestCount;
+  // A comparison puts every venue on the same footing, so each is checked against the guest target
+  // here, never one venue against its own event's list (ADR-076). Each event's list and each
+  // priority level are shown against every venue for members who manage guests. The target also
+  // prices per-guest costs.
+  const guestContext =
+    kind === "venue"
+      ? await loadVenueGuestContext(access.wedding.id, {
+          target,
+          canManageGuests: hasCapability(access, "guests.manage"),
+        })
+      : null;
+  const heads = target !== null && target > 0 ? target : null;
   const targets = fitTargets(settings);
   const photoPreviews = unscannedDownloadsAllowed();
   const ranks = rankVenues(
@@ -502,23 +516,63 @@ export async function SideBySide({
   /** A figure with its shortfall against the guest target, when it falls short. */
   const capacityCell = (value: number | null, note?: string): Cell => {
     if (value === null) return muted("Not entered");
-    const short = target !== null && target > 0 && value < target;
+    const short = heads !== null && heads > 0 && value < heads;
     return {
       node: (
         <>
           <span className="tabular-nums">{value} guests</span>
-          {short && warning(`${target - value} short of your target`)}
+          {short && warning(`${heads - value} short of your target`)}
           {note && warning(note)}
         </>
       ),
-      text: [String(value), short && `${target - value} short`, note].filter(Boolean).join(" "),
+      text: [String(value), short && `${heads - value} short`, note].filter(Boolean).join(" "),
     };
   };
+  /** Each event's list and priority level against each venue's limit (ADR-076). Guest managers only. */
+  const groupsFor = (c: (typeof picks)[number]) =>
+    guestContext ? venueListGroups(c, guestContext) : { events: [], levels: [] };
+  const listsRow: Row | null =
+    guestContext &&
+    picks.some((c) => {
+      const g = groupsFor(c);
+      return g.events.length + g.levels.length > 0;
+    })
+      ? {
+          key: "lists",
+          label: "Your guest lists",
+          hint: "Each event's list, then your whole list by priority, against the lower of the seats and the most guests allowed.",
+          cells: picks.map((c) => {
+            const { events, levels } = groupsFor(c);
+            const fits = [...events, ...levels.map((l) => ({ ...l, here: false }))];
+            return {
+              node: (
+                <ul className="space-y-1" data-testid="list-fits">
+                  {fits.map((f) => (
+                    <li key={f.key}>
+                      <span className="font-semibold">{f.name}</span>
+                      {f.here && <span className="text-ink-muted"> (held here)</span>}
+                      <span
+                        className={cn(
+                          "block text-body-sm",
+                          f.fit.state === "short" ? "text-status-danger-fg" : "text-ink-muted",
+                        )}
+                      >
+                        {f.guests} · {listFitSentence(f.fit)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ),
+              text: fits.map((f) => `${f.name} ${f.guests} ${listFitSentence(f.fit)}`).join("; "),
+            };
+          }),
+        }
+      : null;
   const capacity: Row[] = [
     {
       key: "seated",
       label: "Seated dinner",
-      ...(target !== null && target > 0 && { hint: `Your guest target is ${target}.` }),
+      ...(heads !== null && { hint: `Your guest target is ${heads}.` }),
       cells: picks.map((c) => {
         // Seats above the venue's own guest limit can't all be used (ADR-036 amendment).
         const { conflict } = guestLimit(c);
@@ -546,6 +600,7 @@ export async function SideBySide({
       label: "Most guests allowed",
       cells: picks.map((c) => capacityCell(c.maxGuests)),
     },
+    ...(listsRow ? [listsRow] : []),
   ];
 
   const scored = picks.map((c) => ({ c, score: weightedScore(c.scores, weights) }));

@@ -12,10 +12,11 @@ describe("guest list return path", () => {
         event: "e1",
         reply: "no_meal",
         add: "1",
+        priority: "must",
         sort: "meal",
         dir: "desc",
       }),
-    ).toBe("q=ada&event=e1&reply=no_meal&layout=table&sort=meal&dir=desc");
+    ).toBe("q=ada&event=e1&reply=no_meal&priority=must&layout=table&sort=meal&dir=desc");
   });
 
   it("drops empty, repeated and overlong values", () => {

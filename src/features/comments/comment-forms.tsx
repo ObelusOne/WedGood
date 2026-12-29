@@ -1,13 +1,16 @@
 "use client";
 
+import { Pin } from "lucide-react";
 import { RichNoteField } from "@/components/ui/rich-note-field";
-import { useActionState, useState } from "react";
+import { useActionState, useState, useTransition, type ReactNode } from "react";
+import { ActionMenu, type ActionCommand } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { MAX_COMMENT_LENGTH, type CommentKind } from "@/domain/comments/comment";
 import {
   addComment,
   deleteComment,
   editComment,
+  setCommentPinned,
   type CommentActionState,
 } from "@/server/comments/actions";
 
@@ -84,17 +87,27 @@ export function AddCommentForm({
 }
 
 export function CommentActions({
+  header,
+  children,
   workspaceId,
   commentId,
   version,
   body,
+  pinned,
+  noun = "comment",
   canEdit,
   canDelete,
 }: {
+  /** The author and date line; the menu sits at its right. */
+  header: ReactNode;
+  /** The note's text, shown under the header. */
+  children: ReactNode;
   workspaceId: string;
   commentId: string;
   version: number;
   body: string;
+  pinned: boolean;
+  noun?: "comment" | "note";
   canEdit: boolean;
   canDelete: boolean;
 }) {
@@ -108,59 +121,102 @@ export function CommentActions({
     idle,
   );
   const [delState, delAction, deleting] = useActionState(deleteComment, idle);
+  const [pinState, pinAction] = useActionState(setCommentPinned, idle);
+  const [, startPin] = useTransition();
+
+  const edit: ActionCommand[] = canEdit
+    ? [{ key: "edit", label: `Edit ${noun}`, onSelect: () => setMode("edit") }]
+    : [];
+  const pin: ActionCommand = {
+    key: "pin",
+    label: pinned ? `Unpin ${noun}` : `Pin ${noun}`,
+    onSelect: () => {
+      const form = new FormData();
+      form.set("workspaceId", workspaceId);
+      form.set("commentId", commentId);
+      form.set("pinned", String(!pinned));
+      startPin(() => pinAction(form));
+    },
+  };
+  const remove: ActionCommand[] = canDelete
+    ? [
+        {
+          key: "delete",
+          label: `Delete ${noun}`,
+          tone: "danger",
+          onSelect: () => setMode("confirm"),
+        },
+      ]
+    : [];
+
+  // The author and date line, with the menu at its right.
+  const top = (
+    <div className="flex items-start justify-between gap-2">
+      {header}
+      {mode === "idle" && (
+        <div className="-mt-3 -mr-3 flex shrink-0 items-center gap-1">
+          {pinned && (
+            <span className="inline-flex items-center gap-1 text-label-lg text-ink-muted">
+              <Pin aria-hidden="true" className="size-3.5 text-accent-gold" /> Pinned
+            </span>
+          )}
+          <ActionMenu name={`this ${noun}`} groups={[[...edit, pin], remove]} />
+        </div>
+      )}
+    </div>
+  );
 
   if (mode === "edit") {
     return (
-      <form action={editAction} className="space-y-3" noValidate>
-        <Hidden values={{ workspaceId, commentId, version }} />
-        <RichNoteField
-          label="Edit your comment"
-          name="body"
-          required
-          maxLength={MAX_COMMENT_LENGTH}
-          defaultValue={editState.status === "error" ? editState.body : body}
-        />
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" size="sm" disabled={editing}>
-            {editing ? "Saving…" : "Save"}
-          </Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => setMode("idle")}>
-            Cancel
-          </Button>
-        </div>
-        <Feedback state={editState} />
-      </form>
-    );
-  }
-  if (mode === "confirm") {
-    return (
-      <form action={delAction} className="space-y-2">
-        <Hidden values={{ workspaceId, commentId }} />
-        <p className="text-body-md">Delete this comment? This can&apos;t be undone.</p>
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" size="sm" disabled={deleting}>
-            {deleting ? "Deleting…" : "Yes, delete"}
-          </Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => setMode("idle")}>
-            Keep
-          </Button>
-        </div>
-        <Feedback state={delState} />
-      </form>
+      <>
+        {top}
+        <form action={editAction} className="space-y-3" noValidate>
+          <Hidden values={{ workspaceId, commentId, version }} />
+          <RichNoteField
+            label={`Edit your ${noun}`}
+            name="body"
+            required
+            maxLength={MAX_COMMENT_LENGTH}
+            defaultValue={editState.status === "error" ? editState.body : body}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm" disabled={editing}>
+              {editing ? "Saving…" : "Save"}
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setMode("idle")}>
+              Cancel
+            </Button>
+          </div>
+          <Feedback state={editState} />
+        </form>
+      </>
     );
   }
   return (
-    <div className="flex flex-wrap gap-2">
-      {canEdit && (
-        <Button type="button" size="sm" variant="outline" onClick={() => setMode("edit")}>
-          Edit
-        </Button>
+    <>
+      {top}
+      {children}
+      {mode === "confirm" ? (
+        <form action={delAction} className="space-y-2">
+          <Hidden values={{ workspaceId, commentId }} />
+          <p className="text-body-md">Delete this {noun}? This can&apos;t be undone.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm" disabled={deleting}>
+              {deleting ? "Deleting…" : "Yes, delete"}
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setMode("idle")}>
+              Keep
+            </Button>
+          </div>
+          <Feedback state={delState} />
+        </form>
+      ) : (
+        pinState.status === "error" && (
+          <p role="alert" className="text-body-md text-danger">
+            {pinState.message}
+          </p>
+        )
       )}
-      {canDelete && (
-        <Button type="button" size="sm" variant="outline" onClick={() => setMode("confirm")}>
-          Delete
-        </Button>
-      )}
-    </div>
+    </>
   );
 }

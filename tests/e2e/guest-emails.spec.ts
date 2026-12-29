@@ -147,11 +147,15 @@ test("the owner prepares, reads and approves one email; nothing is claimed as de
   await signIn(page, owner);
 
   await page.goto(`/app/${wedding}/guests/overview`);
+  // Guest emails are each event's Emails section on Invitations & replies (GC-4).
   await page
     .getByRole("navigation", { name: "Workspace" })
-    .getByRole("link", { name: "Guest emails" })
+    .getByRole("link", { name: "Invitations & replies" })
     .click();
-  await expect(page.getByRole("heading", { level: 1, name: "Guest emails" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Invitations & replies" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { level: 3, name: "Emails" })).toBeVisible();
   await expect(page.getByTestId("guest-mail-status")).toContainText("Test mode");
 
   await page.getByRole("button", { name: "Prepare confirmations for Reception" }).click();
@@ -161,7 +165,7 @@ test("the owner prepares, reads and approves one email; nothing is claimed as de
   // Preparing again adds nothing.
   await page.getByRole("button", { name: "Prepare confirmations for Reception" }).click();
   await expect(page.getByText(/No new confirmations/)).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "To review (3)" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 4, name: "To review (3)" })).toBeVisible();
 
   const ada = page.getByRole("listitem").filter({ hasText: "Reply confirmation to Ada Example" });
   await ada.getByText("Read the email").click();
@@ -178,11 +182,14 @@ test("the owner prepares, reads and approves one email; nothing is claimed as de
     page.getByText("Captured by the local test sink. It was not delivered to anyone."),
   ).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("heading", { level: 2, name: "To review (2)" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 4, name: "To review (2)" })).toBeVisible();
   const history = page.getByRole("region", { name: /Sent and discarded/ });
   await expect(history.getByText("Captured locally")).toBeVisible();
   await expect(history).toContainText("not delivered");
-  await expect(page.getByRole("main")).not.toContainText(/delivered to Ada|was delivered/i);
+  // The emails never claim delivery. (The page's Links note says "not that it was delivered or read".)
+  await expect(page.getByRole("region", { name: "Emails", exact: true })).not.toContainText(
+    /delivered to Ada|was delivered/i,
+  );
 
   await page
     .getByRole("listitem")
@@ -215,6 +222,71 @@ test("the owner prepares, reads and approves one email; nothing is claimed as de
   }
   const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
   expect(scan.violations).toEqual([]);
+});
+
+test("a reminder gets its own reply link when sent, which can be stopped (GC-5)", async ({
+  page,
+}) => {
+  const { owner, wedding, household } = await setup("mail-link");
+  await replyAsGuest(page, household);
+  await page.context().clearCookies();
+  await signIn(page, owner);
+  await page.goto(`/app/${wedding}/guests/invitations#emails`);
+  const emails = page.getByRole("region", { name: "Emails", exact: true });
+  await emails.getByRole("button", { name: "Prepare reminders for Reception" }).click();
+  await expect(page.getByText(/Prepared 1 reminder to review/)).toBeVisible();
+
+  // Under review the email shows where the link goes, never a link.
+  const cy = emails.getByRole("listitem").filter({ hasText: "Reply reminder to Cy Example" });
+  await cy.getByText("Read the email").click();
+  await expect(cy).toContainText("using this link:");
+  await expect(cy).toContainText("A new reply link is added when this is sent.");
+  await expect(cy).not.toContainText(/\/rsvp\/|https?:/);
+
+  await cy.getByRole("button", { name: "Approve and send to Cy Example" }).click();
+  await expect(
+    page.getByText("Captured by the local test sink. It was not delivered to anyone."),
+  ).toBeVisible();
+  await page.reload();
+  const sent = page
+    .getByRole("region", { name: /Sent and discarded/ })
+    .getByRole("listitem")
+    .filter({ hasText: "Reply reminder to Cy Example" });
+  await expect(sent.getByTestId("reply-link-state")).toContainText(
+    "Its reply link opens their replies until",
+  );
+  await expect(sent).not.toContainText(/\/rsvp\//);
+  const [row] = await withSuperuser(
+    async (db) =>
+      (
+        await db.query(
+          "select l.revoked_at, m.body from public.reminder_links l join public.guest_messages m on m.id = l.message_id where l.wedding_id = $1",
+          [wedding],
+        )
+      ).rows as { revoked_at: Date | null; body: string }[],
+  );
+  expect(row!.revoked_at).toBeNull();
+  expect(row!.body).not.toMatch(/\/rsvp\//); // the stored text keeps the placeholder
+
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(overflow, `no sideways scroll at ${width}px`).toBe(false);
+  }
+  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
+  expect(scan.violations).toEqual([]);
+
+  await sent.getByRole("button", { name: "Stop this link: the reminder to Cy Example" }).click();
+  const tray = page.getByRole("dialog", { name: "Stop the link in the reminder to Cy Example?" });
+  await expect(tray).toContainText("The link in their invitation still works.");
+  await tray.getByRole("button", { name: "Stop the link" }).click();
+  await expect(tray).toBeHidden();
+  await expect(sent.getByTestId("reply-link-state")).toContainText(
+    "Its reply link no longer works: stopped by you.",
+  );
+  await expect(sent.getByRole("button", { name: /Stop this link/ })).toHaveCount(0);
 });
 
 test("a partner can prepare and read emails but cannot approve sending", async ({ page }) => {

@@ -1,11 +1,15 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
+import type { GuestEventsInput } from "@/domain/guests/event-lists";
+import { splitTags } from "@/domain/guests/import";
+import { GuestEventsField, useGuestEvents } from "./guest-events-section";
+import { TagsField } from "./tags-field";
 import { HouseholdPicker, guardHouseholdEditor } from "./household-picker";
 import { RemovalPreview } from "./removal-preview";
 import { NoteField } from "@/components/ui/note-field";
 import { SegmentedField } from "@/components/ui/segmented-field";
-import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ImpactPreview, type ImpactItem } from "@/components/ui/impact-preview";
 import { RemoveRecordButton } from "@/components/ui/remove-record-button";
@@ -19,6 +23,8 @@ import { cn } from "@/lib/cn";
 import { useToast } from "@/components/ui/toast";
 import { TextAreaField } from "@/components/ui/text-area-field";
 import { TextField } from "@/components/ui/text-field";
+import { SelectField } from "@/components/ui/select-field";
+import type { GuestSide } from "@/domain/guests/sides";
 import {
   loadGuestForEdit,
   saveGuest,
@@ -58,6 +64,10 @@ export type GuestFormValues = {
   household: string;
   tags: string;
   ageGroup: string;
+  /** A side id, or "" for none (ADR-077). */
+  side: string;
+  /** "yes" when in the wedding party. */
+  weddingParty: string;
   dietary: string;
   accessibility: string;
   notes: string;
@@ -66,6 +76,8 @@ export type GuestFormValues = {
 const FIELD_LABELS: Record<keyof GuestFormValues, string> = {
   fullName: "Name",
   household: "Household",
+  side: "Side",
+  weddingParty: "Wedding party",
   email: "Email",
   phone: "Phone",
   ageGroup: "Adult or child",
@@ -75,9 +87,13 @@ const FIELD_LABELS: Record<keyof GuestFormValues, string> = {
   notes: "Private notes",
 };
 const FIELDS = Object.keys(FIELD_LABELS) as (keyof GuestFormValues)[];
-const CONTACT: readonly string[] = ["email", "phone", "ageGroup", "tags"];
+const CONTACT: readonly string[] = ["email", "phone", "ageGroup"];
+const TAGS: readonly string[] = ["tags"];
 const PRIVATE: readonly string[] = ["dietary", "accessibility", "notes"];
-type Section = "contact" | "private";
+type Section = "contact" | "tags" | "events" | "private";
+
+/** A section Edit guest opens on, from the guest row's Tags… or Events… (ADR-077 amendment). */
+export type GuestFormFocus = "tags" | "events";
 
 /** "A", "A and B", "A, B and C". */
 function listOf(items: readonly string[]): string {
@@ -94,8 +110,13 @@ const tidy = (value: string) => value.replace(/\s+/g, " ").trim();
 
 function contactSummary(v: GuestFormValues): string {
   const age = v.ageGroup === "adult" ? "Adult" : v.ageGroup === "child" ? "Child" : "";
-  const parts = [v.email, v.phone, age, v.tags].map(tidy).filter(Boolean);
+  const parts = [v.email, v.phone, age].map(tidy).filter(Boolean);
   return parts.length ? parts.join(" · ") : "Nothing added";
+}
+
+function tagsSummary(v: GuestFormValues): string {
+  const tags = v.tags.split(",").map(tidy).filter(Boolean);
+  return tags.length ? tags.join(" · ") : "No tags";
 }
 
 function privateSummary(v: GuestFormValues): string {
@@ -108,8 +129,27 @@ function privateSummary(v: GuestFormValues): string {
   return noted.length ? `Noted: ${listOf(noted)}` : "Nothing noted";
 }
 
+/** Why Save can't send the event changes yet, or null when it can. */
+function eventsBlockedMessage(state: ReturnType<typeof useGuestEvents>): string | null {
+  for (const id of state.changes.removeLinked) {
+    const link = state.links[id];
+    const name = state.all.find((e) => e.id === id)?.name ?? "an event";
+    if (!link || link.status === "loading") {
+      return `Not saved yet. Still checking their link to ${name}. Try again in a moment.`;
+    }
+    if (link.status === "error") {
+      return `Not saved. Couldn't check their link to ${name}. Untick and tick it again, or tick it to keep them on it.`;
+    }
+    if (link.sharedLink) {
+      return `Not saved. ${name} is on a multi-event link, so it can't be removed here. Tick it again to save everything else.`;
+    }
+  }
+  return null;
+}
+
 /** An optional group of fields, collapsed to its name and a short current value (RD-01E). */
 function FieldSection({
+  id,
   title,
   summary,
   attention,
@@ -117,6 +157,7 @@ function FieldSection({
   onToggle,
   children,
 }: {
+  id?: string | undefined;
   title: string;
   summary: string;
   attention: boolean;
@@ -126,6 +167,7 @@ function FieldSection({
 }) {
   return (
     <details
+      id={id}
       open={open}
       onToggle={(event) => onToggle(event.currentTarget.open)}
       className="group rounded-card border border-border-hairline"
@@ -163,15 +205,30 @@ function FieldSection({
 export function GuestForm({
   workspaceId,
   householdNames,
+  sides,
   initial,
   guest,
   showPrivate,
+  events,
+  tagSuggestions,
+  focus,
 }: {
   workspaceId: string;
   householdNames: readonly string[];
+  /** The wedding's sides (ADR-077), for the Side choice. */
+  sides: readonly Pick<GuestSide, "id" | "name">[];
   initial: GuestFormValues;
   guest: { id: string; version: number };
   showPrivate: boolean;
+  /**
+   * Every event and the ones this guest is on, for the Events boxes, which Save changes saves with
+   * the fields (`update_guest_and_events`). Without events, no Events section.
+   */
+  events?: GuestEventsInput | undefined;
+  /** Tags used across the wedding, offered by Add a tag. */
+  tagSuggestions?: readonly string[] | undefined;
+  /** Open this section and put focus in it when the form appears. */
+  focus?: GuestFormFocus | undefined;
 }) {
   const complete = useTrayComplete();
   const cancel = useTrayClose();
@@ -180,7 +237,31 @@ export function GuestForm({
   // Set when a save is sent, so a second click or Enter cannot send the same version twice.
   const saving = useRef(false);
   const [attempt, setAttempt] = useState(0);
-  const [open, setOpen] = useState<Record<Section, boolean>>({ contact: false, private: false });
+  const [open, setOpen] = useState<Record<Section, boolean>>({
+    contact: false,
+    tags: focus === "tags",
+    events: focus === "events",
+    private: false,
+  });
+  const eventState = useGuestEvents(events, workspaceId, guest.id);
+  const [eventsProblem, setEventsProblem] = useState<string | null>(null);
+  const tagsId = useId();
+  const eventsId = useId();
+  const eventsProblemId = useId();
+  // Tags… and Events… on a guest row open Edit guest at that section: focus its first control,
+  // Add a tag or the first event's box.
+  useEffect(() => {
+    if (!focus) return;
+    const section = document.getElementById(focus === "tags" ? tagsId : eventsId);
+    const target =
+      section?.querySelector<HTMLElement>(
+        focus === "tags" ? "[data-tags-add] button" : "input[data-event-box]",
+      ) ?? section?.querySelector<HTMLElement>("summary");
+    target?.focus({ preventScroll: true });
+    section?.scrollIntoView({ block: "start", behavior: "auto" });
+    // Only when the form first appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [current, setCurrent] = useState<GuestFormValues>(initial);
   const [household, setHousehold] = useState({ name: tidy(initial.household), exists: true });
   const householdTimer = useRef<number | undefined>(undefined);
@@ -229,7 +310,9 @@ export function GuestForm({
         const bad = Object.keys(next.fieldErrors);
         if (bad.length > 0) {
           setOpen((o) => ({
+            ...o,
             contact: o.contact || bad.some((k) => CONTACT.includes(k)),
+            tags: o.tags || bad.some((k) => TAGS.includes(k)),
             private: o.private || bad.some((k) => PRIVATE.includes(k)),
           }));
           const labels = bad.map((k) => FIELD_LABELS[k as keyof GuestFormValues] ?? k);
@@ -245,6 +328,7 @@ export function GuestForm({
   const errors = state.status === "error" ? state.fieldErrors : {};
   const v = (k: keyof GuestFormValues) => echoed?.[k] ?? initial[k];
   const contactError = CONTACT.some((k) => Boolean(errors[k]));
+  const tagsError = TAGS.some((k) => Boolean(errors[k]));
   const privateError = PRIVATE.some((k) => Boolean(errors[k]));
 
   // The collapsed sections show what is in them now, not what was loaded.
@@ -278,6 +362,16 @@ export function GuestForm({
         // Remove guest submits this form to its own action; only Save is guarded here.
         const submitter = (event.nativeEvent as SubmitEvent).submitter;
         if (submitter && submitter !== saveRef.current) return;
+        // A link removal can only be saved once its link is read and removable here.
+        const problem = eventsBlockedMessage(eventState);
+        setEventsProblem(problem);
+        if (problem) {
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen((o) => ({ ...o, events: true }));
+          window.requestAnimationFrame(() => document.getElementById(eventsProblemId)?.focus());
+          return;
+        }
         if (saving.current) {
           event.preventDefault();
           event.stopPropagation();
@@ -317,8 +411,36 @@ export function GuestForm({
       {impact.length > 0 && (
         <ImpactPreview title="When you save" items={impact} testId="guest-edit-impact" />
       )}
+      <div className="space-y-3">
+        <SelectField
+          key={`side:${v("side")}`}
+          label="Side"
+          name="side"
+          defaultValue={v("side")}
+          error={errors.side}
+          hint="Who they’re related to. Change the choices in Wedding details."
+        >
+          <option value="">Not set</option>
+          {sides.map((side) => (
+            <option key={side.id} value={side.id}>
+              {side.name}
+            </option>
+          ))}
+        </SelectField>
+        <label className="flex min-h-11 items-center gap-3 text-body-md">
+          <input
+            key={`party:${v("weddingParty")}`}
+            type="checkbox"
+            name="weddingParty"
+            value="yes"
+            defaultChecked={v("weddingParty") === "yes"}
+            className="size-5 shrink-0 accent-action-secondary"
+          />
+          <span>In the wedding party</span>
+        </label>
+      </div>
       <FieldSection
-        title="Contact and tags"
+        title="Contact and age"
         summary={contactSummary(current)}
         attention={contactError}
         open={open.contact}
@@ -344,29 +466,53 @@ export function GuestForm({
             error={errors.phone}
           />
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <SegmentedField
-            key={`age:${v("ageGroup")}`}
-            label="Adult or child"
-            name="ageGroup"
-            defaultValue={v("ageGroup")}
-            error={errors.ageGroup}
-            options={[
-              { value: "", label: "Not set" },
-              { value: "adult", label: "Adult" },
-              { value: "child", label: "Child" },
-            ]}
-          />
-          <TextField
-            label="Tags"
-            hint="Separate with commas, for example Family, College friends."
-            name="tags"
-            autoComplete="off"
-            defaultValue={v("tags")}
-            error={errors.tags}
-          />
-        </div>
+        <SegmentedField
+          key={`age:${v("ageGroup")}`}
+          label="Adult or child"
+          name="ageGroup"
+          defaultValue={v("ageGroup")}
+          error={errors.ageGroup}
+          options={[
+            { value: "", label: "Not set" },
+            { value: "adult", label: "Adult" },
+            { value: "child", label: "Child" },
+          ]}
+        />
       </FieldSection>
+      <FieldSection
+        id={tagsId}
+        title="Tags"
+        summary={tagsSummary(current)}
+        attention={tagsError}
+        open={open.tags}
+        onToggle={(next) => setOpen((o) => ({ ...o, tags: next }))}
+      >
+        <TagsField
+          name="tags"
+          initial={splitTags(initial.tags)}
+          suggestions={tagSuggestions ?? []}
+          error={errors.tags}
+        />
+      </FieldSection>
+      {events && events.all.length > 0 && (
+        <FieldSection
+          id={eventsId}
+          title="Events"
+          summary={eventState.summary}
+          attention={eventsProblem !== null}
+          open={open.events}
+          onToggle={(next) => setOpen((o) => ({ ...o, events: next }))}
+        >
+          <GuestEventsField
+            workspaceId={workspaceId}
+            guestId={guest.id}
+            guestName={tidy(current.fullName)}
+            state={eventState}
+            problemId={eventsProblemId}
+            problem={eventsProblem}
+          />
+        </FieldSection>
+      )}
       {showPrivate && (
         <FieldSection
           title="Private details"
@@ -475,7 +621,17 @@ export function ArchiveGuestForm({
  * guest (current version, household, private notes if allowed) when the sheet opens, then shows the
  * same form as the guest's page.
  */
-export function EditGuestSheet({ workspaceId, guestId }: { workspaceId: string; guestId: string }) {
+export function EditGuestSheet({
+  workspaceId,
+  guestId,
+  tagSuggestions,
+  focus,
+}: {
+  workspaceId: string;
+  guestId: string;
+  tagSuggestions?: readonly string[] | undefined;
+  focus?: GuestFormFocus | undefined;
+}) {
   const [data, setData] = useState<GuestEditData | null>(null);
   useEffect(() => {
     let live = true;
@@ -507,9 +663,13 @@ export function EditGuestSheet({ workspaceId, guestId }: { workspaceId: string; 
     <GuestForm
       workspaceId={workspaceId}
       householdNames={data.householdNames}
+      sides={data.sides}
       guest={{ id: guestId, version: data.version }}
       showPrivate={data.showPrivate}
       initial={data.values}
+      events={data.events}
+      tagSuggestions={tagSuggestions}
+      focus={focus}
     />
   );
 }

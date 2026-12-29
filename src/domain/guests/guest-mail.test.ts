@@ -7,6 +7,9 @@ import {
   planReminders,
   replyStateText,
   reminderText,
+  REPLY_LINK_LINE,
+  replyLinkParts,
+  withReplyLink,
   type MailContext,
   type MailGuest,
   type MailInvitation,
@@ -28,6 +31,7 @@ const inv = (over: Partial<MailInvitation> = {}): MailInvitation => ({
   revokedAt: null,
   expiresAt: "2027-12-01T00:00:00Z",
   deadline: "2027-05-01T06:59:59Z",
+  issued: true,
   ...over,
 });
 const member = (over: Partial<MailMember>): MailMember => ({
@@ -94,6 +98,37 @@ describe("reminderText", () => {
     const t = reminderText(ctx, ["Sam", "Jo", "Kit"], null);
     expect(t.body).toContain("whether Sam, Jo and Kit can join us for Reception");
     expect(t.subject).toBe("Please reply for Reception");
+  });
+
+  it("stores a placeholder for its own reply link, never a link (GC-5)", () => {
+    const t = reminderText(ctx, ["Sam"], "2027-05-01T23:59:59Z");
+    expect(t.body.split("\n").filter((l) => l === REPLY_LINK_LINE)).toHaveLength(1);
+    expect(t.body).toContain("using this link:");
+    expect(t.body).not.toMatch(/https?:|rsvp\//i);
+  });
+});
+
+describe("withReplyLink (GC-5)", () => {
+  const url = "https://app.example.test/rsvp/AbC_123";
+  it("puts the link on the placeholder line only", () => {
+    const t = reminderText(ctx, ["Sam"], null);
+    const sent = withReplyLink(t.body, url)!;
+    expect(sent).toContain(`using this link:\n\n${url}\n`);
+    expect(sent).not.toContain(REPLY_LINK_LINE);
+    expect(sent.split("\n")).toHaveLength(t.body.split("\n").length);
+  });
+  it("refuses text without exactly one placeholder line", () => {
+    expect(withReplyLink("Hello", url)).toBeNull();
+    expect(withReplyLink(`a ${REPLY_LINK_LINE}`, url)).toBeNull();
+    expect(withReplyLink(`${REPLY_LINK_LINE}\n${REPLY_LINK_LINE}`, url)).toBeNull();
+  });
+  it("refuses anything but a plain web address", () => {
+    expect(withReplyLink(REPLY_LINK_LINE, "javascript:alert(1)")).toBeNull();
+    expect(withReplyLink(REPLY_LINK_LINE, "https://a.test/x y")).toBeNull();
+  });
+  it("splits a draft around the placeholder for review", () => {
+    expect(replyLinkParts(`a\n${REPLY_LINK_LINE}\nb`)).toEqual({ before: "a", after: "b" });
+    expect(replyLinkParts("no link")).toBeNull();
   });
 });
 
@@ -170,6 +205,17 @@ describe("planReminders", () => {
     expect(out[0]?.dedupeKey).toBe("remind:i1:g2:2027-03-01");
     expect(out[0]?.body).toContain("whether Jo Example and Kit Example can join us");
     expect(out[0]?.subject).toBe("Please reply for Reception by [2027-05-01]");
+  });
+
+  it("skips an invitation that is prepared but not sent: nobody was asked (ADR-078)", () => {
+    expect(
+      planReminders({
+        ...base,
+        invitations: [inv({ issued: false })],
+        members: [member({ guestId: "g2" })],
+        replied: new Set(),
+      }),
+    ).toEqual([]);
   });
 
   it("does nothing when everyone has replied", () => {

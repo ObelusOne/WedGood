@@ -8,15 +8,17 @@ import {
   cleanBlock,
   guessMapping,
   IMPORT_FIELDS,
+  mapsPrivateFields,
+  PRIVATE_IMPORT_FIELDS,
   rowsToCommit,
   toGuestPayload,
   validateGuest,
   validateMapping,
   type ColumnMapping,
-  type GuestErrors,
   type ImportField,
-  type RowStatus,
 } from "@/domain/guests/import";
+import { PRIORITY_LABELS } from "@/domain/guests/priority";
+import { columnSamples, type ImportRowView } from "@/domain/imports/review";
 import type { RemovalEffects } from "@/domain/guests/removal";
 import {
   ForbiddenError,
@@ -26,8 +28,11 @@ import {
 } from "@/server/auth/workspace-guard";
 import { createUserClient } from "@/server/supabase/server";
 import { friendlyGuestError } from "./errors";
-import { loadGuestPrivateDetails } from "./queries";
+import { sideName, type GuestSide } from "@/domain/guests/sides";
+import { loadGuestPrivateDetails, loadGuestSides } from "./queries";
 import { readRemovalPreview } from "./removal-read";
+import { loadGuestEventsInput } from "./event-lists-read";
+import type { GuestEventsInput } from "@/domain/guests/event-lists";
 
 export type GuestActionState =
   | { status: "idle" }
@@ -57,7 +62,7 @@ async function canWritePrivate(workspaceId: string): Promise<boolean> {
 }
 
 const PRIVATE_IMPORT_MESSAGE =
-  "This file has dietary or access columns, which you don't have access to add. Set those columns to “Don't import”.";
+  "This file has dietary, access or private notes columns, which you don't have access to add. Set those columns to “Don't import”.";
 
 async function authorize(workspaceId: string): Promise<GuestActionState | null> {
   try {
@@ -87,12 +92,43 @@ const GUEST_FIELDS = [
   "household",
   "tags",
   "ageGroup",
+  "side",
+  "weddingParty",
   "dietary",
   "accessibility",
   "notes",
 ] as const;
 
 /** Creates a guest, or updates one when `guestId` and `version` are present. */
+/**
+ * Edit guest's event changes (ADR-077 amendment), sent with the fields as one JSON value: events
+ * to put the guest on, events to take them off without a link, and link removals with the place
+ * and version the removal preview was read from. Absent or all empty: only the fields are saved.
+ */
+const guestEventChanges = z
+  .object({
+    add: z.array(uuid).max(12),
+    remove: z.array(uuid).max(12),
+    links: z
+      .array(z.object({ event: uuid, member: uuid, version: z.number().int().min(1) }))
+      .max(12),
+  })
+  .strict();
+
+function readEventChanges(
+  raw: FormDataEntryValue | null,
+): z.infer<typeof guestEventChanges> | null | "invalid" {
+  if (raw === null || raw === "") return null;
+  try {
+    const parsed = guestEventChanges.safeParse(JSON.parse(String(raw)));
+    if (!parsed.success) return "invalid";
+    const { add, remove, links } = parsed.data;
+    return add.length + remove.length + links.length === 0 ? null : parsed.data;
+  } catch {
+    return "invalid";
+  }
+}
+
 export async function saveGuest(_: GuestActionState, form: FormData): Promise<GuestActionState> {
   const values = readValues(form, GUEST_FIELDS);
   const ids = z
@@ -113,25 +149,55 @@ export async function saveGuest(_: GuestActionState, form: FormData): Promise<Gu
   const denied = await authorize(workspaceId);
   if (denied) return denied;
 
+  // The form has no priority field, so validateGuest leaves it unset and the payload omits it.
   const checked = validateGuest(values);
-  const notes = cleanBlock(values.notes ?? "");
   const errors: Record<string, string> = checked.ok ? {} : { ...checked.errors };
-  if (notes.length > 500) errors.notes = "Use 500 characters or fewer.";
   if (!checked.ok || Object.keys(errors).length > 0) {
     return fail("Please check the highlighted details.", errors, values);
   }
-  const payload = toGuestPayload(checked.guest, notes === "" ? null : notes);
+  // Side and wedding party (ADR-077) go only when the form has them, so a form without them
+  // (Add guests) never clears them on an update.
+  const side = values.side ?? "";
+  if (side !== "" && !uuid.safeParse(side).success) errors.side = "Choose a side from the list.";
+  if (Object.keys(errors).length > 0)
+    return fail("Please check the highlighted details.", errors, values);
+  const payload = {
+    ...toGuestPayload(checked.guest),
+    ...(form.has("side") && { side_id: side === "" ? null : side }),
+    ...(form.has("side") && { wedding_party: values.weddingParty === "yes" }),
+  };
   const supabase = await createUserClient();
 
   if (guestId) {
     if (ids.data.version === undefined) return fail("Reload the page and try again.", {}, values);
-    const { error } = await supabase.rpc("update_guest", {
-      p_wedding: workspaceId,
-      p_guest_id: guestId,
-      p_expected_version: ids.data.version,
-      p_guest: payload,
-    });
-    if (error) return fail(friendlyGuestError(error), {}, values);
+    const events = readEventChanges(form.get("eventChanges"));
+    if (events === "invalid") return fail("Reload the page and try again.", {}, values);
+    // With event changes, the fields and the events are saved together or not at all.
+    const { error } = events
+      ? await supabase.rpc("update_guest_and_events", {
+          p_wedding: workspaceId,
+          p_guest_id: guestId,
+          p_expected_version: ids.data.version,
+          p_guest: payload,
+          p_add: events.add,
+          p_remove: events.remove,
+          p_remove_links: events.links,
+        })
+      : await supabase.rpc("update_guest", {
+          p_wedding: workspaceId,
+          p_guest_id: guestId,
+          p_expected_version: ids.data.version,
+          p_guest: payload,
+        });
+    if (error) {
+      return fail(
+        events && error.code === "55006"
+          ? "Nothing was saved. One of these events changed: they now have a link to it, or they're on a multi-event link that has to be revoked first. Reload to see the latest."
+          : friendlyGuestError(error),
+        {},
+        values,
+      );
+    }
     refresh(workspaceId);
     return { status: "ok", message: "Saved.", id: guestId };
   }
@@ -151,6 +217,9 @@ export type GuestEditData =
       version: number;
       showPrivate: boolean;
       householdNames: string[];
+      sides: GuestSide[];
+      /** The guest's events, read now, for Edit guest's Events boxes (ADR-077 amendment). */
+      events: GuestEventsInput;
       values: Record<
         | "fullName"
         | "email"
@@ -158,6 +227,8 @@ export type GuestEditData =
         | "household"
         | "tags"
         | "ageGroup"
+        | "side"
+        | "weddingParty"
         | "dietary"
         | "accessibility"
         | "notes",
@@ -183,7 +254,9 @@ export async function loadGuestForEdit(
   const [guest, households] = await Promise.all([
     supabase
       .from("guests")
-      .select("household_id, full_name, email, phone, age_group, tags, archived_at, version")
+      .select(
+        "household_id, full_name, email, phone, age_group, side_id, wedding_party, tags, archived_at, version",
+      )
       .eq("wedding_id", workspaceId)
       .eq("id", guestId)
       .maybeSingle(),
@@ -202,13 +275,22 @@ export async function loadGuestForEdit(
     return { status: "error", message: "This guest is no longer on your list. Reload the page." };
   }
   const showPrivate = await canWritePrivate(workspaceId);
+  const sides = await loadGuestSides(workspaceId);
   const details = showPrivate ? await loadGuestPrivateDetails(workspaceId, guestId) : null;
+  let events: GuestEventsInput;
+  try {
+    events = await loadGuestEventsInput(workspaceId, guestId);
+  } catch {
+    return { status: "error", message: "Could not load this guest. Try again." };
+  }
   const g = guest.data;
   return {
     status: "ok",
     version: g.version,
     showPrivate,
     householdNames: households.data.map((h) => h.name),
+    sides,
+    events,
     values: {
       fullName: g.full_name,
       email: g.email ?? "",
@@ -216,6 +298,8 @@ export async function loadGuestForEdit(
       household: households.data.find((h) => h.id === g.household_id)?.name ?? "",
       tags: g.tags.join(", "),
       ageGroup: g.age_group === "adult" || g.age_group === "child" ? g.age_group : "",
+      side: g.side_id ?? "",
+      weddingParty: g.wedding_party ? "yes" : "",
       dietary: details?.dietary ?? "",
       accessibility: details?.accessibility ?? "",
       notes: details?.notes ?? "",
@@ -382,20 +466,17 @@ export async function saveHousehold(
 
 // ---------------------------------------------------------------- CSV import
 
-export type PreviewRowView = {
-  line: number;
-  status: RowStatus;
-  name: string;
-  email: string | null;
+/** One row in the review (ADR-079), with the household the import plan needs. */
+export type PreviewRowView = ImportRowView<ImportField> & {
   household: string | null;
-  hasPrivateDetails: boolean;
-  errors: GuestErrors;
-  duplicateOf: string | null;
 };
 export type ImportPreviewResult =
   | {
       ok: true;
       headers: string[];
+      rowCount: number;
+      /** The first value in each column, so the column picker can show what it holds. */
+      samples: string[];
       mapping: ColumnMapping;
       /** Set when the chosen columns can't be used yet; rows is then empty. */
       mappingError?: string;
@@ -431,14 +512,17 @@ export async function previewGuestImport(input: {
   const csv = parseCsv(parsed.data.csv);
   if (!csv.ok) return { ok: false, error: csv.error };
   const mapping = parsed.data.mapping ?? guessMapping(csv.headers);
-  const usesPrivate = mapping.dietary !== undefined || mapping.accessibility !== undefined;
-  if (usesPrivate && !(await canWritePrivate(parsed.data.workspaceId))) {
+  const file = {
+    headers: csv.headers,
+    rowCount: csv.rows.length,
+    samples: columnSamples(csv.headers, csv.rows),
+  };
+  if (mapsPrivateFields(mapping) && !(await canWritePrivate(parsed.data.workspaceId))) {
     const allowed = { ...mapping };
-    delete allowed.dietary;
-    delete allowed.accessibility;
+    for (const f of PRIVATE_IMPORT_FIELDS) delete allowed[f];
     return {
       ok: true,
-      headers: csv.headers,
+      ...file,
       mapping: allowed,
       mappingError: PRIVATE_IMPORT_MESSAGE,
       rows: [],
@@ -449,35 +533,51 @@ export async function previewGuestImport(input: {
   if (!mapped.ok) {
     return {
       ok: true,
-      headers: csv.headers,
+      ...file,
       mapping,
       mappingError: mapped.error,
       rows: [],
       counts: { ready: 0, duplicate: 0, invalid: 0 },
     };
   }
-  const [existing, households] = await Promise.all([
+  const [existing, households, sides] = await Promise.all([
     loadExisting(parsed.data.workspaceId),
     loadHouseholdNames(parsed.data.workspaceId),
+    loadGuestSides(parsed.data.workspaceId).catch(() => null),
   ]);
-  if (!existing || !households) return { ok: false, error: friendlyGuestError({}) };
-  const preview = buildPreview(csv.rows, mapping, existing);
+  if (!existing || !households || !sides) return { ok: false, error: friendlyGuestError({}) };
+  const preview = buildPreview(csv.rows, mapping, existing, sides);
   return {
     ok: true,
-    headers: csv.headers,
+    ...file,
     mapping,
     counts: preview.counts,
     existingHouseholds: households,
-    rows: preview.rows.map((r) => ({
-      line: r.line,
-      status: r.status,
-      name: r.guest?.fullName ?? r.label,
-      email: r.guest?.email ?? null,
-      household: r.guest?.household ?? null,
-      hasPrivateDetails: Boolean(r.guest?.dietary || r.guest?.accessibility),
-      errors: r.errors,
-      duplicateOf: r.duplicateOf,
-    })),
+    rows: preview.rows.map((r) => {
+      const g = r.guest;
+      const side = sideName(g?.sideId, sides);
+      return {
+        line: r.line,
+        status: r.status,
+        name: g?.fullName ?? r.label,
+        summary: g
+          ? [
+              g.household && `Household: ${g.household}`,
+              g.ageGroup && (g.ageGroup === "child" ? "Child" : "Adult"),
+              g.priority && `Priority: ${PRIORITY_LABELS[g.priority]}`,
+              side && `Side: ${side}`,
+              g.email,
+              (g.dietary || g.accessibility || g.notes) && "Has private details",
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : "",
+        household: g?.household ?? null,
+        errors: r.errors,
+        warnings: r.warnings,
+        duplicateOf: r.duplicateOf,
+      };
+    }),
   };
 }
 async function loadExisting(workspaceId: string) {
@@ -536,16 +636,17 @@ export async function commitGuestImport(input: {
   }
   const csv = parseCsv(parsed.data.csv);
   if (!csv.ok) return { ok: false, error: csv.error };
-  const wantsPrivate =
-    parsed.data.mapping.dietary !== undefined || parsed.data.mapping.accessibility !== undefined;
-  if (wantsPrivate && !(await canWritePrivate(workspaceId))) {
+  if (mapsPrivateFields(parsed.data.mapping) && !(await canWritePrivate(workspaceId))) {
     return { ok: false, error: PRIVATE_IMPORT_MESSAGE };
   }
   const mapped = validateMapping(parsed.data.mapping, csv.headers.length);
   if (!mapped.ok) return { ok: false, error: mapped.error };
-  const existing = await loadExisting(workspaceId);
-  if (!existing) return { ok: false, error: friendlyGuestError({}) };
-  const preview = buildPreview(csv.rows, parsed.data.mapping, existing);
+  const [existing, sides] = await Promise.all([
+    loadExisting(workspaceId),
+    loadGuestSides(workspaceId).catch(() => null),
+  ]);
+  if (!existing || !sides) return { ok: false, error: friendlyGuestError({}) };
+  const preview = buildPreview(csv.rows, parsed.data.mapping, existing, sides);
   const toStore = rowsToCommit(preview, includeDuplicates);
   if (toStore.length === 0) return { ok: false, error: "There are no rows to import." };
 

@@ -486,7 +486,7 @@ test("venue and quote tabs each show only their own content", async ({ page }) =
     Overview: page.getByRole("heading", { level: 2, name: "At a glance" }),
     Quotes: page.getByRole("heading", { level: 2, name: "Quotes" }),
     "Guests and spaces": page.getByRole("heading", { level: 2, name: "Spaces" }),
-    Notes: page.getByRole("heading", { level: 2, name: "Pinned note" }),
+    Notes: page.getByRole("heading", { level: 2, name: "Notes" }),
   };
   await expect(tab("Overview")).toHaveAttribute("aria-current", "page");
   await expect(panels.Overview).toBeVisible();

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { parseCsv, toCsv } from "@/domain/guests/csv";
+import { FIX_LIST_HEADING } from "@/domain/imports/review";
 import {
+  CANDIDATE_IMPORT_FIELDS,
   buildCandidatePreview,
+  candidateImportGuide,
   candidateImportTemplate,
   candidateRowsToCommit,
   countByKind,
@@ -335,5 +338,23 @@ describe("photos", () => {
     ]);
     // Addresses the link lookup refuses are never tried.
     expect(hrefs({ contactWebsite: "http://intranet.corp/", sourceUrl: null })).toEqual([]);
+  });
+});
+
+describe("field guide and fix lists (ADR-079)", () => {
+  it("describes every field once, in the column picker's groups, with the wedding's currency", () => {
+    const guide = candidateImportGuide("EUR");
+    expect(guide.map((g) => g.field).sort()).toEqual([...CANDIDATE_IMPORT_FIELDS].sort());
+    expect(guide.filter((g) => g.required).map((g) => g.field)).toEqual(["type", "name"]);
+    expect(guide.every((g) => g.group && g.accepts && g.description)).toBe(true);
+    expect(guide.find((g) => g.field === "price")?.description).toContain("EUR");
+  });
+
+  it("never keeps a fix list's What to fix column in notes", () => {
+    const { options, mapping } = preview(
+      `${FIX_LIST_HEADING},Name,Type,Phone\n"Type: We don't know that.",Bloom,Florist,555 0100\n`,
+    );
+    expect(options.keepInNotes).toEqual([3]);
+    expect(mapping.name).toBe(1);
   });
 });

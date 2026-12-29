@@ -1,8 +1,9 @@
+import { chooseColumns } from "@/server/display/columns";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Card, CardTitle } from "@/components/ui/card";
 import { CalendarClock, Receipt, Store } from "lucide-react";
-import { CollectionView, IconTile } from "@/components/ui/collection-view";
+import { type CollectionColumn, CollectionView, IconTile } from "@/components/ui/collection-view";
 import { ViewMenu } from "@/components/ui/view-menu";
 import { formatDateOnly, todayInZone } from "@/domain/dates/date-only";
 import { formatMinor, formatMinorDisplay } from "@/domain/money/money";
@@ -92,6 +93,14 @@ export default async function BookingsPage({
   );
   const closedName = (id: string | null) => candidatesAll.find((c) => c.id === id)?.name ?? null;
 
+  const bookingColumns: CollectionColumn[] = [
+    { key: "vendor", label: "Vendor" },
+    { key: "amount", label: "Committed", numeric: true },
+    { key: "paid", label: "Paid", numeric: true },
+    { key: "owed", label: "Owed", numeric: true },
+    { key: "next", label: "Next payment" },
+  ];
+  const bookingColumnsMenu = await chooseColumns(wid, "bookings", bookingColumns);
   return (
     <PageTemplate
       kind={view === "table" ? "canvas" : "list"}
@@ -135,6 +144,8 @@ export default async function BookingsPage({
                 path={`${base}/plan/budget/bookings`}
                 query={query}
                 view={view}
+                columns={bookingColumnsMenu}
+                titleLabel="Booking"
               />
             </div>
           )}
@@ -159,13 +170,8 @@ export default async function BookingsPage({
             testId="bookings-collection"
             sorting={{ path: `${base}/plan/budget/bookings`, query }}
             totals={{ amount: money(committed), paid: money(paid), owed: money(owed) }}
-            columns={[
-              { key: "vendor", label: "Vendor" },
-              { key: "amount", label: "Committed", numeric: true },
-              { key: "paid", label: "Paid", numeric: true },
-              { key: "owed", label: "Owed", numeric: true },
-              { key: "next", label: "Next payment" },
-            ]}
+            columns={bookingColumns}
+            hiddenColumns={bookingColumnsMenu.hidden}
             items={views.map((v) => {
               const next = v.schedule.rows.find((r) => r.status !== "covered");
               return {

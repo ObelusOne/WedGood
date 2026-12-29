@@ -1,14 +1,17 @@
 "use client";
 
+import { X } from "lucide-react";
 import {
   createContext,
   use,
   useEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { buttonClasses } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 
 /*
@@ -183,11 +186,14 @@ export function SelectAllCheckbox({
   shownIds,
   label = "Select all",
   compact = false,
+  narrow = false,
 }: {
   shownIds: readonly string[];
   label?: string;
   /** Visually hide the words (table header cell). */
   compact?: boolean;
+  /** Below 360px show "All" (the name stays "Select all"), for the selection bar. */
+  narrow?: boolean;
 }) {
   const { ids, setMany } = useSelection();
   const ref = useRef<HTMLInputElement>(null);
@@ -208,9 +214,147 @@ export function SelectAllCheckbox({
         data-testid="select-all"
       />
       <span className={compact ? "sr-only" : undefined}>
-        {label}
+        {narrow ? (
+          <>
+            <span aria-hidden="true" className="min-[360px]:hidden">
+              All
+            </span>
+            <span className="max-[359px]:sr-only">{label}</span>
+          </>
+        ) : (
+          label
+        )}
         <span className="sr-only"> shown ({shownIds.length})</span>
       </span>
     </label>
+  );
+}
+
+/**
+ * Where focus goes when the bar disappears under it (Clear, or a Remove that took every pick):
+ * the first tick box still on the page, else the page title.
+ */
+function focusAfterBarCloses() {
+  const active = document.activeElement;
+  if (active && active !== document.body) return;
+  const box = [
+    ...document.querySelectorAll<HTMLElement>('[data-testid="select-checkbox"] input'),
+  ].find((el) => el.offsetParent !== null);
+  if (box) {
+    box.focus();
+    return;
+  }
+  const title = document.querySelector<HTMLElement>("h1");
+  if (title) {
+    title.tabIndex = -1;
+    title.focus();
+  }
+}
+
+/** How many picked names the detail line lists before it is cut off with an ellipsis. */
+const NAMES_SHOWN = 12;
+
+/**
+ * The selection bar shared by every list with bulk changes (the guest list, Venues, Vendors;
+ * ADR-071, ADR-072). Shown only once something is picked, pinned above the phone's bottom bar.
+ *
+ * Its shape never depends on the count, so it does not grow or shrink as picks come and go: the
+ * count, then exactly one detail line (the hint when there is one, otherwise the picked names on
+ * one line), then Select all (what the filters show), the page's one Change menu and Clear. A
+ * trailing action (Compare) sits beside the count on phones, so the controls keep one row there as
+ * on the guest list, and after Clear on wider screens. Below 360px the controls get shorter faces
+ * (All, the X, Compare's icon and count) so the shape holds at 320px too. Select all lives here, not above the list,
+ * so a phone keeps the first record above the bottom bar (RD-05A). Announcements come from a
+ * region that is always on the page, since one that mounts with its text is often not read.
+ */
+export function SelectionBarFrame({
+  label,
+  count,
+  status,
+  announcement,
+  hint,
+  names,
+  shownIds,
+  children,
+  trailing,
+}: {
+  /** The bar's region name, such as "Selected guests". */
+  label: string;
+  /** How many are picked (records that still exist). */
+  count: number;
+  /** "3 guests selected, 1 hidden by filters." */
+  status: string;
+  /** What screen readers hear when the count changes; defaults to the status and hint. */
+  announcement?: string | undefined;
+  /** One short line: what to do next, or why something is not offered. Wins over the names. */
+  hint?: string | null | undefined;
+  /** The picked names, shown on the detail line when there is no hint. */
+  names: readonly string[];
+  shownIds: readonly string[];
+  /** The Change menu, before Clear. */
+  children?: ReactNode;
+  /** Compare on Venues and Vendors: beside the count on phones, after Clear on wider screens. */
+  trailing?: ReactNode;
+}) {
+  const { clear } = useSelection();
+  const [prevCount, setPrevCount] = useState(count);
+  const [cleared, setCleared] = useState(false);
+  if (count !== prevCount) {
+    setPrevCount(count);
+    setCleared(count === 0 && prevCount > 0);
+  }
+  useEffect(() => {
+    if (cleared) focusAfterBarCloses();
+  }, [cleared]);
+
+  const spoken = announcement ?? [status, hint].filter(Boolean).join(" ");
+  const shown = names.slice(0, NAMES_SHOWN).join(" · ");
+
+  return (
+    <>
+      <p className="sr-only" aria-live="polite" data-testid="selection-status">
+        {count > 0 ? spoken : cleared ? "Selection cleared." : ""}
+      </p>
+      {count > 0 && (
+        <div
+          role="region"
+          aria-label={label}
+          data-testid="selection-bar"
+          data-sticky-bar
+          className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 rounded-card border border-border-hairline bg-surface p-3 shadow-ambient-sm sm:p-4 lg:bottom-4"
+        >
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 sm:flex sm:flex-wrap sm:gap-x-4">
+            <div className="min-w-0 sm:flex-1 sm:basis-52">
+              <p className="truncate text-body-md font-semibold text-ink">{status}</p>
+              {hint ? (
+                <p id="selection-bar-hint" className="text-body-sm text-ink-muted">
+                  {hint}
+                </p>
+              ) : (
+                <p className="truncate text-body-sm text-ink-muted" data-testid="selection-names">
+                  {shown}
+                </p>
+              )}
+            </div>
+            {trailing && <div className="col-start-2 row-start-1 sm:order-last">{trailing}</div>}
+            <div className="col-span-2 flex min-w-0 flex-wrap items-center gap-2">
+              <SelectAllCheckbox shownIds={shownIds} narrow />
+              {children}
+              <button
+                type="button"
+                onClick={clear}
+                aria-label="Clear selection"
+                className={buttonClasses({ variant: "quiet", size: "sm", className: "gap-1 px-3" })}
+              >
+                <X aria-hidden="true" className="size-4" />
+                {/* Below 360px the X stands alone (its name stays "Clear selection") so the
+                    controls keep one row. */}
+                <span className="max-[359px]:sr-only">Clear</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

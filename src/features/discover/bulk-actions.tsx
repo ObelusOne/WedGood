@@ -1,27 +1,34 @@
 "use client";
 
 import { useState } from "react";
-import { Star, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { MenuButton, type MenuEntry } from "@/components/ui/menu-button";
 import { TrayButton } from "@/components/ui/tray";
-import {
-  describeBulkAction,
-  parseBulkAction,
-  planBulk,
-  type BulkActionType,
-} from "@/domain/candidates/bulk";
-import { VENDOR_CATEGORIES, type CandidateKind } from "@/domain/candidates/categories";
-import { MOVABLE_STAGES, stageLabel } from "@/domain/proposals/stages";
+import type { BulkActionType } from "@/domain/candidates/bulk";
+import type { CandidateKind } from "@/domain/candidates/categories";
+import { noun } from "@/domain/candidates/selection";
 import { BulkConfirmForm } from "./bulk-edit-form";
 import type { SelectableCandidate } from "./candidate-selection";
 
-type Confirm = { type: BulkActionType; value: string; askValue: boolean; title: string };
+/** Which bulk change is open; favorites carry the direction chosen from the menu. */
+type Choice = { type: BulkActionType; favorite?: boolean };
+
+function title(kind: CandidateKind, choice: Choice): string {
+  switch (choice.type) {
+    case "stage":
+      return "Change the status";
+    case "category":
+      return kind === "venue" ? "Type of venue" : "Type of vendor";
+    case "favorite":
+      return choice.favorite ? "Add to favorites" : "Remove from favorites";
+    case "remove":
+      return "Remove from your list";
+  }
+}
 
 /**
- * Bulk actions in the selection bar (ADR-040). Wider screens: Status, Type, Favorite and Remove
- * as their own controls. Phones: one Actions menu. Choosing an action never saves: it opens a
- * tray that previews the change, and only that tray's confirm button saves.
+ * The one "Change" menu in the Venues and Vendors selection bar, the same on every screen size, as
+ * on the guest list (ADR-071, replacing ADR-040's separate controls). Choosing never saves: it opens
+ * a tray to choose the value and preview the change, and only that tray's confirm button saves.
  */
 export function BulkActions({
   kind,
@@ -34,166 +41,71 @@ export function BulkActions({
   items: readonly SelectableCandidate[];
   venueCategories: readonly string[];
 }) {
-  const [confirm, setConfirm] = useState<Confirm | null>(null);
-  const n = (count: number) => `${count} ${kind}${count === 1 ? "" : "s"}`;
-  const allFavorite = items.length > 0 && items.every((i) => i.isFavorite);
-  const typeNoun = kind === "venue" ? "Type of venue" : "Type of vendor";
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const n = noun(kind, items.length);
 
-  /** Every change opens the preview tray; nothing is saved until the person confirms there. */
-  function apply(type: BulkActionType, value: string) {
-    const action = parseBulkAction(kind, type, value);
-    if (!action) return;
-    const plan = planBulk(kind, items, action);
-    setConfirm({
-      type,
-      value,
-      askValue: false,
-      title:
-        type === "remove"
-          ? `Remove ${n(plan.change.length)}?`
-          : `${describeBulkAction(kind, action)}: ${n(items.length)}`,
-    });
-  }
-
-  const ask = (type: BulkActionType, value: string, title: string) =>
-    setConfirm({ type, value, askValue: true, title });
-
-  const stageEntries: MenuEntry[] = MOVABLE_STAGES.map((s) => ({
-    key: s,
-    label: stageLabel(s),
-    note: items.every((i) => i.stage === s) ? "current" : undefined,
-    onSelect: () => apply("stage", s),
-  }));
-  const typeEntries: MenuEntry[] =
-    kind === "vendor"
-      ? VENDOR_CATEGORIES.map((c) => ({
-          key: c.value,
-          label: c.label,
-          note: items.every((i) => i.category === c.value) ? "current" : undefined,
-          onSelect: () => apply("category", c.value),
-        }))
-      : [
-          ...venueCategories.map((c) => ({
-            key: `t-${c}`,
-            label: c,
-            note: items.every((i) => i.venueCategory === c) ? "current" : undefined,
-            onSelect: () => apply("category", c),
-          })),
-          ...(venueCategories.length > 0 ? [{ key: "sep", separator: true as const }] : []),
+  const entries: MenuEntry[] = [
+    { key: "stage", label: "Change the status…", onSelect: () => setChoice({ type: "stage" }) },
+    {
+      key: "category",
+      label: kind === "venue" ? "Type of venue…" : "Type of vendor…",
+      onSelect: () => setChoice({ type: "category" }),
+    },
+    ...(items.some((i) => !i.isFavorite)
+      ? [
           {
-            key: "new",
-            label: "New type…",
-            onSelect: () => ask("category", "", `Set type for ${n(items.length)}`),
+            key: "favorite-add",
+            label: "Add to favorites…",
+            onSelect: () => setChoice({ type: "favorite", favorite: true }),
           },
-          ...(items.some((i) => i.venueCategory !== null)
-            ? [{ key: "clear", label: "Clear type", onSelect: () => apply("category", "") }]
-            : []),
-        ];
-
-  const phoneEntries: MenuEntry[] = [
-    {
-      key: "stage",
-      label: "Change status…",
-      onSelect: () => ask("stage", "contacted", `Change status of ${n(items.length)}`),
-    },
-    {
-      key: "type",
-      label: kind === "venue" ? "Set type of venue…" : "Change type of vendor…",
-      onSelect: () =>
-        ask(
-          "category",
-          kind === "vendor" ? (items[0]?.category ?? "photographer") : "",
-          `${kind === "venue" ? "Set type for" : "Change type of"} ${n(items.length)}`,
-        ),
-    },
-    {
-      key: "favorite",
-      label: allFavorite ? "Remove from favorites" : "Add to favorites",
-      onSelect: () => apply("favorite", String(!allFavorite)),
-    },
+        ]
+      : []),
+    ...(items.some((i) => i.isFavorite)
+      ? [
+          {
+            key: "favorite-remove",
+            label: "Remove from favorites…",
+            onSelect: () => setChoice({ type: "favorite", favorite: false }),
+          },
+        ]
+      : []),
     { key: "sep", separator: true },
     {
       key: "remove",
-      label: `Remove ${kind}s…`,
+      label: "Remove from your list…",
       tone: "danger",
-      onSelect: () => apply("remove", ""),
+      onSelect: () => setChoice({ type: "remove" }),
     },
   ];
 
   return (
     <>
-      <div className="flex items-center gap-2 md:hidden">
-        <MenuButton
-          label="Actions"
-          ariaLabel={`Actions for ${n(items.length)}`}
-          menuLabel={`Actions for ${n(items.length)}`}
-          entries={phoneEntries}
-          placement="above"
-        />
-      </div>
-      <div
-        role="group"
-        aria-label={`Change ${n(items.length)}`}
-
-        className="hidden items-center gap-2 md:flex"
-      >
-        <MenuButton
-          label="Status"
-          ariaLabel={`Change status of ${n(items.length)}`}
-          menuLabel="Statuses"
-          entries={stageEntries}
-          placement="above"
-        />
-        <MenuButton
-          label="Type"
-          ariaLabel={`${typeNoun} for ${n(items.length)}`}
-          menuLabel={kind === "venue" ? "Venue types" : "Vendor types"}
-          entries={typeEntries}
-          placement="above"
-        />
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1.5 px-3"
-          aria-label={
-            allFavorite
-              ? `Remove ${n(items.length)} from favorites`
-              : `Add ${n(items.length)} to favorites`
-          }
-          onClick={() => apply("favorite", String(!allFavorite))}
-        >
-          <Star aria-hidden="true" className={allFavorite ? "size-4 fill-current" : "size-4"} />
-          {allFavorite ? "Unfavorite" : "Favorite"}
-        </Button>
-        <button
-          type="button"
-          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control border border-status-danger-fg bg-transparent px-3 py-2 font-sans text-label-lg font-semibold tracking-[0.02em] text-status-danger-fg transition-colors select-none enabled:hover:bg-status-danger-bg disabled:cursor-not-allowed disabled:opacity-55"
-          aria-label={`Remove ${n(items.length)}`}
-          onClick={() => apply("remove", "")}
-        >
-          <Trash2 aria-hidden="true" className="size-4" />
-          Remove
-        </button>
-      </div>
+      <MenuButton
+        label="Change"
+        ariaLabel={`Change ${n}`}
+        menuLabel={`Change ${n}`}
+        entries={entries}
+        placement="above"
+        align="end"
+      />
       <TrayButton
         trigger={() => null}
-        title={confirm?.title ?? ""}
+        title={choice ? `${title(kind, choice)}: ${n}` : ""}
         description={
-          confirm?.type === "remove"
+          choice?.type === "remove"
             ? "Check the list below. Booked ones stay."
             : "Check what will change before saving."
         }
-        isOpen={confirm !== null}
-        onClosed={() => setConfirm(null)}
+        isOpen={choice !== null}
+        onClosed={() => setChoice(null)}
       >
-        {confirm && (
+        {choice && (
           <BulkConfirmForm
             kind={kind}
             workspaceId={workspaceId}
             items={items}
-            type={confirm.type}
-            initialValue={confirm.value}
-            askValue={confirm.askValue}
+            type={choice.type}
+            favorite={choice.favorite ?? true}
             venueCategories={venueCategories}
           />
         )}

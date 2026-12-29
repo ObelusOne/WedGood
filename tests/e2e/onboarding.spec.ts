@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import {
   adminClient,
@@ -52,6 +52,10 @@ const next = (page: Page) => page.getByRole("button", { name: "Continue", exact:
 const notSure = (page: Page) => page.getByRole("button", { name: "Not sure yet" }).click();
 const create = (page: Page) => page.getByRole("button", { name: "Create workspace" });
 
+/** An event chip, by its visible label: the checkbox under it is visually hidden (EVT-3). */
+const chip = (scope: Page | Locator, name: string) =>
+  scope.getByTestId("event-chips").getByText(name, { exact: true });
+
 async function weddingCount(userId: string): Promise<number> {
   return withSuperuser(async (db) => {
     const r = await db.query(
@@ -62,12 +66,29 @@ async function weddingCount(userId: string): Promise<number> {
   });
 }
 
-/** Skips the date, place and guests-and-budget screens, as someone who knows none of them yet. */
+/**
+ * Skips the date, place, guests-and-budget and events screens, then moves past "Where are you in
+ * planning?" without an answer (the same as not sure), as someone who knows none of them yet.
+ */
 async function skipToTheEnd(page: Page) {
   await notSure(page);
   await notSure(page);
   await notSure(page);
+  await expect(heading(page, "What are you hosting?")).toBeVisible();
+  await notSure(page);
+  await expect(heading(page, "Where are you in planning?")).toBeVisible();
+  await next(page);
   await expect(heading(page, "Ready to start")).toBeVisible();
+}
+
+/**
+ * Waits for the page a new wedding opens on and returns the wedding's id. Without an answer to
+ * "Where are you in planning?", that is the guest list (PATH-2).
+ */
+async function created(page: Page, then: RegExp = /\/guests$/): Promise<string> {
+  await page.waitForURL((url) => /^\/app\/[0-9a-f-]{36}\//.test(url.pathname));
+  await expect(page).toHaveURL(then);
+  return new URL(page.url()).pathname.split("/")[2]!;
 }
 
 // Detection is made predictable: this device is on Pacific time.
@@ -89,8 +110,11 @@ test("a new user creates a workspace with one name; unknowns stay unknown", asyn
   await skipToTheEnd(page);
   expect(await weddingCount(user.id)).toBe(0);
   await create(page).click();
-  await page.waitForURL(/\/app\/[0-9a-f-]{36}$/);
+  const id = await created(page);
+  // Not sure where they are in planning: the guest list comes first (PATH-2).
+  await expect(page.getByRole("heading", { name: "Guest list", level: 1 })).toBeVisible();
 
+  await page.goto(`/app/${id}`);
   await expect(page.getByRole("heading", { name: "Jules", level: 1 })).toBeVisible();
   await expect(page.getByText("Date to be decided")).toBeVisible();
   const overview = page.getByRole("list", { name: "Planning overview" });
@@ -98,7 +122,6 @@ test("a new user creates a workspace with one name; unknowns stay unknown", asyn
   await expect(overview.getByRole("link", { name: /Guests on your list/ })).toHaveText(
     /Guests on your list\s*0$/,
   );
-  const id = page.url().split("/").pop()!;
   await withSuperuser(async (db) => {
     const r = await db.query(
       "select date, target_budget_minor, target_guest_count, location, timezone, base_currency, partner_one_name, partner_two_name from public.weddings where id=$1",
@@ -132,17 +155,25 @@ test("every answer is kept, shown in the closing line and persisted", async ({ p
   await page.getByLabel("Budget target").fill("40,000");
   await page.getByLabel("Guest count target").fill("120");
   await next(page);
+  // Continue with no event chosen creates none, like Not sure yet.
+  await expect(heading(page, "What are you hosting?")).toBeVisible();
+  await next(page);
+  await page.getByRole("radio", { name: /Just starting/ }).check();
+  await next(page);
 
   // The zone and currency are confirmed in one line; nothing to choose unless it is wrong.
   await expect(heading(page, "Ready to start")).toBeVisible();
   await expect(page.getByTestId("zone-summary")).toContainText("Pacific Time · US dollars");
   await expect(page.getByTestId("zone-pickers")).toHaveCount(0);
+  await expect(page.getByTestId("events-summary")).toHaveCount(0);
+  await expect(page.getByTestId("start-line")).toHaveText("Next, you'll start your guest list.");
   await create(page).click();
-  await page.waitForURL(/\/app\/[0-9a-f-]{36}$/);
+  const id = await created(page);
 
-  await page.reload();
+  await page.goto(`/app/${id}`);
   await expect(page.getByRole("heading", { name: "Alex & Morgan", level: 1 })).toBeVisible();
-  await expect(page.getByText("May 22, 2099")).toBeVisible();
+  // The hero's date; the journey's venue step repeats it, since it shows wherever entered (ADR-074).
+  await expect(page.getByText("May 22, 2099", { exact: true })).toBeVisible();
   await expect(page.getByRole("main").getByText(/days to go/)).toBeVisible();
   await expect(page.getByText("$40,000.00")).toBeVisible();
   await expect(
@@ -187,10 +218,10 @@ test("the couple's names name the workspace and are kept when details are edited
   await next(page);
   await skipToTheEnd(page);
   await create(page).click();
-  await page.waitForURL(/\/app\/[0-9a-f-]{36}$/);
+  const id = await created(page);
+  await page.goto(`/app/${id}`);
   await expect(page.getByRole("heading", { name: "Jules & Sam", level: 1 })).toBeVisible();
 
-  const id = page.url().split("/").pop()!;
   await page.goto(`/app/${id}/settings/event`);
   const couple = page.getByRole("group", { name: "The couple" });
   await expect(couple.getByLabel("Your name")).toHaveValue("Jules");
@@ -283,11 +314,13 @@ test("when the server refuses an answer, the screen that holds it comes back wit
   await expect(page.getByText("Enter an amount like 40000")).toBeVisible();
   await expect(page.getByLabel("Budget target")).toBeFocused();
   expect(await weddingCount(user.id)).toBe(0);
-  // Fixing it and going on creates one wedding.
+  // Fixing it and going on (past the events and planning screens, still unanswered) creates one.
   await page.getByLabel("Budget target").fill("30000");
   await next(page);
+  await next(page);
+  await next(page);
   await create(page).click();
-  await page.waitForURL(/\/app\/[0-9a-f-]{36}$/);
+  await created(page);
   expect(await weddingCount(user.id)).toBe(1);
 });
 
@@ -339,11 +372,20 @@ test("first visit at 320px: one question per screen, big targets, no sideways sc
   await next(page);
   await check("plans");
   await next(page);
+  await expect(heading(page, "What are you hosting?")).toBeVisible();
+  await chip(page, "Ceremony").click();
+  await chip(page, "Reception").click();
+  await page.getByLabel("Something else?").fill("Golf outing");
+  await page.getByRole("button", { name: "Add this event" }).click();
+  await check("events");
+  await next(page);
+  await check("stage");
+  await next(page);
   await expect(heading(page, "Ready to start")).toBeVisible();
   await check("finish");
 
   await create(page).click();
-  await page.waitForURL(/\/app\/[0-9a-f-]{36}$/);
+  await created(page);
 
   // With a wedding, onboarding offers the way back to the list instead.
   await page.goto("/app/onboarding");
@@ -372,8 +414,7 @@ test("the closing line can change the time zone and currency, with a search", as
   await pickers.getByRole("button", { name: "Done" }).click();
   await expect(pickers).toHaveCount(0);
   await create(page).click();
-  await page.waitForURL(/\/app\/[0-9a-f-]{36}$/);
-  const id = page.url().split("/").pop()!;
+  const id = await created(page);
   await withSuperuser(async (db) => {
     const r = await db.query("select timezone, base_currency from public.weddings where id=$1", [
       id,
@@ -415,8 +456,7 @@ test.describe("when the device cannot name its time zone", () => {
     await page.getByRole("option", { name: /America\/Los Angeles/ }).click();
     await expect(page.getByTestId("zone-summary")).toContainText("Pacific Time · US dollars");
     await create(page).click();
-    await page.waitForURL(/\/app\/[0-9a-f-]{36}$/);
-    const id = page.url().split("/").pop()!;
+    const id = await created(page);
     await withSuperuser(async (db) => {
       const r = await db.query("select timezone from public.weddings where id=$1", [id]);
       expect(r.rows[0].timezone).toBe("America/Los_Angeles");
@@ -436,6 +476,11 @@ test("a lost response keeps the answers, and trying again creates only one weddi
   await page.getByLabel("Location").fill("Asheville");
   await next(page);
   await notSure(page);
+  // Two events are part of the same request: the retry must not create them twice.
+  await chip(page, "Ceremony").click();
+  await chip(page, "Brunch").click();
+  await next(page);
+  await next(page);
   await expect(heading(page, "Ready to start")).toBeVisible();
 
   // The first submission reaches the server and creates the wedding, but its response is lost.
@@ -452,10 +497,165 @@ test("a lost response keeps the answers, and trying again creates only one weddi
   expect(await weddingCount(user.id)).toBe(1);
 
   await create(page).click();
-  await page.waitForURL(/\/app\/[0-9a-f-]{36}$/);
+  const id = await created(page);
+  await page.goto(`/app/${id}`);
   await expect(page.getByRole("heading", { name: "Only Once", level: 1 })).toBeVisible();
   await expect(page.getByText("Asheville")).toBeVisible();
   expect(await weddingCount(user.id)).toBe(1);
+  const events = await withSuperuser(async (db) =>
+    (
+      await db.query("select name from public.events where wedding_id=$1 order by name", [id])
+    ).rows.map((r) => r.name as string),
+  );
+  expect(events).toEqual(["Brunch", "Ceremony"]);
+});
+
+test("What are you hosting? creates the chosen events with the wedding, dates optional", async ({
+  page,
+}) => {
+  const user = await appUser("onb-events");
+  await signInViaUi(page, user);
+  await page.goto("/app/onboarding");
+  await page.getByLabel("Your name").fill("Eve");
+  await next(page);
+  await notSure(page);
+  await notSure(page);
+  await notSure(page);
+
+  await expect(heading(page, "What are you hosting?")).toBeFocused();
+  const chips = page.getByTestId("event-chips");
+  await expect(chips.locator("label")).toHaveText([
+    "Ceremony",
+    "Reception",
+    "Rehearsal dinner",
+    "Welcome party",
+    "Brunch",
+  ]);
+  // Nothing is chosen for the couple; dates appear only for chosen events.
+  for (const box of await chips.getByRole("checkbox").all()) await expect(box).not.toBeChecked();
+  await expect(page.getByTestId("event-dates")).toHaveCount(0);
+
+  await chip(page, "Ceremony").click();
+  await chip(page, "Reception").click();
+  // Enter in "Something else?" adds the name and stays on this screen.
+  await page.getByLabel("Something else?").fill("Golf  outing");
+  await page.getByLabel("Something else?").press("Enter");
+  await expect(heading(page, "What are you hosting?")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Golf outing" })).toBeChecked();
+  await expect(page.getByLabel("Something else?")).toHaveValue("");
+  // A typed suggestion turns its chip on instead of adding a second one.
+  await page.getByLabel("Something else?").fill("brunch");
+  await page.getByRole("button", { name: "Add this event" }).click();
+  await expect(page.getByRole("checkbox", { name: "Brunch" })).toBeChecked();
+  await expect(chips.getByRole("checkbox")).toHaveCount(6);
+  await chip(page, "Brunch").click();
+  await chip(page, "Reception").click();
+  await page.getByLabel("Something else?").fill("ceremony");
+  await page.getByRole("button", { name: "Add this event" }).click();
+  await expect(page.getByText("Ceremony is already on your list.")).toBeVisible();
+
+  await page.getByLabel("Ceremony date").fill("2099-06-12");
+  await expect(page.getByLabel("Golf outing date")).toHaveValue("");
+  await next(page);
+  await expect(heading(page, "Where are you in planning?")).toBeVisible();
+  // Back keeps the chips and the date.
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByRole("checkbox", { name: "Golf outing" })).toBeChecked();
+  await expect(page.getByLabel("Ceremony date")).toHaveValue("2099-06-12");
+  await next(page);
+  await next(page);
+
+  await expect(page.getByTestId("events-summary")).toHaveText("Your events: Ceremony, Golf outing");
+  expect(await weddingCount(user.id)).toBe(0);
+  await create(page).click();
+  const id = await created(page);
+  const rows = await withSuperuser(
+    async (db) =>
+      (
+        await db.query(
+          "select name, kind, to_char(local_date, 'YYYY-MM-DD') d from public.events where wedding_id=$1 order by name",
+          [id],
+        )
+      ).rows,
+  );
+  expect(rows).toEqual([
+    { name: "Ceremony", kind: "ceremony", d: "2099-06-12" },
+    { name: "Golf outing", kind: "other", d: null },
+  ]);
+
+  // Home's Your events step is done.
+  await page.goto(`/app/${id}`);
+  await expect(page.getByTestId("next-up-lead")).not.toContainText("Add your events");
+});
+
+test("Where are you in planning? leads to the guest list, the venue quick add or My team", async ({
+  page,
+}) => {
+  const answers = [
+    { label: /Just starting/, line: "Next, you'll start your guest list.", url: /\/guests$/ },
+    { label: /Not sure/, line: "Next, you'll start your guest list.", url: /\/guests$/ },
+    { label: /We have a venue/, line: "Next, you'll add your venue.", url: /\/discover\/venues/ },
+    { label: /Most things are booked/, line: "Next, you'll see your team", url: /\/vendors$/ },
+  ];
+  for (const answer of answers) {
+    const user = await appUser("onb-stage");
+    await page.context().clearCookies();
+    await signInViaUi(page, user);
+    await page.goto("/app/onboarding");
+    await page.getByLabel("Your name").fill("Sky");
+    await next(page);
+    await notSure(page);
+    await notSure(page);
+    await notSure(page);
+    await notSure(page);
+    await expect(heading(page, "Where are you in planning?")).toBeFocused();
+    await page.getByRole("radio", { name: answer.label }).check();
+    await next(page);
+    await expect(page.getByTestId("start-line")).toContainText(answer.line);
+    await create(page).click();
+    const id = await created(page, answer.url);
+    if (answer.url.source.includes("venues")) {
+      // The ordinary quick add, open and empty; nothing is chosen or booked for them.
+      await expect(page.getByRole("dialog", { name: "Add a venue" })).toBeVisible();
+    } else if (answer.url.source.includes("vendors")) {
+      await expect(page.getByRole("heading", { name: "My team", level: 1 })).toBeVisible();
+    } else {
+      await expect(page.getByRole("heading", { name: "Guest list", level: 1 })).toBeVisible();
+    }
+    const stored = await withSuperuser(async (db) => ({
+      candidates: (
+        await db.query("select count(*)::int n from public.candidates where wedding_id=$1", [id])
+      ).rows[0].n,
+      events: (
+        await db.query("select count(*)::int n from public.events where wedding_id=$1", [id])
+      ).rows[0].n,
+    }));
+    expect(stored).toEqual({ candidates: 0, events: 0 });
+  }
+});
+
+test("the planning question works by keyboard: arrows choose, Enter moves on", async ({ page }) => {
+  const user = await appUser("onb-stage-keys");
+  await signInViaUi(page, user);
+  await page.goto("/app/onboarding");
+  await page.getByLabel("Your name").fill("Kai");
+  await next(page);
+  await notSure(page);
+  await notSure(page);
+  await notSure(page);
+  await notSure(page);
+  await expect(heading(page, "Where are you in planning?")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("radio", { name: /Just starting/ })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("radio", { name: /Most things are booked/ })).toBeChecked();
+  await page.keyboard.press("Enter");
+  await expect(heading(page, "Ready to start")).toBeVisible();
+  await expect(page.getByTestId("start-line")).toContainText("see your team");
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByRole("radio", { name: /Most things are booked/ })).toBeChecked();
+  expect(await weddingCount(user.id)).toBe(0);
 });
 
 test("a failed sign-in keeps the email and still returns to the requested page", async ({

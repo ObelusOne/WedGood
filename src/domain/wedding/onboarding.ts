@@ -1,8 +1,9 @@
 /**
  * Starting a wedding, one question at a time (RF-05A). Pure and framework-free: which fields each
- * screen asks for, what a screen checks before moving on, and how the time zone and currency are
- * named in the closing summary. The server still validates everything with `parseSettingsInput`;
- * this only decides where a person is sent back to when it refuses something.
+ * screen asks for, what a screen checks before moving on, how the time zone and currency are named
+ * in the closing summary, and where the answer to "Where are you in planning?" leads (PATH-2). The
+ * server still validates everything with `parseSettingsInput` and `checkEventBatch`; this only
+ * decides where a person is sent back to when it refuses something.
  */
 import {
   isValidTimeZone,
@@ -11,22 +12,31 @@ import {
   type SettingsField,
 } from "./settings";
 
-export type OnboardingStep = "names" | "date" | "place" | "plans" | "finish";
+export type OnboardingStep = "names" | "date" | "place" | "plans" | "events" | "stage" | "finish";
 
+/** "What are you hosting?" (EVT-3) and "Where are you in planning?" (PATH-2) come before the end. */
 export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
   "names",
   "date",
   "place",
   "plans",
+  "events",
+  "stage",
   "finish",
 ];
 
-/** The fields each screen collects. The wedding name is left to Settings; it follows the names. */
+/**
+ * The wedding's own fields each screen collects. The wedding name is left to Settings; it follows
+ * the names. The events screen sends its list apart from these, and the planning screen's answer is
+ * never stored.
+ */
 export const STEP_FIELDS: Record<OnboardingStep, readonly SettingsField[]> = {
   names: ["partnerOneName", "partnerTwoName", "name"],
   date: ["date"],
   place: ["location"],
   plans: ["targetGuestCount", "targetBudget"],
+  events: [],
+  stage: [],
   finish: ["timezone", "baseCurrency"],
 };
 
@@ -109,4 +119,55 @@ const CURRENCY_NAMES: Record<(typeof SUPPORTED_CURRENCIES)[number], string> = {
 /** "US dollars" for USD; the code itself for one we do not name. */
 export function describeCurrency(code: string): string {
   return (CURRENCY_NAMES as Record<string, string>)[code] ?? code;
+}
+
+/**
+ * "Where are you in planning?" (PATH-2, ADR-074). The answer only chooses the first page after the
+ * wedding is created; it is never stored, because from then on Home's journey reads real data.
+ * "Not sure" is the same as just starting.
+ */
+export const PLANNING_STAGES = ["starting", "venue", "booked", "unsure"] as const;
+export type PlanningStage = (typeof PLANNING_STAGES)[number];
+
+export const PLANNING_STAGE_LABELS: Record<PlanningStage, { label: string; detail: string }> = {
+  starting: { label: "Just starting", detail: "We'll begin with your guest list." },
+  venue: { label: "We have a venue", detail: "Add it first, then the rest follows." },
+  booked: { label: "Most things are booked", detail: "See your team and what's left to choose." },
+  unsure: { label: "Not sure", detail: "Same as just starting." },
+};
+
+/** A missing or unknown answer is "not sure": it only picks a page, so it never refuses a create. */
+export function readPlanningStage(raw: unknown): PlanningStage {
+  return typeof raw === "string" && (PLANNING_STAGES as readonly string[]).includes(raw)
+    ? (raw as PlanningStage)
+    : "unsure";
+}
+
+/**
+ * The first page for an answer, under `/app/<wedding>/`. A venue goes through the ordinary quick
+ * add, so nothing is chosen or booked for the couple; My team is where booked vendors are recorded.
+ */
+export function planningStartPath(stage: PlanningStage): string {
+  switch (stage) {
+    case "venue":
+      return "discover/venues?addVenue=1";
+    case "booked":
+      return "vendors";
+    case "starting":
+    case "unsure":
+      return "guests";
+  }
+}
+
+/** Said on the last screen, so the person knows where Create workspace takes them. */
+export function planningStartLine(stage: PlanningStage): string {
+  switch (stage) {
+    case "venue":
+      return "Next, you'll add your venue.";
+    case "booked":
+      return "Next, you'll see your team and record what's booked.";
+    case "starting":
+    case "unsure":
+      return "Next, you'll start your guest list.";
+  }
 }

@@ -498,7 +498,7 @@ test("venue page and trays: no axe violations or overflow at phone and desktop w
     await expect(page.getByRole("dialog", { name: "Contact" })).toBeVisible();
     await sweep("venue-contact-tray", width);
     await page.goto(`/app/${wedding}/discover/${rival}?tab=notes`);
-    await expect(page.getByTestId("pinned-note")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Notes" })).toBeVisible();
     await sweep("venue-notes", width);
     await page.goto(`/app/${wedding}/discover/${rival}?tab=spaces`);
     await expect(page.getByTestId("guests")).toBeVisible();

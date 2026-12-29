@@ -34,7 +34,7 @@ export function candidateTableItems({
   base,
   currency,
   canManage,
-  targets,
+  targetsFor,
   scorecards,
   comparable,
   back,
@@ -45,7 +45,8 @@ export function candidateTableItems({
   base: string;
   currency: string;
   canManage: boolean;
-  targets: PlanningFitTargets;
+  /** What each record is checked against: a venue's own headcount (ADR-076). */
+  targetsFor: (c: CandidateRecord) => PlanningFitTargets;
   scorecards: ReadonlyMap<string, { score: WeightedScore; rank: VenueRank | null }>;
   comparable: boolean;
   back: string | null;
@@ -54,7 +55,7 @@ export function candidateTableItems({
   const muted = (text: string) => <span className="text-ink-muted">{text}</span>;
   return candidates.map((c) => {
     const controlName = labels.get(c.id) ?? c.name;
-    const fitLine = fitSummary(planningFit(c, targets));
+    const fitLine = fitSummary(planningFit(c, targetsFor(c)));
     const scorecard = scorecards.get(c.id);
     const price = priceLabel(c.priceMinor, c.priceBasis, c.priceCurrency ?? currency);
     const capacity = [

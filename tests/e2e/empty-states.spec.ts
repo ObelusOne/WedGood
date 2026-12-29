@@ -458,11 +458,12 @@ test("invitations, emails and a guest's history name what is missing and keep to
   await expect(waiting).toBeVisible();
   await expect(waiting.locator("a, button")).toHaveCount(0);
 
-  // The no-reply-link note is behind its Info button, and "Email sending isn't set up" is said once.
+  // The reply-link note is behind its Info button, and "Email sending isn't set up" is said once.
   const main = page.getByRole("main");
-  await expect(main).not.toContainText("a reply link is shown only once");
-  await page.getByRole("button", { name: "Why the emails have no reply link" }).click();
-  await expect(main).toContainText("A reply link is shown only once");
+  const note = main.getByText(/Each reminder gets a new reply link/);
+  await expect(note).toBeHidden();
+  await page.getByRole("button", { name: "Which emails have a reply link" }).click();
+  await expect(note).toBeVisible();
   await expect(main.getByText("Email sending isn't set up")).toHaveCount(0);
 
   // A guest nobody has answered for.

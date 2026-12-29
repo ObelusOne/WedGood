@@ -21,8 +21,9 @@ const items = {
     { path: "design", label: "Mood boards" },
   ],
   guests: [
+    { path: "guests/overview", label: "Dashboard" },
     { path: "guests", label: "Guest list" },
-    { path: "guests/invitations", label: "Invitations & RSVPs" },
+    { path: "guests/invitations", label: "Invitations & replies" },
     { path: "seating", label: "Seating" },
     { path: "plan/meals", label: "Meals" },
   ],
@@ -43,12 +44,12 @@ const crumbs = (path: string) =>
   workspaceCrumbs(path, items, workspaceSections).map((crumb) => crumb.label);
 
 describe("workspace navigation", () => {
-  it("lists Home, the five sections and Settings in order", () => {
+  it("lists Home, the five sections and Settings in order: Plan and Guests before Vendors (ADR-074)", () => {
     expect(workspaceSections.map((section) => section.label)).toEqual([
       "Home",
-      "Vendors",
       "Plan",
       "Guests",
+      "Vendors",
       "Money",
       "Share",
       "Settings",
@@ -118,13 +119,27 @@ describe("workspace navigation", () => {
     expect(crumbs("discover")).toEqual(["Home", "Vendors", "All saved"]);
     // The import page is not a record (ADR-053).
     expect(crumbs("discover/import")).toEqual(["Home", "Vendors", "Import venues and vendors"]);
-    // The bulk links page sits under Invitations & RSVPs, not under a guest record (RF-03D).
+    // The bulk links page sits under Invitations & replies, not under a guest record (RF-03D).
     expect(crumbs("guests/invitations/bulk")).toEqual([
       "Home",
       "Guests",
-      "Invitations & RSVPs",
-      "Create links for everyone",
+      "Invitations & replies",
+      "Prepare invitations",
     ]);
+    expect(crumbs("guests/invitations/share")).toEqual([
+      "Home",
+      "Guests",
+      "Invitations & replies",
+      "Share by hand",
+    ]);
+    expect(crumbs("guests/invitations/send")).toEqual([
+      "Home",
+      "Guests",
+      "Invitations & replies",
+      "Send invitations",
+    ]);
+    // A guest's page sits under the Guest list, which is no longer the section's landing (GC-6).
+    expect(crumbs("guests/7")).toEqual(["Home", "Guests", "Guest list", "Guest details"]);
     expect(crumbs("discover/compare/9")).toEqual([
       "Home",
       "Vendors",
@@ -213,49 +228,52 @@ describe("workspace navigation", () => {
     ]);
   });
 
-  it("opens Plan on the Checklist and Guests on the Guest list, keeping both overview URLs", () => {
+  it("opens Plan on the Checklist and Guests on its Dashboard, keeping the overview URLs", () => {
     const sections = sectionsFor(items);
     const href = (key: string) => sections.find((section) => section.key === key)?.segment;
     expect(sections.map(({ key }) => key)).toEqual(workspaceSections.map(({ key }) => key));
     expect([href("vendors"), href("plan"), href("guests"), href("money"), href("share")]).toEqual([
       "vendors",
       "plan",
-      "guests",
+      "guests/overview",
       "money",
       "share",
     ]);
     expect(workspaceNavLocation("plan", items, sections)?.item?.label).toBe("Checklist");
     expect(crumbs("plan")).toEqual(["Home", "Plan"]);
-    expect(workspaceNavLocation("guests", items, sections)?.item?.label).toBe("Guest list");
-    expect(crumbs("guests")).toEqual(["Home", "Guests"]);
-    for (const [path, key] of [
-      ["plan/overview", "plan"],
-      ["guests/overview", "guests"],
-    ] as const) {
-      // The overview is still the section's landing: no tool is marked current on it.
-      expect(workspaceNavLocation(path, items, sections)).toEqual({
-        group: expect.objectContaining({ key }),
-      });
-    }
+    // Plan's overview is still its landing with no tool marked; Guests' is its Dashboard (GC-6).
+    expect(workspaceNavLocation("plan/overview", items, sections)).toEqual({
+      group: expect.objectContaining({ key: "plan" }),
+    });
+    expect(workspaceNavLocation("guests/overview", items, sections)?.item?.label).toBe("Dashboard");
     expect(crumbs("plan/overview")).toEqual(["Home", "Plan", "Overview"]);
-    expect(crumbs("guests/overview")).toEqual(["Home", "Guests", "Overview"]);
-    expect(crumbs("guests/abc")).toEqual(["Home", "Guests", "Guest details"]);
+    expect(crumbs("guests/overview")).toEqual(["Home", "Guests"]);
+    // The Guest list and Invitations & replies are the Dashboard's siblings, not nested.
+    expect(workspaceNavLocation("guests", items, sections)?.item?.label).toBe("Guest list");
+    expect(crumbs("guests")).toEqual(["Home", "Guests", "Guest list"]);
+    expect(crumbs("guests/invitations")).toEqual(["Home", "Guests", "Invitations & replies"]);
+    expect(crumbs("guests/import")).toEqual(["Home", "Guests", "Guest list", "Import guests"]);
+    expect(crumbs("guests/abc")).toEqual(["Home", "Guests", "Guest list", "Guest details"]);
     expect(groupOf("guests/invitations")).toBe("guests");
     expect(crumbs("seating")).toEqual(["Home", "Guests", "Seating"]);
   });
 
   it("opens a section on the first page a member may open, then on its overview", () => {
     // A viewer: no Guest list (private contact details), Meals left; a lodging-free Plan.
+    // Guests' Dashboard stays: every member may read it, as counts only (GC-6).
     const viewer = {
       ...items,
-      guests: [{ path: "plan/meals", label: "Meals" }],
+      guests: [
+        { path: "guests/overview", label: "Dashboard" },
+        { path: "plan/meals", label: "Meals" },
+      ],
       plan: items.plan.filter(({ path }) => path !== "plan"),
     };
     const sections = sectionsFor(viewer);
     const guests = sections.find(({ key }) => key === "guests");
-    expect(guests?.segment).toBe("plan/meals");
+    expect(guests?.segment).toBe("guests/overview");
     expect(sections.find(({ key }) => key === "plan")?.segment).toBe("plan/events");
-    expect(workspaceNavLocation("plan/meals", viewer, sections)).toEqual({
+    expect(workspaceNavLocation("plan/meals", viewer, sections)).toMatchObject({
       group: expect.objectContaining({ key: "guests" }),
       item: expect.objectContaining({ label: "Meals" }),
     });
@@ -263,12 +281,12 @@ describe("workspace navigation", () => {
     expect(workspaceCrumbs("guests/overview", viewer, sections).map((c) => c.label)).toEqual([
       "Home",
       "Guests",
-      "Overview",
     ]);
     expect(workspaceNavLocation("guests", viewer, sections)?.group.key).toBe("guests");
     expect(workspaceCrumbs("guests", viewer, sections).map((c) => c.label)).toEqual([
       "Home",
       "Guests",
+      "Guest list",
     ]);
     const none = sectionsFor({ ...items, guests: [], share: [] });
     expect(none.find(({ key }) => key === "guests")?.segment).toBe("guests/overview");

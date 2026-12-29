@@ -39,30 +39,19 @@ export type HomeAction = {
 
 export const MAX_HOME_ACTIONS = 3;
 
-/** Setup is complete once the date, a budget target and some guest or venue information exist. */
+/**
+ * Setup is complete once a budget target and a rough guest count (or a guest list) exist and the
+ * checklist has started. The date is not part of it: it usually comes with the venue (ADR-074).
+ */
 export function isSetupStage(f: HomeFacts): boolean {
-  const basics = f.hasDate && f.hasBudgetTarget && (f.hasGuestTarget || f.guestCount > 0);
+  const basics = f.hasBudgetTarget && (f.hasGuestTarget || f.guestCount > 0);
   return !basics || f.checklistTotal === 0;
 }
 
 export function nextActions(f: HomeFacts): HomeAction[] {
+  // In journey order (ADR-074): the basics and the checklist, the guest list, then the venue and
+  // the date, which is usually settled with the venue.
   const setup: HomeAction[] = [];
-  if (!f.hasDate && f.can.settings)
-    setup.push({
-      id: "set-date",
-      cta: "Add your date",
-      title: "Pick your wedding date",
-      reason: "It gives your checklist real deadlines. Still deciding is fine, so skip it for now.",
-      path: "settings/event",
-    });
-  if (f.checklistTotal === 0 && f.can.plan)
-    setup.push({
-      id: "start-checklist",
-      cta: "Start the checklist",
-      title: "Start your checklist",
-      reason: "Begin with a suggested list, or add your own first task.",
-      path: "plan",
-    });
   if (!f.hasBudgetTarget && f.can.settings)
     setup.push({
       id: "set-budget",
@@ -81,13 +70,13 @@ export function nextActions(f: HomeFacts): HomeAction[] {
       path: "settings/event",
       inline: "guests",
     });
-  if (f.venueCount === 0 && f.can.vendors)
+  if (f.checklistTotal === 0 && f.can.plan)
     setup.push({
-      id: "add-venue",
-      cta: "Save a venue",
-      title: "Save a venue you love",
-      reason: "Add a link or enter the details yourself. Nothing is checked for you.",
-      path: "discover?addVenue=1",
+      id: "start-checklist",
+      cta: "Start the checklist",
+      title: "Start your checklist",
+      reason: "Begin with a suggested list, or add your own first task.",
+      path: "plan",
     });
   if (f.guestCount === 0 && f.can.guests)
     setup.push({
@@ -96,6 +85,22 @@ export function nextActions(f: HomeFacts): HomeAction[] {
       title: "Start your guest list",
       reason: "Add people one at a time or import a spreadsheet. Nothing is sent to anyone.",
       path: "guests",
+    });
+  if (f.venueCount === 0 && f.can.vendors)
+    setup.push({
+      id: "add-venue",
+      cta: "Save a venue",
+      title: "Save a venue you love",
+      reason: "Add a link or enter the details yourself. Nothing is checked for you.",
+      path: "discover?addVenue=1",
+    });
+  if (!f.hasDate && f.can.settings)
+    setup.push({
+      id: "set-date",
+      cta: "Add your date",
+      title: "Pick your wedding date",
+      reason: "It gives your checklist real deadlines. Still deciding is fine, so skip it for now.",
+      path: "settings/event",
     });
 
   const overdue: HomeAction[] =

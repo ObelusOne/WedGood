@@ -13,6 +13,8 @@ const counts = (over: Partial<EventCounts> = {}): EventCounts => ({
   yes: 10,
   waitingOpen: 4,
   waitingClosed: 2,
+  notSentOpen: 0,
+  notSentClosed: 0,
   no: 4,
   openPlusOnes: 3,
   seatedConfirmed: 7,
@@ -123,5 +125,40 @@ describe("isPlanningBasis", () => {
     expect(["auto", "yes", "yes_waiting"].every(isPlanningBasis)).toBe(true);
     expect(isPlanningBasis("all")).toBe(false);
     expect(isPlanningBasis(null)).toBe(false);
+  });
+});
+
+describe("invitations not sent yet (ADR-078)", () => {
+  const prepared = {
+    eventId: "e",
+    invited: 10,
+    yes: 3,
+    waitingOpen: 5,
+    waitingClosed: 1,
+    notSentOpen: 4,
+    notSentClosed: 1,
+    no: 1,
+    openPlusOnes: 0,
+    seatedConfirmed: 0,
+    seatedTentative: 0,
+    yesWithoutMeal: 0,
+    meals: [],
+  };
+
+  it("shows them apart from waiting, while the planning number still counts them", () => {
+    const d = buildDemand(prepared, { basis: "auto", includeOpenPlusOnes: false });
+    expect(d.waiting).toBe(1);
+    expect(d.notSent).toBe(5);
+    expect(d.planningNumber).toBe(3 + 5);
+    expect(describePlanningNumber(d)).toBe(
+      "Planning for 8 people: 3 attending + 1 still waiting + 4 not sent yet, not counting 1 not sent yet.",
+    );
+  });
+
+  it("says plainly what attending-only leaves out", () => {
+    const d = buildDemand(prepared, { basis: "yes", includeOpenPlusOnes: false });
+    expect(describePlanningNumber(d)).toBe(
+      "Planning for 3 people: 3 attending, not counting 1 still waiting or 5 not sent yet.",
+    );
   });
 });

@@ -1,6 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import {
   adminClient,
@@ -70,18 +69,31 @@ async function seed(label: string, names: string[] = []) {
       p_idempotency_key: `seed-${randomUUID()}`,
     }),
   );
+  const events: string[] = [];
   for (const [name, date] of [
     ["Ceremony", "2027-06-12"],
     ["Reception", "2027-06-12"],
   ] as const) {
-    await ok(
-      owner.client.rpc("create_event", {
-        p_wedding: wedding,
-        p_event: { name, kind: name.toLowerCase(), localDate: date },
-      }),
+    events.push(
+      (await ok(
+        owner.client.rpc("create_event", {
+          p_wedding: wedding,
+          p_event: { name, kind: name.toLowerCase(), localDate: date },
+        }),
+      )) as string,
     );
   }
-  return { owner, wedding };
+  // Links are made for the people on an event's guest list (EVT-4): everyone is on both.
+  await withSuperuser((db) =>
+    db.query(
+      `insert into public.event_guests (wedding_id, event_id, guest_id)
+         select $1, e, g.id from unnest($2::uuid[]) e
+           cross join public.guests g where g.wedding_id = $1
+       on conflict do nothing`,
+      [wedding, events],
+    ),
+  );
+  return { owner, wedding, ceremony: events[0]!, reception: events[1]! };
 }
 
 async function checkPage(page: Page, name: string) {
@@ -100,12 +112,28 @@ async function checkPage(page: Page, name: string) {
 /** Opens the page from the invitations page and moves to the check, with both events chosen. */
 const openCheck = async (page: Page, wedding: string) => {
   await page.goto(`/app/${wedding}/guests/invitations`);
-  await page.getByRole("link", { name: "Create links for everyone" }).click();
+  await page.getByRole("link", { name: "Prepare invitations", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/app/${wedding}/guests/invitations/bulk$`));
   await expect(page.getByRole("heading", { name: "Choose events and dates" })).toBeVisible();
-  await page.getByRole("button", { name: "Next: Check who gets a link" }).click();
-  await expect(page.getByRole("heading", { name: "Check who gets a link" })).toBeVisible();
+  await page.getByRole("button", { name: "Next: Check who is invited" }).click();
+  await expect(page.getByRole("heading", { name: "Check who is invited" })).toBeVisible();
 };
+
+/** The Ceremony invitation a guest is on, for finding its row on Invitations & replies. */
+const firstInvitation = async (wedding: string, name: string) =>
+  withSuperuser(
+    async (db) =>
+      (
+        await db.query(
+          `select i.id from public.invitations i
+             join public.invitation_members m on m.invitation_id = i.id
+             join public.guests g on g.id = m.guest_id
+             join public.events e on e.id = i.event_id
+            where i.wedding_id = $1 and g.full_name = $2 and e.name = 'Ceremony'`,
+          [wedding, name],
+        )
+      ).rows[0].id as string,
+  );
 
 const count = (wedding: string, table: "invitations" | "invitation_parties") =>
   withSuperuser(async (db) =>
@@ -115,72 +143,63 @@ const count = (wedding: string, table: "invitations" | "invitation_parties") =>
     ),
   );
 
-test("the couple ticks who gets a link, gets them once, and can come back for the rest", async ({
+test("the couple ticks who is invited, prepares their invitations with no link, and can come back for the rest", async ({
   page,
   browser,
 }) => {
   const { owner, wedding } = await seed("bulk-flow", ["=SUM(1+1) Formula"]);
   await signInViaUi(page, owner);
   await page.goto(`/app/${wedding}/guests/invitations/bulk`);
+  await expect(page.getByRole("heading", { level: 1, name: "Prepare invitations" })).toBeVisible();
 
-  // Step one: both events start ticked; nothing is created or previewed yet.
+  // Step one: both events start ticked; nothing is prepared or previewed yet.
   await expect(page.getByRole("checkbox", { name: /Ceremony/ })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: /Reception/ })).toBeChecked();
   expect(await count(wedding, "invitations")).toBe(0);
-  await page.getByRole("button", { name: "Next: Check who gets a link" }).click();
+  await page.getByRole("button", { name: "Next: Check who is invited" }).click();
 
-  // Step two: everyone who can get a link is ticked and the button says what it will make.
-  const summary = page.getByText(/can get one link that covers all 2 events/);
-  await expect(summary).toContainText("4 households and guests can get one link");
+  // Step two: everyone who can be invited is ticked and the button says what it will prepare.
+  const summary = page.getByText(/can be invited to the events they are on/);
+  await expect(summary).toContainText("4 households and guests can be invited");
   await expect(summary).toContainText("(5 people)");
   await expect(page.getByText("4 of 4 ticked")).toBeVisible();
-  const create = page.getByRole("button", { name: /^Create links for/ });
-  await expect(create).toHaveText("Create links for 4 households and guests (5 people)");
+  const prepare = page.getByRole("button", { name: /^Prepare invitations for/ });
+  await expect(prepare).toHaveText("Prepare invitations for 4 households and guests (5 people)");
+  await expect(page.getByText("Preparing sends nothing and makes no links.")).toBeVisible();
 
   // Unticking a household takes it out of the count, and out of the call.
   await page.getByRole("checkbox", { name: /The Samples/ }).uncheck();
   await expect(page.getByText("3 of 4 ticked")).toBeVisible();
-  await expect(create).toHaveText("Create links for 3 households and guests (4 people)");
-  await create.click();
-  await expect(
-    page.getByText(/Created links for 3 households and guests\. Nothing has been sent\./),
-  ).toBeVisible();
-  await expect(
-    page.getByText(/1 household or guest was not ticked and still has no link/),
-  ).toBeVisible();
-  await expect(page.getByRole("note")).toContainText("Anyone who has a link");
-  await expect(page.getByRole("button", { name: /Copy link for The Examples/ })).toBeVisible();
-  await expect(page.getByText("The Samples")).toHaveCount(0);
-
-  // The file is made from the same list: a row per guest, formulas neutralized, links not stored.
-  const downloading = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download spreadsheet (CSV)" }).click();
-  const download = await downloading;
-  expect(download.suggestedFilename()).toBe("invitation-links.csv");
-  const csv = await readFile((await download.path())!, "utf8");
-  const lines = csv.trim().split("\r\n");
-  expect(lines[0]).toBe("Guest,Household,Events,Link");
-  expect(lines).toHaveLength(1 + 4);
-  expect(lines.some((l) => l.startsWith("Cy Sample,"))).toBe(false);
-  const ada = lines.find((l) => l.startsWith("Ada Example,"))!;
-  expect(ada).toMatch(
-    /^Ada Example,The Examples,Ceremony; Reception,http:\/\/localhost:3200\/rsvp\/party\/[A-Za-z0-9_-]{43}$/,
+  await expect(prepare).toHaveText("Prepare invitations for 3 households and guests (4 people)");
+  await prepare.click();
+  const result = page.getByTestId("prepared-result");
+  await expect(result.getByRole("status")).toHaveText(
+    "Prepared invitations for 3 households and guests. Nothing has been sent, and no links exist yet.",
   );
-  const bo = lines.find((l) => l.startsWith("Bo Example,"))!;
-  expect(bo.split(",").at(-1)).toBe(ada.split(",").at(-1));
-  expect(lines.find((l) => l.includes("Formula"))).toMatch(/^'=SUM\(1\+1\) Formula,,/);
-  const partyPath = new URL(ada.split(",").at(-1)!).pathname;
+  await expect(
+    result.getByText(/1 household or guest was not ticked and has no invitation yet/),
+  ).toBeVisible();
+  await expect(result.getByText("The Examples")).toBeVisible();
+  await expect(result.getByText("The Samples")).toHaveCount(0);
+  // A name that looks like a formula is shown as text.
+  await expect(result.getByText("=SUM(1+1) Formula")).toBeVisible();
+  // No link anywhere on the page.
+  await expect(page.getByRole("button", { name: /Copy link/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Download spreadsheet/ })).toHaveCount(0);
 
-  // Nothing but hashes is stored, and only the ticked households have invitations.
-  const raw = partyPath.split("/").at(-1)!;
+  // In the database: invitations for the ticked households only, and no link, so nobody can open one.
   const stored = await withSuperuser(async (db) => ({
-    raw: (
+    invitations: (
+      await db.query("select token_hash, issued_at from public.invitations where wedding_id=$1", [
+        wedding,
+      ])
+    ).rows as { token_hash: string | null; issued_at: string | null }[],
+    parties: (
       await db.query(
-        `select 1 from public.invitation_parties where token_hash = $1 or label = $1
-         union all select 1 from public.invitations where token_hash = $1 or label = $1`,
-        [raw],
+        "select token_hash, issued_at from public.invitation_parties where wedding_id=$1",
+        [wedding],
       )
-    ).rows.length,
+    ).rows as { token_hash: string | null; issued_at: string | null }[],
     samples: Number(
       (
         await db.query(
@@ -191,23 +210,43 @@ test("the couple ticks who gets a link, gets them once, and can come back for th
       ).rows[0].n,
     ),
   }));
-  expect(stored).toEqual({ raw: 0, samples: 0 });
-  expect(await count(wedding, "invitations")).toBe(6);
-  expect(await count(wedding, "invitation_parties")).toBe(3);
+  expect(stored.invitations).toHaveLength(6);
+  expect(stored.parties).toHaveLength(3);
+  expect(
+    [...stored.invitations, ...stored.parties].every(
+      (r) => r.token_hash === null && r.issued_at === null,
+    ),
+  ).toBe(true);
+  expect(stored.samples).toBe(0);
 
-  // The link opens the household's page for both events.
+  // Invitations & replies says Not sent yet, and Make its link is the way to share one by hand.
+  await page.getByRole("link", { name: "Back to invitations and replies" }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/${wedding}/guests/invitations$`));
+  await expect(page.getByTestId("link-counts").first()).toContainText("not sent yet");
+  const row = page.locator("#invitation-" + (await firstInvitation(wedding, "Ada Example")));
+  await expect(row).toContainText("Not sent yet");
+  await expect(row.getByRole("button", { name: /Mark as shared/ })).toHaveCount(0);
+  await row.getByRole("button", { name: /More actions for/ }).click();
+  await page.getByRole("menuitem", { name: "Make its link" }).click();
+  const tray = page.getByRole("dialog");
+  await expect(tray).toContainText("This invitation hasn't been sent.");
+  await tray.getByRole("button", { name: "Make its link" }).click();
+  const url = await tray
+    .getByLabel(/^Private link for/)
+    .first()
+    .inputValue();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const guest = await ctx.newPage();
-  await guest.goto(partyPath);
-  await expect(guest.getByText("Welcome, Ada and Bo")).toBeVisible();
+  await guest.goto(new URL(url).pathname);
+  await expect(guest.getByText(/Ada/).first()).toBeVisible();
   await ctx.close();
 
-  // Leaving forgets the links. Coming back, only the household left unticked can get one.
-  await page.getByRole("link", { name: "Back to events and invitations" }).click();
-  await expect(page).toHaveURL(new RegExp(`/app/${wedding}/guests/invitations$`));
+  // Coming back, only the household left unticked can be invited; the rest are prepared.
   await openCheck(page, wedding);
-  await expect(page.getByText(/1 household or guest can get one link/)).toBeVisible();
-  await expect(page.getByText(/3 households and guests already have a link/)).toBeVisible();
+  await expect(page.getByText(/1 household or guest can be invited/)).toBeVisible();
+  await expect(
+    page.getByText(/households and guests already have an invitation prepared and not sent yet/),
+  ).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /The Samples/ })).toBeChecked();
   expect(await count(wedding, "invitations")).toBe(6);
 });
@@ -231,29 +270,24 @@ test("someone a guest named as a plus-one starts unticked, and can be ticked on 
   const dee = page.getByRole("checkbox", { name: /Dee Alone/ });
   await expect(dee).not.toBeChecked();
   await expect(page.getByText("Includes a plus-one a guest named")).toBeVisible();
-  const create = page.getByRole("button", { name: /^Create links for/ });
-  await expect(create).toHaveText("Create links for 2 households and guests (3 people)");
+  const create = page.getByRole("button", { name: /^Prepare invitations for/ });
+  await expect(create).toHaveText("Prepare invitations for 2 households and guests (3 people)");
   await dee.check();
-  await expect(create).toHaveText("Create links for 3 households and guests (4 people)");
+  await expect(create).toHaveText("Prepare invitations for 3 households and guests (4 people)");
   await dee.uncheck();
   await page.getByRole("button", { name: "Tick all", exact: true }).click();
   await expect(page.getByText("3 of 3 ticked")).toBeVisible();
   await page.getByRole("button", { name: "Untick all", exact: true }).click();
   await expect(page.getByText("0 of 3 ticked")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Tick someone to create links" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Tick someone to invite" })).toBeDisabled();
   expect(await count(wedding, "invitations")).toBe(0);
 });
 
 test("a household that already has a link is left alone, listed under its own filter", async ({
   page,
 }) => {
-  const { owner, wedding } = await seed("bulk-existing");
-  const { event, household, guests } = await withSuperuser(async (db) => ({
-    event: (
-      await db.query("select id from public.events where wedding_id=$1 and name='Ceremony'", [
-        wedding,
-      ])
-    ).rows[0].id as string,
+  const { owner, wedding, ceremony, reception } = await seed("bulk-existing");
+  const { household, guests } = await withSuperuser(async (db) => ({
     household: (
       await db.query(
         "select id from public.households where wedding_id=$1 and name='The Samples'",
@@ -266,21 +300,28 @@ test("a household that already has a link is left alone, listed under its own fi
       ])
     ).rows.map((r) => r.id as string),
   }));
-  const hash = createHash("sha256").update(randomUUID()).digest("hex");
-  await ok(
-    owner.client.rpc("create_invitations", {
-      p_wedding: wedding,
-      p_event_id: event,
-      p_groups: [{ guestIds: guests, householdId: household }],
-      p_plus_one_quota: 0,
-      p_expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
-      p_token_hashes: [hash],
-      p_idempotency_key: `key-${randomUUID()}`,
-    }),
-  );
+  // The Samples already have a link to each event, so there is nothing left to give them.
+  const hashes: string[] = [];
+  for (const event of [ceremony, reception]) {
+    const hash = createHash("sha256").update(randomUUID()).digest("hex");
+    hashes.push(hash);
+    await ok(
+      owner.client.rpc("create_invitations", {
+        p_wedding: wedding,
+        p_event_id: event,
+        p_groups: [{ guestIds: guests, householdId: household }],
+        p_plus_one_quota: 0,
+        p_expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        p_token_hashes: [hash],
+        p_idempotency_key: `key-${randomUUID()}`,
+      }),
+    );
+  }
   await signInViaUi(page, owner);
   await openCheck(page, wedding);
-  await expect(page.getByText(/2 households and guests can get one link/)).toBeVisible();
+  await expect(
+    page.getByText(/2 households and guests can be invited to the events/),
+  ).toBeVisible();
   await expect(
     page.getByText(
       "1 household or guest already has a link. It is left alone. To replace a link, use New link on its row.",
@@ -288,14 +329,14 @@ test("a household that already has a link is left alone, listed under its own fi
   ).toBeVisible();
 
   // The filter lists who is left out and why, with nothing to tick.
-  await page.getByRole("button", { name: /Already has a link/ }).click();
+  await page.getByRole("button", { name: /Already invited/ }).click();
   await expect(page.getByText("The Samples")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /The Samples/ })).toHaveCount(0);
-  await page.getByRole("button", { name: /Can get a link/ }).click();
+  await page.getByRole("button", { name: /Can be invited/ }).click();
   await expect(page.getByRole("checkbox", { name: /The Samples/ })).toHaveCount(0);
 
-  await page.getByRole("button", { name: /^Create links for/ }).click();
-  await expect(page.getByText(/Created links for 2 households and guests/)).toBeVisible();
+  await page.getByRole("button", { name: /^Prepare invitations for/ }).click();
+  await expect(page.getByText(/Prepared invitations for 2 households and guests/)).toBeVisible();
   await expect(page.getByText("The Samples")).toHaveCount(0);
   const kept = await withSuperuser(
     async (db) =>
@@ -306,7 +347,8 @@ test("a household that already has a link is left alone, listed under its own fi
         )
       ).rows,
   );
-  expect(kept).toEqual([{ token_hash: hash, revoked_at: null }]);
+  expect(kept.map((r) => r.token_hash).sort()).toEqual([...hashes].sort());
+  expect(kept.every((r) => r.revoked_at === null)).toBe(true);
 });
 
 test("a refused first step says why and keeps what was typed", async ({ page }) => {
@@ -316,7 +358,7 @@ test("a refused first step says why and keeps what was typed", async ({ page }) 
   await page.getByLabel("Plus-ones allowed").selectOption("2");
   await page.getByLabel(/^Reply by/).fill("2027-04-01");
   await page.getByLabel(/^Links work until/).fill("");
-  await page.getByRole("button", { name: "Next: Check who gets a link" }).click();
+  await page.getByRole("button", { name: "Next: Check who is invited" }).click();
   await expect(page.getByText("Choose when the links stop working.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Choose events and dates" })).toBeVisible();
   await expect(page.getByLabel("Plus-ones allowed")).toHaveValue("2");
@@ -324,12 +366,12 @@ test("a refused first step says why and keeps what was typed", async ({ page }) 
   await page.getByRole("checkbox", { name: /Ceremony/ }).uncheck();
   await page.getByRole("checkbox", { name: /Reception/ }).uncheck();
   await page.getByLabel(/^Links work until/).fill("2027-05-01");
-  await page.getByRole("button", { name: "Next: Check who gets a link" }).click();
+  await page.getByRole("button", { name: "Next: Check who is invited" }).click();
   await expect(page.getByText("Choose at least one event.")).toBeVisible();
   expect(await count(wedding, "invitations")).toBe(0);
 });
 
-test("a viewer has no way to create links", async ({ page }) => {
+test("a viewer has no way to prepare invitations", async ({ page }) => {
   const { wedding } = await seed("bulk-viewer");
   const viewer = await appUser("bulk-viewer-member");
   await withSuperuser((db) =>
@@ -341,9 +383,9 @@ test("a viewer has no way to create links", async ({ page }) => {
   await signInViaUi(page, viewer);
   await page.goto(`/app/${wedding}/guests/invitations`);
   await expect(page.getByText(/limited to the workspace owner and partner/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Create links for everyone" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Prepare invitations", exact: true })).toHaveCount(0);
   await page.goto(`/app/${wedding}/guests/invitations/bulk`);
-  await expect(page.getByText(/limited to the workspace owner and partner/)).toBeVisible();
+  await expect(page.getByText(/limited to the people who manage the guest list/)).toBeVisible();
   await expect(page.getByRole("button", { name: /Next: Check/ })).toHaveCount(0);
 });
 
@@ -357,7 +399,7 @@ for (const width of [320, 390, 1280]) {
     await page.goto(`/app/${wedding}/guests/invitations/bulk`);
     await expect(page.getByRole("heading", { name: "Choose events and dates" })).toBeVisible();
     await checkPage(page, `bulk-links-choose@${width}`);
-    const next = page.getByRole("button", { name: "Next: Check who gets a link" });
+    const next = page.getByRole("button", { name: "Next: Check who is invited" });
     expect((await next.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await next.click();
     await expect(page.getByText("3 of 3 ticked")).toBeVisible();
@@ -367,69 +409,63 @@ for (const width of [320, 390, 1280]) {
     expect(
       (await tick.locator("xpath=ancestor::label").boundingBox())?.height,
     ).toBeGreaterThanOrEqual(44);
-    const create = page.getByRole("button", { name: /^Create links for/ });
+    const create = page.getByRole("button", { name: /^Prepare invitations for/ });
     expect((await create.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await create.click();
-    await expect(page.getByText(/Created links for/)).toBeVisible();
-    await checkPage(page, `bulk-links-result@${width}`);
+    await expect(page.getByText(/Prepared invitations for/)).toBeVisible();
+    await checkPage(page, `bulk-prepared@${width}`);
   });
 }
 
-test("the QR sheet has a card per household with its code and link, a paper choice, and prints alone", async ({
+test("prepared invitations read Not sent yet wherever replies are counted, apart from waiting", async ({
   page,
 }) => {
-  const { owner, wedding } = await seed("bulk-qr");
+  const { owner, wedding, ceremony } = await seed("bulk-not-sent");
+  const plan = (await ok(
+    owner.client.rpc("preview_bulk_links", { p_wedding: wedding, p_event_ids: [ceremony] }),
+  )) as { o_key: string }[];
+  await ok(
+    owner.client.rpc("prepare_invitations", {
+      p_wedding: wedding,
+      p_event_ids: [ceremony],
+      p_keys: plan.map((r) => r.o_key),
+      p_plus_one_quota: 0,
+      p_expires_at: new Date(Date.now() + 60 * 86_400_000).toISOString(),
+      p_idempotency_key: `key-${randomUUID()}`,
+    }),
+  );
   await signInViaUi(page, owner);
-  await openCheck(page, wedding);
-  await page.getByRole("button", { name: /^Create links for/ }).click();
-  await expect(page.getByText(/Created links for 3 households and guests/)).toBeVisible();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
 
-  // The encoder is not loaded until asked for.
-  await expect(page.getByRole("heading", { name: "QR codes to print" })).toHaveCount(0);
-  await page.getByRole("button", { name: "QR codes to print" }).click();
-  await expect(page.getByRole("heading", { name: "QR codes to print" })).toBeVisible();
-  const cards = page.getByTestId("qr-card");
-  await expect(cards).toHaveCount(3);
-  await expect(page.getByLabel("Paper size")).toHaveValue("a4");
-  const pageRule = () =>
-    page.evaluate(
-      () =>
-        [...document.querySelectorAll("style")]
-          .map((el) => el.textContent ?? "")
-          .find((t) => t.includes("@page")) ?? "",
-    );
-  await expect.poll(pageRule).toMatch(/size: A4/);
-  await page.getByLabel("Paper size").selectOption("letter");
-  await expect.poll(pageRule).toMatch(/size: letter/);
+    // The event's counts: four invited, none waiting, four not sent yet.
+    await page.goto(`/app/${wedding}/plan/events/${ceremony}/guests`);
+    const strip = page.getByTestId("count-strip");
+    const figure = (label: string) =>
+      strip
+        .getByRole("list", { name: "Responses for Ceremony" })
+        .or(strip.locator('dl[aria-label="Responses for Ceremony"]'))
+        .locator("div")
+        .filter({ has: page.locator("dt", { hasText: new RegExp(`^${label}$`) }) });
+    await expect(figure("Not sent yet").locator("dd")).toHaveText("4");
+    await expect(figure("Waiting").locator("dd")).toHaveText("0");
+    await expect(strip).toContainText("4 not sent yet");
+    await checkPage(page, `not-sent-event@${width}`);
 
-  // Each card's code is a real SVG drawing and its link is printed under it. (Whether the codes
-  // scan was checked with a separate decoder; Chromium here has no barcode reader.)
-  for (const card of await cards.all()) {
-    await expect(card.getByRole("img", { name: /^QR code to reply for / })).toBeVisible();
-    await expect(card.locator("svg path")).toHaveAttribute("d", /^M4 4h1v1h-1z/);
-    await expect(card.locator(".font-mono")).toHaveText(
-      /^http:\/\/localhost:3200\/rsvp\/party\/[A-Za-z0-9_-]{43}$/,
-    );
+    // The guest list for the event: each guest reads Not sent yet, with a filter of its own.
+    await page.goto(`/app/${wedding}/guests?event=${ceremony}`);
+    await expect(page.getByRole("link", { name: /Not sent yet/ })).toBeVisible();
+    await page.getByRole("link", { name: /Not sent yet/ }).click();
+    await expect(page.getByTestId("guest-row")).toHaveCount(4);
+    await checkPage(page, `not-sent-guests@${width}`);
+
+    // The dashboard names them apart, and Invitations & replies offers no "Mark as shared".
+    await page.goto(`/app/${wedding}/guests/overview`);
+    await expect(page.getByText("Not sent yet").first()).toBeVisible();
+    await checkPage(page, `not-sent-dashboard@${width}`);
+    await page.goto(`/app/${wedding}/guests/invitations`);
+    await expect(page.getByTestId("link-counts").first()).toContainText("3 not sent yet");
+    await expect(page.getByRole("button", { name: /^Mark as shared/ })).toHaveCount(0);
+    await checkPage(page, `not-sent-invitations@${width}`);
   }
-  await mkdir("test-results/qr", { recursive: true });
-  for (const [i, card] of (await cards.all()).entries()) {
-    await card.locator("svg").screenshot({ path: `test-results/qr/card-${i}.png` });
-    await writeFile(
-      `test-results/qr/card-${i}.txt`,
-      (await card.locator(".font-mono").textContent()) ?? "",
-    );
-  }
-
-  await checkPage(page, "bulk-links-qr@1280");
-
-  // Printed, only the cards remain: no links list, buttons or page heading.
-  await page.emulateMedia({ media: "print" });
-  await expect(cards.first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Print QR codes" })).toBeHidden();
-  await expect(page.getByRole("button", { name: /Copy link for/ }).first()).toBeHidden();
-  await expect(page.getByRole("heading", { name: "Create links for everyone" })).toBeHidden();
-  await page.screenshot({
-    path: "test-results/screenshots/print/bulk-links-qr.png",
-    fullPage: true,
-  });
 });

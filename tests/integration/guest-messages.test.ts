@@ -126,11 +126,13 @@ const messageFor = async (key: string) =>
       [key],
     )
   )[0]!;
+// Every item here is a reminder, which must bring a fresh reply link's hash (GC-5).
 const begin = (id: string, version: number, as = owner) =>
   as.client.rpc("begin_guest_message_send", {
     p_wedding: wedding,
     p_message: id,
     p_expected_version: version,
+    p_link_hash: sha(randomBytes(32).toString("base64url")),
   });
 const finish = (id: string, version: number, outcome: string, extra: Record<string, string> = {}) =>
   owner.client.rpc("finish_guest_message_send", {

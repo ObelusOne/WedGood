@@ -1,7 +1,8 @@
+import { chooseColumns } from "@/server/display/columns";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarDays, ListOrdered } from "lucide-react";
-import { CollectionView, DateTile } from "@/components/ui/collection-view";
+import { type CollectionColumn, CollectionView, DateTile } from "@/components/ui/collection-view";
 import { ViewMenu } from "@/components/ui/view-menu";
 import { formatEventDate, formatEventDateShort } from "@/domain/events/event";
 import { kindLabel } from "@/features/timeline/format";
@@ -34,6 +35,11 @@ export default async function DayOfIndexPage({
     loadEventLabels(access.wedding.id),
     loadTimelineCounts(access.wedding.id),
   ]);
+  const dayOfColumns: CollectionColumn[] = [
+    { key: "date", label: "Date" },
+    { key: "items", label: "Agenda" },
+  ];
+  const dayOfColumnsMenu = await chooseColumns(access.wedding.id, "day-of", dayOfColumns);
   return (
     <PageTemplate
       kind={view === "table" ? "canvas" : "list"}
@@ -98,6 +104,8 @@ export default async function DayOfIndexPage({
               path={`${base}/plan/day-of`}
               query={query}
               view={view}
+              columns={dayOfColumnsMenu}
+              titleLabel="Event"
             />
           </div>
         </div>
@@ -109,10 +117,8 @@ export default async function DayOfIndexPage({
           titleLabel="Event"
           testId="agenda-collection"
           sorting={{ path: `${base}/plan/day-of`, query }}
-          columns={[
-            { key: "date", label: "Date" },
-            { key: "items", label: "Agenda" },
-          ]}
+          columns={dayOfColumns}
+          hiddenColumns={dayOfColumnsMenu.hidden}
           items={events.map((event) => {
             const n = counts.get(event.id) ?? 0;
             const kind = kindLabel(event.kind);

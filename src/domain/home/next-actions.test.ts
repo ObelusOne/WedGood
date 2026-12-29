@@ -15,16 +15,26 @@ const empty: HomeFacts = {
 const ids = (f: HomeFacts) => nextActions(f).map((a) => a.id);
 
 describe("nextActions", () => {
-  it("guides setup for an empty workspace, capped at three", () => {
-    expect(ids(empty)).toEqual(["set-date", "start-checklist", "set-budget"]);
+  it("guides setup for an empty workspace in journey order, capped at three", () => {
+    expect(ids(empty)).toEqual(["set-budget", "set-guest-target", "start-checklist"]);
+    // The guest list before the venue, and the date with the venue (ADR-074).
+    expect(
+      ids({ ...empty, hasBudgetTarget: true, hasGuestTarget: true, checklistTotal: 1 }),
+    ).toEqual(["add-guests", "add-venue", "set-date"]);
   });
 
   it("keeps overdue work visible during setup, after the first step", () => {
     expect(ids({ ...empty, checklistTotal: 20, overdueCount: 2 })).toEqual([
-      "set-date",
-      "overdue",
       "set-budget",
+      "overdue",
+      "set-guest-target",
     ]);
+  });
+
+  it("finishes setup without a date: it comes with the venue (ADR-074)", () => {
+    expect(
+      isSetupStage({ ...empty, hasBudgetTarget: true, hasGuestTarget: true, checklistTotal: 3 }),
+    ).toBe(false);
   });
 
   it("puts overdue first once the basics exist", () => {
@@ -38,7 +48,7 @@ describe("nextActions", () => {
       venueCount: 0,
     };
     expect(isSetupStage(set)).toBe(false);
-    expect(ids(set)).toEqual(["overdue", "add-venue", "add-guests"]);
+    expect(ids(set)).toEqual(["overdue", "add-guests", "add-venue"]);
   });
 
   it("returns nothing when everything is in place", () => {

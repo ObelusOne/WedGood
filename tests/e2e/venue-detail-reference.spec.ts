@@ -161,10 +161,10 @@ test("first screen: identity, stage, next action and section at 320, 390 and 128
   // next step, and the chooser naming the section.
   await page.setViewportSize({ width: 320, height: 640 });
   for (const [tab, label] of [
-    ["details", "Fit · Details"],
-    ["spaces", "Fit · Guests and spaces"],
-    ["availability", "Fit · Availability"],
-    ["included", "Fit · What's included"],
+    ["details", "Info · Details"],
+    ["spaces", "Info · Guests and spaces"],
+    ["availability", "Info · Availability"],
+    ["included", "Info · What's included"],
     ["quotes", "Quotes"],
     ["scorecard", "Scorecard"],
     ["notes", "Notes"],

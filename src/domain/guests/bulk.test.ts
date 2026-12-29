@@ -178,3 +178,104 @@ describe("messages and payload", () => {
     ]);
   });
 });
+
+describe("priority (ADR-073)", () => {
+  it("reads a tier or a clear, and refuses anything else", () => {
+    expect(parseGuestBulkAction("priority", "must")).toEqual({
+      type: "priority",
+      priority: "must",
+    });
+    expect(parseGuestBulkAction("priority", "")).toEqual({ type: "priority", priority: null });
+    expect(parseGuestBulkAction("priority", "urgent")).toBeNull();
+  });
+
+  it("leaves guests already in the tier unchanged; an omitted priority reads as not set", () => {
+    const plan = planGuestBulk(
+      [g({ id: "a", priority: "must" }), g({ id: "b", priority: "maybe" }), g({ id: "c" })],
+      { type: "priority", priority: "must" },
+    );
+    expect(ids(plan.change)).toEqual(["b", "c"]);
+    expect(ids(plan.unchanged)).toEqual(["a"]);
+    const clear = planGuestBulk([g({ id: "a", priority: "want" }), g({ id: "c" })], {
+      type: "priority",
+      priority: null,
+    });
+    expect(ids(clear.change)).toEqual(["a"]);
+    expect(ids(clear.unchanged)).toEqual(["c"]);
+  });
+
+  it("names the change and the result", () => {
+    expect(describeGuestBulkAction({ type: "priority", priority: "maybe" })).toBe(
+      "Set to If there's room",
+    );
+    expect(describeGuestBulkAction({ type: "priority", priority: null })).toBe(
+      "Clear the priority",
+    );
+    expect(
+      guestBulkResultMessage(
+        { type: "priority", priority: "want" },
+        { changed: 3, unchanged: 1, skipped: 0 },
+      ),
+    ).toBe("Set 3 guests to Would like. 1 already matched.");
+    expect(bulkPayload([g({ id: "a", version: 4 })], "priority")).toEqual([
+      { id: "a", version: 4 },
+    ]);
+  });
+});
+
+describe("side and wedding party (ADR-077)", () => {
+  const SIDE = "33333333-3333-4333-8333-333333333333";
+  const OTHER = "44444444-4444-4444-8444-444444444444";
+  it("parses a side id or none, and yes or no for the wedding party", () => {
+    expect(parseGuestBulkAction("side", SIDE.toUpperCase())).toEqual({
+      type: "side",
+      sideId: SIDE,
+    });
+    expect(parseGuestBulkAction("side", "")).toEqual({ type: "side", sideId: null });
+    expect(parseGuestBulkAction("side", "Ada")).toBeNull();
+    expect(parseGuestBulkAction("wedding_party", "true")).toEqual({
+      type: "wedding_party",
+      inParty: true,
+    });
+    expect(parseGuestBulkAction("wedding_party", "false")).toEqual({
+      type: "wedding_party",
+      inParty: false,
+    });
+    expect(parseGuestBulkAction("wedding_party", "")).toBeNull();
+  });
+  it("changes only guests not already as asked", () => {
+    const items = [g({ id: "a", sideId: SIDE }), g({ id: "b", sideId: OTHER }), g({ id: "c" })];
+    const side = planGuestBulk(items, { type: "side", sideId: SIDE });
+    expect(ids(side.change)).toEqual(["b", "c"]);
+    expect(ids(side.unchanged)).toEqual(["a"]);
+    const clear = planGuestBulk(items, { type: "side", sideId: null });
+    expect(ids(clear.unchanged)).toEqual(["c"]);
+    const party = planGuestBulk([g({ id: "a", weddingParty: true }), g({ id: "b" })], {
+      type: "wedding_party",
+      inParty: true,
+    });
+    expect(ids(party.change)).toEqual(["b"]);
+    expect(ids(party.unchanged)).toEqual(["a"]);
+  });
+  it("describes the change and its result", () => {
+    expect(describeGuestBulkAction({ type: "side", sideId: SIDE }, undefined, () => "Ada")).toBe(
+      "Set side to Ada",
+    );
+    expect(describeGuestBulkAction({ type: "side", sideId: null })).toBe("Clear the side");
+    expect(describeGuestBulkAction({ type: "wedding_party", inParty: false })).toBe(
+      "Take out of the wedding party",
+    );
+    expect(
+      guestBulkResultMessage(
+        { type: "wedding_party", inParty: true },
+        { changed: 2, unchanged: 1, skipped: 0 },
+      ),
+    ).toBe("Added 2 guests to the wedding party. 1 already matched.");
+    expect(
+      guestBulkResultMessage(
+        { type: "side", sideId: null },
+        { changed: 1, unchanged: 0, skipped: 0 },
+      ),
+    ).toBe("Cleared the side for 1 guest.");
+  });
+});

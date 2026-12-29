@@ -4,17 +4,20 @@
  * Uses the same population and rules as `event_demand` (src/domain/events/demand.ts and the
  * `app_private.event_demand_rows` SQL): active responses only; "waiting" is pending, open or past
  * the reply date; "attending without a meal" is accepted with no meal chosen; "attending not seated"
- * is accepted with no confirmed seat. Callers pass only guests who are not archived. The integration
+ * is accepted with no confirmed seat. "Not sent yet" (ADR-078) is pending on an invitation whose
+ * link has not been made: nobody has been asked, so it is never waiting or late (event_demand's
+ * not_sent_open and not_sent_closed, which waiting_open and waiting_closed include). Callers pass only guests who are not archived. The integration
  * test compares these filters with `event_demand` so the two cannot drift.
  */
 
 import type { RsvpStatus } from "./rsvp";
 
-export type ReplyAnswer = "yes" | "no" | "waiting" | "not_invited";
+export type ReplyAnswer = "yes" | "no" | "waiting" | "not_sent" | "not_invited";
 
 export const ANSWER_LABELS: Record<ReplyAnswer, string> = {
   yes: "Attending",
   waiting: "Waiting",
+  not_sent: "Not sent yet",
   no: "Not attending",
   not_invited: "Not invited",
 };
@@ -22,6 +25,8 @@ export const ANSWER_LABELS: Record<ReplyAnswer, string> = {
 export const REPLY_FILTERS = [
   "yes",
   "waiting",
+  "not_sent",
+  "late",
   "no",
   "not_invited",
   "no_meal",
@@ -32,6 +37,8 @@ export type ReplyFilter = (typeof REPLY_FILTERS)[number];
 export const REPLY_FILTER_LABELS: Record<ReplyFilter, string> = {
   yes: "Attending",
   waiting: "Waiting for an answer",
+  not_sent: "Invitation not sent yet",
+  late: "Didn't answer by the reply date",
   no: "Not attending",
   not_invited: "Not invited",
   no_meal: "Attending without a meal",
@@ -50,7 +57,13 @@ export type ReplyMember = {
   status: RsvpStatus;
   mealOptionId: string | null;
 };
-export type ReplyInvitation = { id: string; deadline: string | null; expiresAt: string };
+export type ReplyInvitation = {
+  id: string;
+  deadline: string | null;
+  expiresAt: string;
+  /** Its link has been made (ADR-078). False: prepared, not sent yet. */
+  issued: boolean;
+};
 export type ReplyMealOption = { id: string; name: string; active: boolean };
 export type ReplySeat = {
   guestId: string;
@@ -100,7 +113,7 @@ function windowOpen(invitation: ReplyInvitation | undefined, now: Date): boolean
   );
 }
 
-const ANSWER_OF: Record<RsvpStatus, GuestReply["answer"]> = {
+const ANSWER_OF: Record<RsvpStatus, Exclude<GuestReply["answer"], "not_sent">> = {
   accepted: "yes",
   declined: "no",
   pending: "waiting",
@@ -117,12 +130,16 @@ export function buildGuestReplies(input: ReplyInput): GuestReplies {
     if (byGuest.has(m.guestId)) {
       throw new Error(`Guest ${m.guestId} has more than one active response for this event`);
     }
-    const answer = ANSWER_OF[m.status];
+    const invitation = invitations.get(m.invitationId);
+    const answer =
+      m.status === "pending" && invitation !== undefined && !invitation.issued
+        ? "not_sent"
+        : ANSWER_OF[m.status];
     const seat = seats.get(m.guestId);
     if (m.mealOptionId !== null) mealChosen = true;
     byGuest.set(m.guestId, {
       answer,
-      replyClosed: answer === "waiting" && !windowOpen(invitations.get(m.invitationId), input.now),
+      replyClosed: answer === "waiting" && !windowOpen(invitation, input.now),
       isPlusOne: m.isPlusOne,
       meal:
         answer === "yes" && m.mealOptionId !== null
@@ -160,6 +177,8 @@ export function matchesReply(reply: GuestReply | undefined, filter: ReplyFilter 
   switch (filter) {
     case "":
       return true;
+    case "late":
+      return reply?.answer === "waiting" && reply.replyClosed;
     case "no_meal":
       return needsMeal(reply);
     case "not_seated":
@@ -176,6 +195,8 @@ export function replyTotals(guestIds: readonly string[], replies: GuestReplies):
   const totals: ReplyTotals = {
     yes: 0,
     waiting: 0,
+    not_sent: 0,
+    late: 0,
     no: 0,
     not_invited: 0,
     no_meal: 0,
@@ -207,7 +228,7 @@ export type GuestEventAnswer = {
   isPlusOne: boolean;
 };
 
-export const OVERALL_REPLY_FILTERS = ["yes", "waiting", "no", "not_invited"] as const;
+export const OVERALL_REPLY_FILTERS = ["yes", "waiting", "not_sent", "no", "not_invited"] as const;
 export type OverallReplyFilter = (typeof OVERALL_REPLY_FILTERS)[number];
 
 /**
@@ -217,6 +238,7 @@ export type OverallReplyFilter = (typeof OVERALL_REPLY_FILTERS)[number];
 export const OVERALL_REPLY_LABELS: Record<OverallReplyFilter, string> = {
   yes: "Attending an event",
   waiting: "Waiting on an answer",
+  not_sent: "Invitation not sent yet",
   no: "Not attending any event",
   not_invited: "Not invited to any event",
 };
@@ -231,6 +253,8 @@ export type EventAnswerMember = {
   isPlusOne: boolean;
   active: boolean;
   status: RsvpStatus;
+  /** The invitation's link has been made (ADR-078). False: not sent yet. */
+  issued: boolean;
 };
 
 /** Groups active responses by guest. A guest with two active responses to one event is a data error. */
@@ -244,7 +268,8 @@ export function buildGuestEventAnswers(
     if (list.some((a) => a.eventId === m.eventId)) {
       throw new Error(`Guest ${m.guestId} has more than one active response for an event`);
     }
-    list.push({ eventId: m.eventId, answer: ANSWER_OF[m.status], isPlusOne: m.isPlusOne });
+    const answer = m.status === "pending" && !m.issued ? "not_sent" : ANSWER_OF[m.status];
+    list.push({ eventId: m.eventId, answer, isPlusOne: m.isPlusOne });
     byGuest.set(m.guestId, list);
   }
   return byGuest;
@@ -264,6 +289,8 @@ export function matchesOverallReply(
       return list.some((a) => a.answer === "yes");
     case "waiting":
       return list.some((a) => a.answer === "waiting");
+    case "not_sent":
+      return list.some((a) => a.answer === "not_sent");
     case "no":
       return list.length > 0 && list.every((a) => a.answer === "no");
   }
@@ -275,7 +302,7 @@ export function overallReplyTotals(
   guestIds: readonly string[],
   answers: ReadonlyMap<string, readonly GuestEventAnswer[]>,
 ): OverallReplyTotals {
-  const totals: OverallReplyTotals = { yes: 0, waiting: 0, no: 0, not_invited: 0 };
+  const totals: OverallReplyTotals = { yes: 0, waiting: 0, not_sent: 0, no: 0, not_invited: 0 };
   for (const id of guestIds) {
     for (const f of OVERALL_REPLY_FILTERS) {
       if (matchesOverallReply(answers.get(id), f)) totals[f] += 1;

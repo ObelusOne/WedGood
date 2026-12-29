@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { FilterableCandidate } from "./filter";
-import { fitSummary, planningFit } from "./planning-fit";
+import { capacityShortLabel, fitSummary, planningFit } from "./planning-fit";
 
 const venue: FilterableCandidate = {
   kind: "venue",
@@ -161,5 +161,53 @@ describe("fit summary", () => {
         planningFit(venue, { targetGuestCount: 50, targetBudgetMinor: null, baseCurrency: "CAD" }),
       ),
     ).toBe("Meets 1 of 1 check");
+  });
+});
+
+describe("an event's guest list as the headcount (ADR-076)", () => {
+  const withFinal = { ...targets, targetGuestCount: 84, eventListName: "Reception" };
+
+  test("names the event's list and its count in the capacity reason", () => {
+    const fit = planningFit({ ...venue, seatedCapacity: 100 }, withFinal);
+    expect(fit.headcountSource).toBe("event");
+    expect(fit.checks.find((c) => c.label === "Capacity")).toMatchObject({
+      state: "match",
+      reason: "100 seats against the guest list for Reception: 84 guests",
+    });
+    const limited = planningFit({ ...venue, seatedCapacity: null, maxGuests: 80 }, withFinal);
+    expect(limited.checks.find((c) => c.label === "Capacity")).toMatchObject({
+      state: "miss",
+      reason: "Allows up to 80 guests against the guest list for Reception: 84 guests",
+    });
+  });
+
+  test("a shortfall against the event's list is named as such, not as the target", () => {
+    const fit = planningFit({ ...venue, seatedCapacity: 83 }, withFinal);
+    expect(fit).toMatchObject({ capacityShort: true, score: null });
+    expect(capacityShortLabel(fit)).toBe("Below event's list");
+    expect(fitSummary(fit)).toBe("Below event's list");
+  });
+
+  test("the guest target keeps its wording and its label", () => {
+    const fit = planningFit({ ...venue, seatedCapacity: 99 }, targets);
+    expect(fit.headcountSource).toBe("target");
+    expect(capacityShortLabel(fit)).toBe("Below guest target");
+    expect(fitSummary(fit)).toBe("Below guest target");
+    expect(fit.checks.find((c) => c.label === "Capacity")?.reason).toBe(
+      "99 seats against a target of 100 guests",
+    );
+  });
+
+  test("a venue with no capacity entered is still unknown against an event's list", () => {
+    const fit = planningFit({ ...venue, seatedCapacity: null, maxGuests: null }, withFinal);
+    expect(fit.capacityShort).toBe(false);
+    expect(fit.checks.find((c) => c.label === "Capacity")).toMatchObject({ state: "unknown" });
+  });
+
+  test("a list of one guest reads as one guest", () => {
+    const fit = planningFit(venue, { ...withFinal, targetGuestCount: 1 });
+    expect(fit.checks.find((c) => c.label === "Capacity")?.reason).toBe(
+      "100 seats against the guest list for Reception: 1 guest",
+    );
   });
 });

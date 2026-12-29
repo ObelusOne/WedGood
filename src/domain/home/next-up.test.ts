@@ -49,10 +49,10 @@ const empty: NextUpInput = {
 };
 
 const journeyInput: JourneyInput = {
-  basics: { hasDate: true, hasGuestTarget: true, hasBudgetTarget: true },
-  venue: { booked: { name: "Garden House" }, chosen: null, options: 1 },
+  basics: { guestTarget: 10, hasBudgetTarget: true },
+  venue: { date: "2027-06-05", booked: { name: "Garden House" }, chosen: null, options: 1 },
   vendors: { decided: 0, open: [{ label: "Photographer", category: "photographer" }] },
-  guests: { onList: 10, invited: 0, replied: 0 },
+  guests: { onList: 10, invited: 0, replied: 0, prioritized: 0, onEvents: 0 },
   days: { events: 1, withPlace: 1 },
   money: {
     currency: "USD",
@@ -238,8 +238,46 @@ describe("chooseNextUp", () => {
         },
       ],
     });
-    expect(next.lead?.title).toBe("Pick your wedding date");
+    // The basics lead; the date waits for the venue (ADR-074).
+    expect(next.lead?.title).toBe("Set a budget target");
     expect([next.lead, ...next.followUps].every((i) => i?.deadline === null)).toBe(true);
+  });
+
+  it("follows the journey's order: setup and the current step, basics to events to guests to venue (ADR-074)", () => {
+    const facts: HomeFacts = {
+      hasDate: false,
+      hasBudgetTarget: true,
+      hasGuestTarget: true,
+      checklistTotal: 5,
+      overdueCount: 0,
+      venueCount: 0,
+      guestCount: 0,
+      can: { settings: true, plan: true, guests: true, vendors: true },
+    };
+    const start: JourneyInput = {
+      basics: { guestTarget: 80, hasBudgetTarget: true },
+      venue: { date: null, booked: null, chosen: null, options: 0 },
+      vendors: { decided: 0, open: [{ label: "Photographer", category: "photographer" }] },
+      guests: { onList: 0, invited: 0, replied: 0, prioritized: 0, onEvents: 0 },
+      days: { events: 0, withPlace: 0 },
+      money: null,
+    };
+    const shown = (input: JourneyInput, f: HomeFacts) => {
+      const next = chooseNextUp({
+        ...empty,
+        setup: nextActions(f),
+        journey: buildJourney(input),
+      });
+      return [next.lead, ...next.followUps].map((i) => i?.cta);
+    };
+    // No events yet: they come first, then the guest list, then the venue.
+    expect(shown(start, facts)).toEqual(["Add your events", "Add guests", "Save a venue"]);
+    // With an event, the guest list leads; its prompt and the journey step are one suggestion.
+    const withEvent = { ...start, days: { events: 1, withPlace: 0 } };
+    expect(shown(withEvent, facts)).toEqual(["Add guests", "Save a venue", "Add your date"]);
+    // With guests on the list and a target, the venue and date are next.
+    const listed = { ...withEvent, guests: { ...start.guests!, onList: 60 } };
+    expect(shown(listed, { ...facts, guestCount: 60 })).toEqual(["Save a venue", "Add your date"]);
   });
 
   it("a restricted member gets only what they can open: no setup, no unpermitted journey links", () => {

@@ -107,7 +107,7 @@ test("import from the Venues page: template, columns, review, then one confirmed
   // The template downloads as a CSV with the columns the import reads.
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("link", { name: "Download the template" }).click(),
+    page.getByRole("link", { name: "Download the sample sheet" }).click(),
   ]);
   expect(download.suggestedFilename()).toBe("venues-and-vendors-template.csv");
   const template = await (await download.createReadStream()).toArray();
@@ -115,6 +115,15 @@ test("import from the Venues page: template, columns, review, then one confirmed
   expect(text.replace(/^﻿/, "").split("\r\n")[0]).toBe(
     "Type,Name,Website,Email,Contact name,Contact email,Street address,City or town,State or region,Postal code,Country,Price,Price is for,Pricing notes,Seated capacity,Ceremony capacity,Most guests allowed,Availability,Notes",
   );
+  // The same sheet can be previewed in the page, and every column is explained.
+  await page.getByText("Preview the sample sheet", { exact: true }).click();
+  const sample = page.getByRole("region", { name: "Sample sheet" });
+  await expect(sample.getByRole("columnheader", { name: "Price is for" })).toBeVisible();
+  await expect(sample.getByRole("cell", { name: "Example: Willow Creek Barn" })).toBeVisible();
+  await page.getByText("What goes in each column", { exact: true }).click();
+  const guide = page.getByTestId("import-field-guide");
+  await expect(guide.getByRole("heading", { name: "Venues only" })).toBeVisible();
+  await expect(guide).toContainText("Whole event or Per guest.");
   await axe(page);
   if (SHOTS)
     await page.screenshot({ path: `${SHOTS}/candidate-import-start-1280.png`, fullPage: true });
@@ -156,7 +165,7 @@ test("import from the Venues page: template, columns, review, then one confirmed
   ).toBeVisible();
   await review.getByRole("button", { name: "All rows 4" }).click();
 
-  const changes = page.getByTestId("candidate-import-changes");
+  const changes = page.getByTestId("import-changes");
   await expect(changes).toContainText("Adds 1 venue and 1 vendor to your lists.");
   await expect(changes).toContainText(
     "Leaves out 1 row that needs fixing and 1 possible duplicate.",
@@ -218,7 +227,7 @@ test("after the import it looks for photos and says honestly which records still
   });
   await expect(page.getByText("All 3 columns are matched.")).toBeVisible();
 
-  const changes = page.getByTestId("candidate-import-changes");
+  const changes = page.getByTestId("import-changes");
   await expect(changes).toContainText(
     "Then looks for a photo for 2 of the 3 from their website or listing.",
   );
@@ -342,7 +351,7 @@ test.describe("on a touch phone", () => {
     const lookForPhotos = page.getByRole("checkbox", { name: /Look for photos after the import/ });
     await expect(lookForPhotos).toBeChecked();
     await lookForPhotos.uncheck();
-    await expect(page.getByTestId("candidate-import-changes")).toContainText(
+    await expect(page.getByTestId("import-changes")).toContainText(
       "Websites are saved as links and not visited",
     );
 

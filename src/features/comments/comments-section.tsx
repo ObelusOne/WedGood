@@ -1,3 +1,4 @@
+import { cn } from "@/lib/cn";
 import { RichNoteContent } from "@/components/ui/rich-note-content";
 import { Card } from "@/components/ui/card";
 import { canDeleteComment, type CommentKind } from "@/domain/comments/comment";
@@ -47,25 +48,33 @@ export async function CommentsSection({
         <ul className="space-y-3">
           {comments.map((c) => (
             <li key={c.id}>
-              <Card className="space-y-2">
-                <p className="text-label-lg font-semibold">
-                  {c.authorName}
-                  {c.isMine && <span className="font-normal text-ink-muted"> (you)</span>}
-                  <span className="font-normal text-ink-muted">
-                    {" · "}
-                    <time dateTime={c.createdAt}>{formatCommentDate(c.createdAt)}</time>
-                    {c.edited && " · edited"}
-                  </span>
-                </p>
-                <RichNoteContent value={c.body} className="text-body-md" />
+              <Card
+                className={cn("space-y-2", c.pinned && "border-2 border-accent-gold!")}
+                data-pinned={c.pinned || undefined}
+              >
                 <CommentActions
+                  header={
+                    <p className="text-label-lg font-semibold">
+                      {c.authorName}
+                      {c.isMine && <span className="font-normal text-ink-muted"> (you)</span>}
+                      <span className="font-normal text-ink-muted">
+                        {" · "}
+                        <time dateTime={c.createdAt}>{formatCommentDate(c.createdAt)}</time>
+                        {c.edited && " · edited"}
+                      </span>
+                    </p>
+                  }
                   workspaceId={workspaceId}
                   commentId={c.id}
                   version={c.version}
                   body={c.body}
+                  pinned={c.pinned}
+                  noun={noun}
                   canEdit={c.isMine}
                   canDelete={canDeleteComment(role, c.isMine)}
-                />
+                >
+                  <RichNoteContent value={c.body} className="text-body-md" />
+                </CommentActions>
               </Card>
             </li>
           ))}

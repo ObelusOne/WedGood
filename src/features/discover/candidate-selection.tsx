@@ -1,22 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Columns3, X } from "lucide-react";
+import { Columns3 } from "lucide-react";
 import { buttonClasses } from "@/components/ui/button";
 import type { BulkItem } from "@/domain/candidates/bulk";
 import type { CandidateKind } from "@/domain/candidates/categories";
 import { summarizeSelection } from "@/domain/candidates/selection";
-import { SIDE_BY_SIDE_MAX, sideBySideHref } from "@/domain/candidates/side-by-side";
+import { sideBySideHref } from "@/domain/candidates/side-by-side";
 import { BulkActions } from "./bulk-actions";
 import {
-  SelectAllCheckbox,
   SelectCheckbox,
+  SelectionBarFrame,
   SelectionProvider,
   useSelection,
 } from "@/components/ui/selection";
 
-export { SelectAllCheckbox, SelectCheckbox, SelectionProvider };
+export { SelectCheckbox, SelectionProvider };
 
 /*
  * One selection for the Venues and Vendors lists, used two ways: compare 2 to 4 side by side,
@@ -24,6 +23,9 @@ export { SelectAllCheckbox, SelectCheckbox, SelectionProvider };
  * filter, a view switch or a trip to the comparison keeps them. Without storage (private mode,
  * blocked site data) they last until the page reloads.
  */
+
+/** Compare's narrow face (icon and count, below 360px): a 44px square or a little wider. */
+const COMPARE_NARROW = "max-[359px]:min-w-11 max-[359px]:px-3";
 
 /** What the selection needs per record: the bulk rules' facts plus its version. */
 export type SelectableCandidate = BulkItem & { version: number };
@@ -51,28 +53,10 @@ export function SelectionHint({
   );
 }
 
-/** Where focus goes when the bar disappears under it (Clear, or a Remove that took every pick). */
-function focusAfterBarCloses() {
-  const active = document.activeElement;
-  if (active && active !== document.body) return;
-  const selectAll = [...document.querySelectorAll<HTMLElement>('[data-testid="select-all"]')].find(
-    (el) => el.offsetParent !== null,
-  );
-  if (selectAll) {
-    selectAll.focus();
-    return;
-  }
-  const heading = document.getElementById("results-heading");
-  if (heading) {
-    heading.tabIndex = -1;
-    heading.focus();
-  }
-}
-
 /**
- * The bar pinned to the bottom of the list, shown only once something is picked. Compare works
- * with 2 to 4; people who can manage vendors also get Status, Type, Favorite and Remove for
- * everything picked (up to the bulk limit).
+ * The bar pinned to the bottom of the list, shown only once something is picked: the shared
+ * SelectionBarFrame, as on the guest list (ADR-071). Compare works with 2 to 4; people who can
+ * manage vendors also get the one Change menu for everything picked (up to the bulk limit).
  */
 export function SelectionBar({
   options,
@@ -95,7 +79,7 @@ export function SelectionBar({
   /** Existing venue types, offered as suggestions when setting one. */
   venueCategories: readonly string[];
 }) {
-  const { ids, clear } = useSelection();
+  const { ids } = useSelection();
   const byId = new Map(options.map((o) => [o.id, o]));
   const picked = ids.flatMap((id) => byId.get(id) ?? []);
   const hidden = picked.filter((p) => !shownIds.includes(p.id)).length;
@@ -107,95 +91,49 @@ export function SelectionBar({
     canManage,
   });
 
-  // Announce from a region that is always on the page: one that mounts with its text is often
-  // not read, and the bar itself comes and goes.
-  const [prevCount, setPrevCount] = useState(picked.length);
-  const [cleared, setCleared] = useState(false);
-  if (picked.length !== prevCount) {
-    setPrevCount(picked.length);
-    setCleared(picked.length === 0 && prevCount > 0);
-  }
-  useEffect(() => {
-    if (cleared) focusAfterBarCloses();
-  }, [cleared]);
-
-  const announcement = summary.status
-    ? [summary.status, summary.hint].filter(Boolean).join(" ")
-    : cleared
-      ? "Selection cleared."
-      : "";
-
   return (
-    <>
-      <p className="sr-only" aria-live="polite" data-testid="selection-status">
-        {announcement}
-      </p>
-      {summary.showBar && (
-        <div
-          role="region"
-          aria-label={`Selected ${kind}s`}
-          data-testid="selection-bar"
-          data-sticky-bar
-          className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 rounded-card border border-border-hairline bg-surface p-3 shadow-ambient-sm sm:p-4 lg:bottom-4"
-        >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <div className="min-w-0 flex-1 basis-52">
-              <p className="text-body-md font-semibold text-ink">{summary.status}</p>
-              {picked.length <= SIDE_BY_SIDE_MAX && (
-                <p className="hidden truncate text-body-sm text-ink-muted sm:block">
-                  {picked.map((p) => p.name).join(" · ")}
-                </p>
-              )}
-              {summary.hint && (
-                <p id="selection-bar-hint" className="text-body-sm text-ink-muted">
-                  {summary.hint}
-                </p>
-              )}
-            </div>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              {summary.showBulk && (
-                <BulkActions
-                  kind={kind}
-                  workspaceId={workspaceId}
-                  items={picked}
-                  venueCategories={venueCategories}
-                />
-              )}
-              <button
-                type="button"
-                onClick={clear}
-                aria-label="Clear selection"
-                className={buttonClasses({ variant: "quiet", size: "sm", className: "gap-1 px-3" })}
-              >
-                <X aria-hidden="true" className="size-4" />
-                Clear
-              </button>
-              {summary.canCompare ? (
-                <Link
-                  href={sideBySideHref(comparePath, ids, listQuery)}
-                  className={buttonClasses({ variant: "primary", size: "sm" })}
-                  data-testid="compare-button"
-                >
-                  <Columns3 aria-hidden="true" className="size-4" />
-                  Compare {ids.length}
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  disabled
-                  aria-describedby={summary.hint ? "selection-bar-hint" : undefined}
-                  data-testid="compare-button"
-                  // Grey, not faded blush, so "not ready yet" reads at a glance.
-                  className="inline-flex min-h-11 cursor-not-allowed items-center justify-center gap-2 rounded-control border border-border-hairline bg-surface-sunken px-4 py-2 font-sans text-label-lg font-semibold tracking-[0.02em] text-ink-muted select-none"
-                >
-                  <Columns3 aria-hidden="true" className="size-4" />
-                  Compare
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
+    <SelectionBarFrame
+      label={`Selected ${kind}s`}
+      count={picked.length}
+      status={summary.status ?? ""}
+      hint={summary.hint}
+      names={picked.map((p) => p.name)}
+      shownIds={shownIds}
+      trailing={
+        summary.canCompare ? (
+          <Link
+            href={sideBySideHref(comparePath, ids, listQuery)}
+            className={buttonClasses({ variant: "primary", size: "sm", className: COMPARE_NARROW })}
+            data-testid="compare-button"
+          >
+            <Columns3 aria-hidden="true" className="size-4" />
+            {/* Below 360px the icon and count stand beside the count line; the name stays whole. */}
+            <span className="max-[359px]:sr-only">Compare </span>
+            {ids.length}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            disabled
+            aria-describedby={summary.hint ? "selection-bar-hint" : undefined}
+            data-testid="compare-button"
+            // Grey, not faded blush, so "not ready yet" reads at a glance.
+            className={`inline-flex min-h-11 cursor-not-allowed items-center justify-center gap-2 rounded-control border border-border-hairline bg-surface-sunken px-4 py-2 font-sans text-label-lg font-semibold tracking-[0.02em] text-ink-muted select-none ${COMPARE_NARROW}`}
+          >
+            <Columns3 aria-hidden="true" className="size-4" />
+            <span className="max-[359px]:sr-only">Compare</span>
+          </button>
+        )
+      }
+    >
+      {summary.showBulk && (
+        <BulkActions
+          kind={kind}
+          workspaceId={workspaceId}
+          items={picked}
+          venueCategories={venueCategories}
+        />
       )}
-    </>
+    </SelectionBarFrame>
   );
 }

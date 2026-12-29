@@ -1,3 +1,4 @@
+import { chooseColumns } from "@/server/display/columns";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { randomUUID } from "node:crypto";
@@ -9,6 +10,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { CollectionEmpty } from "@/components/ui/collection-empty";
 import {
   CollectionView,
+  type CollectionColumn,
   type CollectionItem,
   type CollectionSorting,
 } from "@/components/ui/collection-view";
@@ -165,6 +167,7 @@ export default async function PlanPage({
     { key: "unscheduled", title: "No date yet", tasks: groups.unscheduled.filter(isOpen) },
   ].filter((section) => section.tasks.length > 0);
 
+  const columnMenu = await chooseColumns(access.wedding.id, "tasks", TASK_COLUMNS);
   return (
     // Tighter on phones so the first tasks reach the first screen (RD-03C).
     <PageTemplate
@@ -349,6 +352,8 @@ export default async function PlanPage({
                 path={`${base}/plan`}
                 query={query}
                 view={view}
+                columns={columnMenu}
+                titleLabel="Task"
               />
             </div>
           )}
@@ -401,6 +406,7 @@ export default async function PlanPage({
             {view === "table" ? (
               // The table is one sortable run of every task; its status says which section it is in.
               <TaskCollection
+                hiddenColumns={columnMenu.hidden}
                 view="table"
                 label="Checklist"
                 tasks={[...sections.flatMap((x) => x.tasks), ...groups.done].map((t) =>
@@ -450,6 +456,7 @@ export default async function PlanPage({
                       const rest = key === "overdue" ? [] : list.slice(VISIBLE_PER_GROUP);
                       const shown = (rows: typeof list) => (
                         <TaskCollection
+                          hiddenColumns={columnMenu.hidden}
                           view={view}
                           label={title}
                           tasks={rows.map((r) => byId.get(r.id)!)}
@@ -489,6 +496,7 @@ export default async function PlanPage({
                     </summary>
                     <div className="mt-2">
                       <TaskCollection
+                        hiddenColumns={columnMenu.hidden}
                         view={view}
                         label="Done"
                         tasks={groups.done.map((d) => byId.get(d.id)!)}
@@ -717,12 +725,19 @@ const SECTION_TONE = {
   done: "confirmed",
 } as const;
 
+const TASK_COLUMNS: CollectionColumn[] = [
+  { key: "due", label: "Due" },
+  { key: "owner", label: "Owner" },
+  { key: "related", label: "Related to" },
+];
+
 function TaskCollection({
   view,
   label,
   tasks,
   section,
   sorting,
+  hiddenColumns,
   ...rest
 }: Omit<TaskProps, "task"> & {
   view: ListView;
@@ -731,6 +746,8 @@ function TaskCollection({
   /** Table only: each task's section, shown as its status. */
   section?: ReadonlyMap<string, { key: keyof typeof SECTION_TONE; title: string }>;
   sorting?: CollectionSorting;
+  /** Columns left out of the table by View › Columns (ADR-077). */
+  hiddenColumns?: ReadonlySet<string> | undefined;
 }) {
   return (
     <CollectionView
@@ -742,11 +759,8 @@ function TaskCollection({
       sorting={sorting}
       // Compact rows (RD-03C): completion, title and menu on one line, the facts on the next.
       inlineStatus
-      columns={[
-        { key: "due", label: "Due" },
-        { key: "owner", label: "Owner" },
-        { key: "related", label: "Related to" },
-      ]}
+      columns={TASK_COLUMNS}
+      hiddenColumns={hiddenColumns}
       items={tasks.map((task): CollectionItem => {
         const p = taskParts({ task, ...rest });
         const where = section?.get(task.id);

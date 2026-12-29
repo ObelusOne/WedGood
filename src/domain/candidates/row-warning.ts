@@ -1,5 +1,5 @@
 import { availabilityLabel, type Availability } from "./input";
-import type { PlanningFit } from "./planning-fit";
+import { capacityShortLabel, type PlanningFit } from "./planning-fit";
 
 /**
  * The one warning a short venue row carries on a phone (RF-07E). It picks the most serious thing
@@ -11,9 +11,9 @@ import type { PlanningFit } from "./planning-fit";
  */
 export function rowWarning(
   candidate: { availability: Availability | null },
-  fit: Pick<PlanningFit, "checks" | "capacityShort">,
+  fit: Pick<PlanningFit, "checks" | "capacityShort" | "headcountSource">,
 ): string | null {
-  if (fit.capacityShort) return "Below guest target";
+  if (fit.capacityShort) return capacityShortLabel(fit);
   if (candidate.availability === "unavailable") return availabilityLabel("unavailable");
   const missed = fit.checks.find(({ state }) => state === "miss");
   if (missed) {

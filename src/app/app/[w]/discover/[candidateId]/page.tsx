@@ -48,6 +48,9 @@ import { RecordMenu } from "@/features/discover/record-menu";
 import { loadTasks } from "@/server/plan/queries";
 import { loadComments } from "@/server/comments/queries";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
+import { loadVenueGuestContext } from "@/server/guests/venue-headcount";
+import { venueHeadcount, venueListGroups } from "@/domain/venues/headcount";
+import { GuestListFits } from "@/features/discover/guest-list-fits";
 import { updateCandidate } from "@/server/candidates/actions";
 import {
   loadAvailableDates,
@@ -157,6 +160,18 @@ export default async function CandidatePage({
     loadInclusions(access.wedding.id, candidateId),
   ]);
   if (!c) notFound();
+  // A venue is checked against the guest list of the largest event held there, else the guest
+  // target, and its fit is shown for each event's list and priority level. Members who cannot see
+  // the guest list keep the target and see no lists or counts (ADR-076).
+  const guestContext =
+    c.kind === "venue"
+      ? await loadVenueGuestContext(access.wedding.id, {
+          target: settings.targetGuestCount,
+          canManageGuests: hasCapability(access, "guests.manage"),
+        })
+      : null;
+  const headcount = guestContext ? venueHeadcount({ ...guestContext, venueId: c.id }) : null;
+  const guestLists = guestContext ? venueListGroups(c, guestContext) : null;
   const weights = settings.venueScoreWeights;
   const score = weightedScore(c.scores, weights);
   const rank =
@@ -166,7 +181,10 @@ export default async function CandidatePage({
   // A rank means something only against another fully rated venue.
   const shownRank = rank && rank.of > 1 ? rank : null;
   // The same fit line as the lists (region, capacity, airport time, price against the targets).
-  const fit = planningFit({ ...c, placeText: placeSearchText(c, regions) }, fitTargets(settings));
+  const fit = planningFit(
+    { ...c, placeText: placeSearchText(c, regions) },
+    fitTargets(settings, headcount),
+  );
   const fitLine = fitSummary(fit);
   const place = c.place;
   const region = regions.find((r) => r.id === place.regionId) ?? null;
@@ -360,7 +378,8 @@ export default async function CandidatePage({
     stage: c.stage,
     today,
     heldUntil: c.heldUntil,
-    targetGuestCount: settings.targetGuestCount,
+    targetGuestCount: headcount ? headcount.count : settings.targetGuestCount,
+    ...(headcount?.source === "event" && { eventListName: headcount.eventName }),
     seatedCapacity: c.seatedCapacity,
     maxGuests: c.maxGuests,
     weddingDateFree,
@@ -1044,13 +1063,18 @@ export default async function CandidatePage({
               <Item label="Seated capacity">{c.seatedCapacity ?? "Not entered yet"}</Item>
               <Item label="Ceremony capacity">{c.ceremonyCapacity ?? "Not entered yet"}</Item>
             </dl>
-            {settings.targetGuestCount !== null && c.seatedCapacity !== null && (
-              <p className="text-body-md text-ink-muted">
-                {c.seatedCapacity >= settings.targetGuestCount
-                  ? `Seats your ${settings.targetGuestCount} guests.`
-                  : `Seats ${settings.targetGuestCount - c.seatedCapacity} fewer than your ${settings.targetGuestCount} guests.`}
+            {headcount && c.seatedCapacity !== null && (
+              <p className="text-body-md text-ink-muted" data-testid="seats-headcount">
+                {headcount.source === "event"
+                  ? c.seatedCapacity >= headcount.count
+                    ? `Seats the ${headcount.count} on the guest list for ${headcount.eventName}.`
+                    : `Seats ${headcount.count - c.seatedCapacity} fewer than the ${headcount.count} on the guest list for ${headcount.eventName}.`
+                  : c.seatedCapacity >= headcount.count
+                    ? `Seats your ${headcount.count} guests.`
+                    : `Seats ${headcount.count - c.seatedCapacity} fewer than your ${headcount.count} guests.`}
               </p>
             )}
+            {venue && guestLists && <GuestListFits groups={guestLists} />}
           </Card>
           <Card
             as="section"
@@ -1508,28 +1532,6 @@ export default async function CandidatePage({
 
       {tab === "notes" && (
         <div className="space-y-5">
-          <Card
-            as="section"
-            aria-labelledby="pinned-heading"
-            className="min-w-0 space-y-3"
-            data-testid="pinned-note"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 id="pinned-heading" className="scroll-mt-20 font-serif text-headline-sm">
-                Pinned note
-              </h2>
-              {editTray(["notes"], "the pinned note", "Pinned note")}
-            </div>
-            {c.notes ? (
-              <div className="text-body-md wrap-anywhere">
-                <RichNoteContent value={c.notes} />
-              </div>
-            ) : (
-              <p className="text-body-md text-ink-muted">
-                Nothing pinned. Keep what stays true about this {noun} here.
-              </p>
-            )}
-          </Card>
           <Card id="notes" className="scroll-mt-20">
             <CommentsSection
               workspaceId={access.wedding.id}

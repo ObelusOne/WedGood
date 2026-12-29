@@ -19,6 +19,15 @@ import {
   type PlaceFields,
   type ReviewReason,
 } from "@/domain/places/address";
+import {
+  EXAMPLE_PREFIX,
+  EXAMPLE_ROW_WARNING,
+  isExampleValue,
+  sampleSheetRows,
+  type ImportFieldGuide,
+  type ImportSampleSheet,
+} from "@/domain/imports/guide";
+import { FIX_LIST_HEADING } from "@/domain/imports/review";
 import { parseLookupUrl } from "@/domain/links/url";
 import { countryFromText } from "@/domain/places/countries";
 import { placeKey } from "@/domain/places/keys";
@@ -329,8 +338,14 @@ export function guessCandidateMapping(
       used.add(idx);
     }
   }
+  // A fix list's "What to fix" column describes the old problems; it is never kept in notes.
   const keepInNotes = headers.flatMap((h, i) =>
-    !used.has(i) && h.trim() !== "" && rows.some((r) => (r[i] ?? "").trim() !== "") ? [i] : [],
+    !used.has(i) &&
+    h.trim() !== "" &&
+    h.trim() !== FIX_LIST_HEADING &&
+    rows.some((r) => (r[i] ?? "").trim() !== "")
+      ? [i]
+      : [],
   );
   return { mapping, keepInNotes };
 }
@@ -567,9 +582,6 @@ export type CandidateImportPreview = {
   counts: { ready: number; duplicate: number; invalid: number };
 };
 
-/** Example rows in the template start with this, so they are easy to spot if left in. */
-export const EXAMPLE_PREFIX = "Example:";
-
 /**
  * Validates every row. Rows that read cleanly are ready; a row with the same kind and name as a
  * saved record or an earlier row, or the same website, is a possible duplicate (left out unless
@@ -703,11 +715,7 @@ export function buildCandidatePreview(
     }
 
     const input = parsed.value;
-    if (input.name.startsWith(EXAMPLE_PREFIX)) {
-      warnings.push(
-        "This is an example row from the template. Delete it from your file if you don't want it.",
-      );
-    }
+    if (isExampleValue(input.name)) warnings.push(EXAMPLE_ROW_WARNING);
     const nameKeyed = `${kind}:${candidateNameKey(input.name)}`;
     const site = websiteKey(input.contactWebsite);
     const siteKeyed = site ? `${kind}:${site}` : null;
@@ -950,39 +958,180 @@ const TEMPLATE_EXAMPLES: readonly TemplateRow[] = [
 
 /** Header row then example rows, ready for `toCsv`. */
 export function candidateImportTemplate(): string[][] {
-  return [
-    TEMPLATE_COLUMNS.map((f) => CANDIDATE_IMPORT_FIELD_LABELS[f]),
-    ...TEMPLATE_EXAMPLES.map((row) => TEMPLATE_COLUMNS.map((f) => row[f] ?? "")),
-  ];
+  return sampleSheetRows(CANDIDATE_SAMPLE_SHEET, CANDIDATE_IMPORT_FIELD_LABELS);
 }
 
-/** What each template column accepts, for the "What goes in each column" help. */
-export const TEMPLATE_HELP: readonly { field: CandidateImportField; text: string }[] = [
-  {
-    field: "type",
-    text: `Venue, or what the vendor does: ${VENDOR_CATEGORIES.filter((c) => c.value !== "other")
-      .map((c) => c.label)
-      .join(", ")}, or Something else.`,
-  },
-  { field: "name", text: "Required. The business name." },
-  { field: "website", text: "Their own site. “example.com” is fine." },
-  { field: "generalEmail", text: "Their main inbox." },
-  { field: "contactName", text: "The person you're talking to." },
-  { field: "contactEmail", text: "That person's email." },
-  { field: "street", text: "Optional, like the rest of the address." },
-  { field: "locality", text: "City or town." },
-  { field: "subdivision", text: "A name or code: California or CA, Ontario or ON, Tuscany." },
-  { field: "postalCode", text: "ZIP or postal code." },
-  { field: "country", text: "A name or code: United States, US, Italy, IT." },
-  { field: "price", text: "A number in your wedding's currency, like 8500 or 8,500.50." },
-  { field: "priceBasis", text: "Whole event or Per guest. Needed when there's a price." },
-  { field: "pricingDisplay", text: "Anything about the price worth keeping, as text." },
-  { field: "seatedCapacity", text: "Venues only. Whole number." },
-  { field: "ceremonyCapacity", text: "Venues only. Whole number." },
-  { field: "maxGuests", text: "Venues only. The most guests they allow." },
-  {
-    field: "availability",
-    text: "Available, Limited or Not available. Blank means not checked yet.",
-  },
-  { field: "notes", text: "Anything else. Line breaks are kept." },
-];
+/** The sample sheet the import page offers to download or preview (ADR-053, ADR-079). */
+export const CANDIDATE_SAMPLE_SHEET: ImportSampleSheet<CandidateImportField> = {
+  fileName: "venues-and-vendors-template.csv",
+  columns: TEMPLATE_COLUMNS,
+  rows: TEMPLATE_EXAMPLES,
+};
+
+const VENDOR_TYPE_LIST = VENDOR_CATEGORIES.filter((c) => c.value !== "other")
+  .map((c) => c.label)
+  .join(", ");
+
+const GROUP_OF = Object.fromEntries(
+  CANDIDATE_IMPORT_GROUPS.flatMap((g) => g.fields.map((f) => [f, g.label])),
+) as Record<CandidateImportField, string>;
+
+type GuideEntry = Omit<ImportFieldGuide<CandidateImportField>, "label" | "group">;
+
+/**
+ * What each column is and what it accepts (ADR-079), in the column picker's groups. `currency` is
+ * the wedding's, which prices are read in.
+ */
+export function candidateImportGuide(currency: string): ImportFieldGuide<CandidateImportField>[] {
+  const entries: GuideEntry[] = [
+    {
+      field: "type",
+      required: "Required, unless you choose one type for every row",
+      description: "Whether this is a venue, or what the vendor does.",
+      accepts: `Venue, or a vendor type: ${VENDOR_TYPE_LIST}, or Something else. Everyday words like DJ, Flowers or Cake also work.`,
+      examples: ["Venue", "Photographer", "DJ"],
+    },
+    {
+      field: "name",
+      required: "Required",
+      description: "The business name, as you'd look it up.",
+      accepts: `Up to ${MAX_NAME} characters.`,
+      examples: ["Willow Creek Barn"],
+    },
+    {
+      field: "notes",
+      description: "Anything else you want to remember about them.",
+      accepts: `Any text up to ${MAX_NOTES.toLocaleString("en-US")} characters. Line breaks are kept.`,
+      examples: ["Toured in spring. Loved the orchard."],
+    },
+    {
+      field: "website",
+      description:
+        "Their own website. Saved as a link; it isn't visited unless you look for photos.",
+      accepts: "A web address. “example.com” is fine without https://.",
+      examples: ["willowcreekbarn.com", "https://goldenhour.studio"],
+    },
+    {
+      field: "listingUrl",
+      description: "Where you found them, such as a directory or review page.",
+      accepts: "A web address.",
+      examples: ["https://directory.example/willow-creek"],
+    },
+    {
+      field: "generalEmail",
+      description: "Their main inbox. Nothing is sent by importing.",
+      accepts: "One email address.",
+      examples: ["events@willowcreekbarn.com"],
+    },
+    {
+      field: "contactName",
+      description: "The person you're talking to there.",
+      accepts: "Any name.",
+      examples: ["Jordan Lee"],
+    },
+    {
+      field: "contactEmail",
+      description: "That person's own email address.",
+      accepts: "One email address.",
+      examples: ["jordan@willowcreekbarn.com"],
+    },
+    {
+      field: "location",
+      description:
+        "The whole address on one line, if your sheet doesn't split it into columns. Separate address columns are used instead when you have them.",
+      accepts:
+        "A place as you'd write it. What can't be read is saved as written and marked to check, never guessed.",
+      examples: ["Napa, CA", "Florence, Italy"],
+    },
+    {
+      field: "street",
+      description: "The street address.",
+      accepts: "Any text. Optional, like the rest of the address.",
+      examples: ["1200 Orchard Road"],
+    },
+    {
+      field: "locality",
+      description: "The city or town.",
+      accepts: "Any text.",
+      examples: ["Healdsburg"],
+    },
+    {
+      field: "subdivision",
+      description: "The state, province or region.",
+      accepts: "A name or a code. Add a country so it can be read.",
+      examples: ["California", "CA", "Tuscany"],
+    },
+    {
+      field: "postalCode",
+      description: "The ZIP or postal code.",
+      accepts: "Any code.",
+      examples: ["95448", "SW1A 1AA"],
+    },
+    {
+      field: "country",
+      description: "The country.",
+      accepts: "A name or a two-letter code.",
+      examples: ["United States", "US", "Italy", "IT"],
+    },
+    {
+      field: "price",
+      description: `Their price or your estimate, in ${currency}. Blank means unknown, never zero.`,
+      accepts: "A number. Commas and a decimal point are fine; no currency symbol needed.",
+      examples: ["8500", "8,500.50"],
+    },
+    {
+      field: "priceBasis",
+      description: "Whether the price is for the whole event or for each guest.",
+      accepts:
+        "Whole event or Per guest. “Per person” and “flat fee” also work. Needed with a price.",
+      examples: ["Whole event", "Per guest"],
+    },
+    {
+      field: "pricingDisplay",
+      description: "Anything about the price worth keeping, such as packages or minimums.",
+      accepts: "Any text.",
+      examples: ["Saturday rate; Fridays from 14,000"],
+    },
+    {
+      field: "availability",
+      description: "Whether they're free on your date, if you've asked.",
+      accepts: "Available, Limited or Not available. Blank means not checked yet.",
+      examples: ["Available", "Limited", "Not available"],
+    },
+    {
+      field: "seatedCapacity",
+      description: "Venues only. How many guests can sit down to eat.",
+      accepts: "A whole number.",
+      examples: ["180"],
+    },
+    {
+      field: "ceremonyCapacity",
+      description: "Venues only. How many guests fit for the ceremony.",
+      accepts: "A whole number.",
+      examples: ["220"],
+    },
+    {
+      field: "maxGuests",
+      description: "Venues only. The most guests they allow at all.",
+      accepts: "A whole number.",
+      examples: ["200"],
+    },
+    {
+      field: "venueCategory",
+      description: "Venues only. Your own word for the kind of place.",
+      accepts: "Up to 60 characters on one line.",
+      examples: ["Barn", "Rooftop", "Vineyard"],
+    },
+    {
+      field: "airportMinutes",
+      description: "Venues only. Roughly how long guests drive from the nearest major airport.",
+      accepts: "A whole number of minutes, from 0 to 1,440.",
+      examples: ["45"],
+    },
+  ];
+  return entries.map((e) => ({
+    ...e,
+    label: CANDIDATE_IMPORT_FIELD_LABELS[e.field],
+    group: GROUP_OF[e.field],
+  }));
+}

@@ -283,7 +283,9 @@ export default async function EventLayout({
                   </span>
                 ) : (
                   <span data-testid="fact-rsvps">
-                    {counts.yes} attending · {counts.waiting} waiting · {counts.no} not attending
+                    {counts.yes} attending · {counts.waiting} waiting
+                    {counts.notSent > 0 && ` · ${counts.notSent} not sent yet`} · {counts.no} not
+                    attending
                     <span className="text-ink-muted">
                       {" "}
                       of {counts.invited} invited

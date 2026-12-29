@@ -1,3 +1,4 @@
+import { cn } from "@/lib/cn";
 import { HOW_WE_COUNT, describePlanningNumber, type EventDemand } from "@/domain/events/demand";
 
 /** Explains each word once, in plain language. Native disclosure: keyboard and screen-reader ready. */
@@ -45,6 +46,8 @@ export function CountStrip({
     ["Invited", demand.invited],
     ["Attending", demand.yes],
     ["Waiting", demand.waiting],
+    // ADR-078: prepared, not sent; shown only when there are some.
+    ...(demand.notSent > 0 ? [["Not sent yet", demand.notSent] as [string, number]] : []),
     ["Not attending", demand.no],
   ];
   const over = capacity != null && demand.yes > capacity;
@@ -52,7 +55,10 @@ export function CountStrip({
   return (
     <div className="space-y-3" data-testid="count-strip">
       <dl
-        className="grid grid-cols-2 gap-4 sm:grid-cols-4"
+        className={cn(
+          "grid grid-cols-2 gap-4",
+          main.length > 4 ? "sm:grid-cols-3 lg:grid-cols-5" : "sm:grid-cols-4",
+        )}
         aria-label={`Responses for ${eventName}`}
       >
         {main.map(([label, n]) => (

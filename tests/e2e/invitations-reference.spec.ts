@@ -189,7 +189,8 @@ test("the event card shows replies, reply-by, links and email state with one mai
   await expect(glance.getByText("not that it was delivered or read")).toBeVisible();
   await expect(
     glance.getByRole("link", { name: "Prepare reply confirmations and reminders for Reception" }),
-  ).toHaveAttribute("href", `/app/${f.wedding}/guests/messages?event=${f.event}`);
+    // The event's own Emails section, on this page (GC-4).
+  ).toHaveAttribute("href", "#emails");
   const summary = page.getByLabel("Responses for Reception");
   await expect(summary).toContainText("Attending1");
   await expect(summary).toContainText("Not attending1");
@@ -423,13 +424,15 @@ test("pressing Create invitation links twice makes one invitation", async ({ pag
   expect(live.n).toBe(1);
 });
 
-test("guest emails say who each Prepare reaches; a viewer sees neither page's details", async ({
+test("guest emails say who each Prepare reaches; a viewer sees none of their details", async ({
   page,
 }) => {
   const f = await setup("inv-mail");
   await signIn(page, f.owner);
   await page.setViewportSize({ width: 390, height: 844 });
+  // The old Guest emails link lands on the event's Emails section (GC-4).
   await page.goto(`/app/${f.wedding}/guests/messages?event=${f.event}`);
+  await expect(page).toHaveURL(`/app/${f.wedding}/guests/invitations?tab=event-${f.event}#emails`);
   await expect(page.getByTestId("guest-mail-status")).toContainText("Test mode");
   const recipients = page.getByTestId("recipients");
   // No guest has sent a reply through a link, so there is no one to confirm yet.
@@ -466,7 +469,7 @@ test("guest emails say who each Prepare reaches; a viewer sees neither page's de
   await expect(page.getByRole("main")).not.toContainText("Ada Example");
   await expect(page.getByRole("button", { name: /More actions|Invite guests/ })).toHaveCount(0);
   await page.goto(`/app/${f.wedding}/guests/messages?event=${f.event}`);
-  await expect(page.getByRole("main")).toContainText("Guest emails hold guests");
+  await expect(page.getByRole("main")).toContainText("Invitations hold private guest details");
   await expect(page.getByRole("main")).not.toContainText("example.test");
   await expect(page.getByRole("button", { name: /Prepare/ })).toHaveCount(0);
 });

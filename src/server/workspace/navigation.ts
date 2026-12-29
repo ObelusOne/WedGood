@@ -3,7 +3,6 @@ import "server-only";
 import type { WorkspaceNavItems } from "@/components/shell/nav-groups";
 import { hasCapability, type WorkspaceAccess } from "@/server/auth/workspace-guard";
 import { lodgingEnabled } from "@/server/lodging/flag";
-import { guestEmailEnabled } from "@/server/rsvp/flags";
 
 /**
  * Subpages of each workspace section, filtered by the member's permissions and enabled
@@ -78,9 +77,15 @@ export function workspaceNavigation(access: WorkspaceAccess): WorkspaceNavItems 
           ]
         : []),
     ],
-    // Guest list holds private contact details (guests.manage). Without it, the Guests section opens
-    // on the first page left here (sectionsFor), and the Guest list URL explains who to ask.
+    // Guests opens on its Dashboard (ADR-076, GC-6), which every member may read: counts only for
+    // anyone who can't manage guests. Guest list holds private contact details (guests.manage); its
+    // URL explains who to ask.
     guests: [
+      {
+        path: "guests/overview",
+        label: "Dashboard",
+        description: "Each event's list, links and replies, and who needs attention.",
+      },
       ...(guests
         ? [
             {
@@ -90,18 +95,9 @@ export function workspaceNavigation(access: WorkspaceAccess): WorkspaceNavItems 
             },
             {
               path: "guests/invitations",
-              label: "Invitations & RSVPs",
+              label: "Invitations & replies",
               description:
-                "Create event invitations, configure guest questions and follow replies.",
-            },
-          ]
-        : []),
-      ...(guests && guestEmailEnabled()
-        ? [
-            {
-              path: "guests/messages",
-              label: "Guest emails",
-              description: "Review guest communications and delivery.",
+                "Links for each event, replies, guest questions and the emails you approve.",
             },
           ]
         : []),

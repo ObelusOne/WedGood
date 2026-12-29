@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { editSection, openSection } from "./pick";
+import { openSection } from "./pick";
 import {
   adminClient,
   anonClient,
@@ -201,18 +201,8 @@ test("header is brief, Overview summarises, and each fact has one home", async (
   await expect(page.getByTestId("guests")).toContainText("160");
   await expect(page.getByRole("heading", { level: 2, name: "Spaces" })).toBeVisible();
 
-  // Notes: the pinned note, edited on its own, and dated notes below.
+  // Notes: dated notes.
   await openSection(page, "Notes");
-  const pinned = page.getByTestId("pinned-note");
-  await expect(pinned).toContainText("Ocean views from the lawn");
-  const tray = await editSection(page, null, "Edit the pinned note");
-  await expect(tray.getByLabel(/^Name/)).toBeHidden();
-  await tray
-    .getByRole("textbox", { name: /^Your notes/ })
-    .fill("Ocean views; ceremony on the lawn");
-  await tray.getByRole("button", { name: "Save changes" }).click();
-  await expect(tray).toBeHidden();
-  await expect(pinned).toContainText("ceremony on the lawn");
   await page
     .getByRole("textbox", { name: /^Add a note/ })
     .fill("Called: Saturdays booked until fall");
@@ -277,7 +267,7 @@ test("on a phone one labeled chooser lists every section, Fit's grouped under it
       "Files",
       "To-dos",
     ]);
-    await expect(nav.getByRole("list", { name: "Fit" }).getByRole("link")).toHaveCount(4);
+    await expect(nav.getByRole("list", { name: "Info" }).getByRole("link")).toHaveCount(4);
     await expect(nav.getByRole("link", { name: "To-dos" })).toHaveAttribute("aria-current", "page");
     for (const link of await nav.getByRole("link").all()) {
       const box = await link.boundingBox();
@@ -292,7 +282,7 @@ test("on a phone one labeled chooser lists every section, Fit's grouped under it
     expect(results.violations.map((v) => `${width}: ${v.id}`)).toEqual([]);
     await nav.getByRole("link", { name: "Availability" }).click();
     await page.waitForURL(/tab=availability/);
-    await expect(chooser.locator("summary")).toHaveText("Section: Fit · Availability");
+    await expect(chooser.locator("summary")).toHaveText("Section: Info · Availability");
     await expect(nav).toBeHidden();
   }
 });
@@ -321,7 +311,7 @@ test("a vendor has Overview, Details, Events and Notes, and a viewer gets no Edi
   // Top level: Overview, Fit, Quotes, Notes, Files, To-dos (no Scorecard for a vendor).
   expect(await tabs(page).getByRole("link").allTextContents()).toEqual([
     "Overview",
-    "Fit",
+    "Info",
     "Quotes",
     "Notes",
     "Files",
@@ -330,9 +320,9 @@ test("a vendor has Overview, Details, Events and Notes, and a viewer gets no Edi
   await expect(page.getByRole("region", { name: "At a glance" })).not.toContainText("Guests");
   await expect(page.getByTestId("still-to-add")).not.toContainText("Rate this venue");
   // Fit opens its first section and names the others, Events in place of Guests and spaces.
-  await tabs(page).getByRole("link", { name: "Fit", exact: true }).click();
+  await tabs(page).getByRole("link", { name: "Info", exact: true }).click();
   await page.waitForURL(/tab=details/);
-  await expect(tabs(page).getByRole("link", { name: "Fit", exact: true })).toHaveAttribute(
+  await expect(tabs(page).getByRole("link", { name: "Info", exact: true })).toHaveAttribute(
     "aria-current",
     "true",
   );
@@ -358,6 +348,6 @@ test("a vendor has Overview, Details, Events and Notes, and a viewer gets no Edi
   await expect(page.getByRole("button", { name: /^Status: / })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Next steps" })).toHaveCount(0);
   await page.goto(`/app/${wedding}/discover/${id}?tab=notes`);
-  await expect(page.getByTestId("pinned-note")).toContainText("Loves peonies");
+  await expect(page.getByRole("heading", { level: 2, name: "Notes" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Edit/ })).toHaveCount(0);
 });

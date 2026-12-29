@@ -1,9 +1,10 @@
+import { chooseColumns } from "@/server/display/columns";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
-import { CollectionView } from "@/components/ui/collection-view";
+import { type CollectionColumn, CollectionView } from "@/components/ui/collection-view";
 import { TrayButton } from "@/components/ui/tray";
 import { ViewMenu } from "@/components/ui/view-menu";
 import { daysBetween, formatDateOnly, parseDateOnly, todayInZone } from "@/domain/dates/date-only";
@@ -179,6 +180,11 @@ export default async function LodgingPage({
   const archived = data.hotels.filter((h) => h.archived);
   const ordered = [...active, ...archived];
 
+  const stayColumns: CollectionColumn[] = [
+    { key: "household", label: "Household" },
+    { key: "stay", label: "Staying" },
+  ];
+  const stayColumnsMenu = await chooseColumns(wid, "lodging", stayColumns);
   return (
     <PageTemplate
       kind={view === "table" ? "canvas" : "list"}
@@ -461,6 +467,8 @@ export default async function LodgingPage({
                   path={`${base}/plan/lodging`}
                   query={query}
                   view={view}
+                  columns={stayColumnsMenu}
+                  titleLabel="Guest"
                 />
               </div>
               {view !== "list" ? (
@@ -471,10 +479,8 @@ export default async function LodgingPage({
                   headingLevel={3}
                   testId="stays-collection"
                   sorting={{ path: `${base}/plan/lodging`, query }}
-                  columns={[
-                    { key: "household", label: "Household" },
-                    { key: "stay", label: "Staying" },
-                  ]}
+                  columns={stayColumns}
+                  hiddenColumns={stayColumnsMenu.hidden}
                   items={data.attending.map((g) => {
                     const v = stayView(data.stays.get(g.id));
                     return {

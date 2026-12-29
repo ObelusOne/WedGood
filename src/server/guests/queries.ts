@@ -1,6 +1,8 @@
 import "server-only";
 import type { ReplyChange, ReplyStatus } from "@/domain/guests/history";
 import type { AgeGroup } from "@/domain/guests/import";
+import { readPriority, type Priority } from "@/domain/guests/priority";
+import { readSidePartner, type GuestSide } from "@/domain/guests/sides";
 import { combineNote } from "@/domain/guests/notes";
 import { createUserClient } from "@/server/supabase/server";
 
@@ -11,6 +13,11 @@ export type GuestRecord = {
   email: string | null;
   phone: string | null;
   ageGroup: AgeGroup | null;
+  /** Priority tier (ADR-073), or null when not set. */
+  priority: Priority | null;
+  /** Their side (ADR-077), or null. */
+  sideId: string | null;
+  weddingParty: boolean;
   tags: string[];
   archived: boolean;
   version: number;
@@ -51,7 +58,9 @@ export async function loadGuests(workspaceId: string): Promise<GuestData> {
   const [guests, households] = await Promise.all([
     supabase
       .from("guests")
-      .select("id, household_id, full_name, email, phone, age_group, tags, archived_at, version")
+      .select(
+        "id, household_id, full_name, email, phone, age_group, priority, side_id, wedding_party, tags, archived_at, version",
+      )
       .eq("wedding_id", workspaceId)
       .order("full_name")
       .limit(2500),
@@ -72,12 +81,34 @@ export async function loadGuests(workspaceId: string): Promise<GuestData> {
       email: g.email,
       phone: g.phone,
       ageGroup: ageOf(g.age_group),
+      priority: readPriority(g.priority),
+      sideId: g.side_id,
+      weddingParty: g.wedding_party,
       tags: g.tags,
       archived: g.archived_at !== null,
       version: g.version,
     })),
     households: households.data,
   };
+}
+
+/** The wedding's sides in their order (ADR-077). Every member may read them. */
+export async function loadGuestSides(workspaceId: string): Promise<GuestSide[]> {
+  const supabase = await createUserClient();
+  const { data, error } = await supabase
+    .from("guest_sides")
+    .select("id, name, partner, version")
+    .eq("wedding_id", workspaceId)
+    .order("position")
+    .order("created_at")
+    .limit(20);
+  if (error) throw new Error("Could not load sides");
+  return data.map((s) => ({
+    id: s.id,
+    name: s.name,
+    version: s.version,
+    partner: readSidePartner(s.partner),
+  }));
 }
 
 /**

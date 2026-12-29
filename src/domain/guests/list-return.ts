@@ -8,7 +8,22 @@
  */
 
 /** The guest list's query parameters, in the order they are written back. */
-const KEPT = ["q", "event", "reply", "age", "tag", "view", "layout", "spacing", "sort", "dir"];
+const KEPT = [
+  "q",
+  "event",
+  "reply",
+  "age",
+  "tag",
+  "priority",
+  "side",
+  "party",
+  "on",
+  "view",
+  "layout",
+  "spacing",
+  "sort",
+  "dir",
+];
 const MAX_VALUE = 100;
 
 type Query = Readonly<Record<string, string | readonly string[] | undefined>>;

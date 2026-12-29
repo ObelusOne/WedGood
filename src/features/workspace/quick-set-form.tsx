@@ -55,8 +55,12 @@ export function QuickSetForm({
         error={error}
         disabled={pending}
       />
+      {/* Named for its field: Home can show the budget and guest count forms together. */}
       <Button type="submit" variant="primary" size="sm" disabled={pending}>
         {pending ? "Saving…" : "Save"}
+        <span className="sr-only">
+          {which === "targetBudget" ? " budget target" : " guest count target"}
+        </span>
       </Button>
     </form>
   );

@@ -64,7 +64,7 @@ export default function QrSheet({ links }: { links: readonly BulkLinkResult[] })
           >
             <p className="font-serif text-headline-sm wrap-anywhere">{l.label}</p>
             {l.household && l.guests.length > 0 && (
-              <p className="text-body-sm wrap-anywhere">{l.guests.join(", ")}</p>
+              <p className="text-body-sm wrap-anywhere">{l.guests.map((g) => g.name).join(", ")}</p>
             )}
             <QrCode value={l.url} label={`QR code to reply for ${l.label}`} />
             <p className="text-body-sm">Scan to reply · {l.events.join(", ")}</p>

@@ -173,7 +173,7 @@ test("add a guest, find it, edit it with private details, archive and restore it
   const tray = page.getByRole("dialog", { name: "Edit guest" });
   await tray.getByText("Private details", { exact: true }).click();
   await tray.getByRole("textbox", { name: "Dietary needs or allergies" }).fill("Vegetarian");
-  await tray.getByText("Contact and tags", { exact: true }).click();
+  await tray.getByText("Contact and age", { exact: true }).click();
   await tray.getByLabel("Phone").fill("+1 555 010 2000");
   await tray.getByRole("button", { name: "Save changes" }).click();
   await expect(tray).toBeHidden();
@@ -227,15 +227,27 @@ test("import a CSV: mapping, preview, duplicates, formulas stay text, export is 
     ",no-name@example.test,,,",
     "Eve Bad,not-an-email,,,",
   ].join("\n");
-  await page.getByLabel(/^CSV file/).setInputFiles({
+  await page.getByLabel("Choose a CSV file").setInputFiles({
     name: "guests.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(csv),
   });
-  await expect(page.getByRole("heading", { name: "Match your columns" })).toBeVisible();
-  await expect(page.getByLabel("Full name")).toHaveValue("0");
-  await expect(page.getByLabel("Household")).toHaveValue("2");
-  await expect(page.getByText("3 ready · 1 possible duplicates · 2 need fixing")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Match your columns/ })).toBeVisible();
+  await page.getByRole("button", { name: "Check or change" }).click();
+  await expect(page.getByLabel("Import “Guest” as")).toHaveValue("fullName");
+  await expect(page.getByLabel("Import “Party” as")).toHaveValue("household");
+  // The chosen field says what it accepts.
+  await expect(
+    page.getByText("7 to 15 digits. Spaces, dashes, brackets and a leading + are fine.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  const summary = page.getByTestId("import-summary");
+  await expect(summary).toContainText("Rows in your file6");
+  await expect(summary).toContainText("Ready to import3");
+  await expect(summary).toContainText("Possible duplicates1");
+  await expect(summary).toContainText("Need fixing2");
+  await expect(page.getByRole("button", { name: "Need fixing 2" })).toBeVisible();
   await expect(page.getByText("Looks like a guest already on your list")).toBeVisible();
   await expect(page.getByText("Email: That email address doesn't look right.")).toBeVisible();
 
@@ -277,6 +289,199 @@ test("import a CSV: mapping, preview, duplicates, formulas stay text, export is 
   expect(body).not.toMatch(/(^|[\r\n,])"?=HYPERLINK/);
   expect(body).not.toContain("shellfish");
   expect(body).toContain("Cleo One");
+});
+
+test("import starts from a sample sheet and field guide, and rows to fix download with what to fix", async ({
+  page,
+}) => {
+  const owner = await appUser("guest-import-sample");
+  const wedding = await createWedding(owner, { name: "Import sample" });
+  await signInViaUi(page, owner);
+  await page.goto(`/app/${wedding}/guests/import`);
+
+  // The sample sheet downloads, and the same rows can be previewed in the page.
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Download the sample sheet" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("guest-list-sample.csv");
+  const sheet = Buffer.concat(await (await download.createReadStream()).toArray());
+  expect(
+    sheet
+      .toString("utf8")
+      .replace(/^\uFEFF/, "")
+      .split("\r\n")[0],
+  ).toBe(
+    "Full name,Household,Age or adult/child,Priority,Side,Email,Phone,Tags,Dietary needs or allergies (private),Accessibility needs (private),Private notes",
+  );
+  await page.getByText("Preview the sample sheet", { exact: true }).click();
+  const sample = page.getByRole("region", { name: "Sample sheet" });
+  await expect(sample.getByRole("cell", { name: "Example: Theo Hale" })).toBeVisible();
+  await page.getByText("What goes in each column", { exact: true }).click();
+  const guide = page.getByTestId("import-field-guide");
+  await expect(guide).toContainText("Required, unless you use First name and Last name");
+  await expect(guide).toContainText("Adult, Child or an age in whole years from 0 to 120.");
+  await expect(guide.getByText("Private", { exact: true }).first()).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 800 });
+  const wide = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(wide).toBeLessThanOrEqual(0);
+  const startAxe = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(startAxe.violations.map((v) => v.id)).toEqual([]);
+  await page.screenshot({ path: "test-results/screenshots/320/import-start.png", fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // The downloaded sample imports as it is: every example is ready, and the review says so.
+  await page.getByLabel("Choose a CSV file").setInputFiles({
+    name: "guest-list-sample.csv",
+    mimeType: "text/csv",
+    buffer: sheet,
+  });
+  await expect(page.getByRole("heading", { name: /Match your columns/ })).toBeFocused();
+  await expect(page.getByTestId("import-summary")).toContainText("Ready to import5");
+  await expect(page.getByTestId("import-changes")).toContainText(
+    "Includes 5 example rows from the sample sheet.",
+  );
+
+  // A file with problems: the rows to fix download with what to fix first.
+  await page.getByRole("button", { name: "Choose another file" }).click();
+  await expect(page.getByLabel("Choose a CSV file")).toBeFocused();
+  await page.getByLabel("Choose a CSV file").setInputFiles({
+    name: "My guests.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "Name,Email,Age\nAda Ready,ada@example.test,30\n,lost@example.test,\nBo Bad,nope,200\n",
+    ),
+  });
+  await expect(page.getByTestId("import-summary")).toContainText("Need fixing2");
+  const [fixes] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download rows to fix (2)" }).click(),
+  ]);
+  expect(fixes.suggestedFilename()).toBe("my-guests-to-fix.csv");
+  const fixText = Buffer.concat(await (await fixes.createReadStream()).toArray())
+    .toString("utf8")
+    .replace(/^\uFEFF/, "")
+    .split("\r\n");
+  expect(fixText[0]).toBe("What to fix,Name,Email,Age");
+  expect(fixText[1]).toBe("Full name: Add a name.,,lost@example.test,");
+  expect(fixText[2]).toContain("Email: That email address doesn't look right.");
+  expect(fixText[2]).toContain("Age or adult/child: Use adult, child or an age in years");
+  expect(fixText[2]).toMatch(/,Bo Bad,nope,200$/);
+  // Nothing was stored by checking the file.
+  expect(await guestNames(wedding)).toEqual([]);
+});
+
+test("import every guest column: priority, ages, private notes", async ({ page }) => {
+  const owner = await appUser("guest-import-all");
+  const wedding = await createWedding(owner, { name: "Import all" });
+  await page.setViewportSize({ width: 320, height: 800 });
+  await signInViaUi(page, owner);
+  await page.goto(`/app/${wedding}/guests/import`);
+
+  const csv = [
+    "Name,Household,Age,Priority,Side,Email,Phone,Tags,Dietary/allergies,Accessibility needs,Private notes",
+    'Rae Field,The Fields,34,Must invite,Both,rae@example.test,+1 555 010 4000,"Family; College",Vegan,Step-free seat,Sits near the door',
+    "Kit Field,The Fields,6,would like,,,,,,,",
+    "Lou Plain,,adult,,,,,,,,",
+    "Max Bad,,,urgent,,,,,,,",
+  ].join("\n");
+  await page.getByLabel("Choose a CSV file").setInputFiles({
+    name: "guests.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(csv),
+  });
+  await expect(page.getByRole("heading", { name: /Match your columns/ })).toBeVisible();
+  await expect(page.getByTestId("import-field-guide")).toContainText("Must invite");
+  await expect(page.getByText("All 11 columns are matched.")).toBeVisible();
+  await page.getByRole("button", { name: "Check or change" }).click();
+  for (const [column, field] of [
+    ["Name", "fullName"],
+    ["Household", "household"],
+    ["Age", "ageGroup"],
+    ["Priority", "priority"],
+    ["Side", "side"],
+    ["Email", "email"],
+    ["Phone", "phone"],
+    ["Tags", "tags"],
+    ["Dietary/allergies", "dietary"],
+    ["Accessibility needs", "accessibility"],
+    ["Private notes", "notes"],
+  ] as const) {
+    await expect(page.getByLabel(`Import “${column}” as`)).toHaveValue(field);
+  }
+  await expect(page.getByRole("button", { name: "Ready 3" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Need fixing 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Possible duplicates/ })).toHaveCount(0);
+  await expect(page.getByText(/Priority: Must invite/)).toBeVisible();
+  await expect(page.getByText(/Has private details/)).toBeVisible();
+  await expect(
+    page.getByText("Priority: Use Must invite, Would like or If there's room, or leave blank."),
+  ).toBeVisible();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  await page.screenshot({
+    path: "test-results/screenshots/320/import-all-columns.png",
+    fullPage: true,
+  });
+
+  await page.getByLabel(/I have these guests/).check();
+  await page.getByRole("button", { name: "Import 3 guests" }).click();
+  await expect(page.getByRole("heading", { name: "Import complete" })).toBeVisible();
+  const stored = await withSuperuser(
+    async (db) =>
+      (
+        await db.query(
+          `select g.full_name, g.age_group, g.priority, g.email, g.tags, s.name as side,
+                  d.dietary, d.accessibility, d.notes
+             from public.guests g
+             left join public.guest_sides s on s.id = g.side_id
+             left join public.guest_private_details d on d.guest_id = g.id
+            where g.wedding_id = $1 order by g.full_name`,
+          [wedding],
+        )
+      ).rows,
+  );
+  expect(stored).toEqual([
+    {
+      full_name: "Kit Field",
+      age_group: "child",
+      priority: "want",
+      email: null,
+      tags: [],
+      side: null,
+      dietary: null,
+      accessibility: null,
+      notes: null,
+    },
+    {
+      full_name: "Lou Plain",
+      age_group: "adult",
+      priority: null,
+      email: null,
+      tags: [],
+      side: null,
+      dietary: null,
+      accessibility: null,
+      notes: null,
+    },
+    {
+      full_name: "Rae Field",
+      age_group: "adult",
+      priority: "must",
+      email: "rae@example.test",
+      tags: ["Family", "College"],
+      side: "Both",
+      dietary: "Vegan",
+      accessibility: "Step-free seat",
+      notes: "Sits near the door",
+    },
+  ]);
 });
 
 test("search and filters narrow the list on a phone", async ({ page }) => {
@@ -324,7 +529,7 @@ test("viewer and outsider cannot see guests or export them", async ({ page, brow
   const imp = await page.goto(`/app/${wedding}/guests/import`);
   await expect(page.getByText(/limited to the workspace owner and partner/)).toBeVisible();
   expect(imp?.status()).toBe(200);
-  await expect(page.getByLabel(/^CSV file/)).toHaveCount(0);
+  await expect(page.getByLabel("Choose a CSV file")).toHaveCount(0);
 
   const ctx = await browser.newContext();
   const outsider = await appUser("guest-outsider");
@@ -368,12 +573,12 @@ test("guest pages pass axe and reflow at 320px and 1280px", async ({ page }) => 
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       if (name === "guest-import") {
-        await page.getByLabel(/^CSV file/).setInputFiles({
+        await page.getByLabel("Choose a CSV file").setInputFiles({
           name: "g.csv",
           mimeType: "text/csv",
           buffer: Buffer.from("Name,Email\nNew Person,new@example.test\nBad,nope\n"),
         });
-        await expect(page.getByRole("heading", { name: "Review before importing" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: /Check and import/ })).toBeVisible();
       }
       const results = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
@@ -435,16 +640,19 @@ test("each guest row has a three-dot menu: Edit guest, then Remove from wedding"
   await page.goto(`/app/${wedding}/guests`);
   await expect(page.getByTestId("guest-row")).toHaveCount(2);
 
-  // Edits first; removal set apart, last.
+  // Edit and Select first; Tags… (Events… too, once the wedding has events) opens Edit guest at that
+  // section, and Priority… its own tray; removal set apart, last (ADR-077 amendment). No events here.
   const adaButton = page.getByRole("button", { name: "More actions for Ada Example" });
   await adaButton.click();
   const menu = page.getByRole("menu", { name: "Actions for Ada Example" });
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Edit guest",
     "Select",
+    "Tags…",
+    "Priority…",
     "Remove from wedding",
   ]);
-  await expect(menu.getByRole("separator")).toHaveCount(1);
+  await expect(menu.getByRole("separator")).toHaveCount(2);
   await page.keyboard.press("Escape");
 
   // Edit slides the sheet out in place (no page change). Details start collapsed, with the guest's
@@ -534,6 +742,8 @@ test("the desktop row menu works from the keyboard and never clicks through (RD-
   await page.keyboard.press("ArrowDown");
   await expect(select).toBeFocused();
   await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: "Tags…" })).toBeFocused();
+  await page.keyboard.press("End");
   await expect(remove).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(edit).toBeFocused();
@@ -786,7 +996,7 @@ test("household information saves separately in add and edit guest trays", async
   await page.getByRole("link", { name: "Alex Example", exact: true }).click();
   await page.getByRole("button", { name: "Edit guest", exact: true }).click();
   tray = page.getByRole("dialog", { name: "Edit guest" });
-  await tray.getByText("Contact and tags", { exact: true }).click();
+  await tray.getByText("Contact and age", { exact: true }).click();
   await tray.getByLabel("Phone").fill("555 010 2000");
   await tray.getByRole("button", { name: "Edit household", exact: true }).click();
   await expect(tray.getByLabel("Mailing address")).toHaveValue("123 Example Lane");
@@ -1174,14 +1384,14 @@ test("RD-01E: Edit guest closes when untouched, asks before discarding, keeps th
     [
       tray.getByLabel(/^Name/),
       householdField(tray),
-      tray.getByText("Contact and tags", { exact: true }),
+      tray.getByText("Contact and age", { exact: true }),
       tray.getByText("Private details", { exact: true }),
       tray.getByRole("button", { name: "Save changes" }),
     ].map(async (l) => (await l.boundingBox())?.y ?? -1),
   );
   expect(order).toEqual([...order].sort((a, b) => a - b));
   await expect(tray.getByLabel("Email")).toBeHidden();
-  await expect(tray.locator("summary", { hasText: "Contact and tags" })).toContainText(
+  await expect(tray.locator("summary", { hasText: "Contact and age" })).toContainText(
     "ada@example.test",
   );
   await expect(tray.locator("summary", { hasText: "Private details" })).toContainText(
@@ -1196,9 +1406,9 @@ test("RD-01E: Edit guest closes when untouched, asks before discarding, keeps th
 
   // Dirty: Close, Escape, a tap outside and Cancel each ask first, in the tray (no second dialog).
   tray = await openEdit(page, "Ada Example");
-  await tray.getByText("Contact and tags", { exact: true }).click();
+  await tray.getByText("Contact and age", { exact: true }).click();
   await tray.getByLabel("Phone").fill("555 010 7777");
-  await expect(tray.locator("summary", { hasText: "Contact and tags" })).toContainText(
+  await expect(tray.locator("summary", { hasText: "Contact and age" })).toContainText(
     "555 010 7777",
   );
   const prompt = tray.getByRole("group", { name: "Discard your changes?" });
@@ -1227,17 +1437,17 @@ test("RD-01E: Edit guest closes when untouched, asks before discarding, keeps th
   // Invalid field inside a collapsed section: the section opens, focus lands on it, nothing typed is lost.
   tray = await openEdit(page, "Ada Example");
   await tray.getByLabel(/^Name/).fill("Ada Renamed");
-  await tray.getByText("Contact and tags", { exact: true }).click();
+  await tray.getByText("Contact and age", { exact: true }).click();
   await tray.getByLabel("Email").fill("not-an-email");
   await tray.getByLabel("Phone").fill("555 010 2000");
-  await tray.getByText("Contact and tags", { exact: true }).click(); // collapse it again
+  await tray.getByText("Contact and age", { exact: true }).click(); // collapse it again
   await expect(tray.getByLabel("Email")).toBeHidden();
   await tray.getByRole("button", { name: "Save changes" }).click();
   await expect(tray.getByRole("alert")).toHaveText("Not saved. Check Email.");
   await expect(tray.getByLabel("Email")).toBeFocused();
   await expect(tray.getByLabel("Email")).toHaveValue("not-an-email");
   await expect(tray.getByText("That email address doesn't look right.")).toBeVisible();
-  await expect(tray.locator("summary", { hasText: "Contact and tags" })).toContainText(
+  await expect(tray.locator("summary", { hasText: "Contact and age" })).toContainText(
     "Needs attention",
   );
   await expect(tray.getByLabel(/^Name/)).toHaveValue("Ada Renamed");
@@ -1292,7 +1502,7 @@ test("RD-01E: Edit guest closes when untouched, asks before discarding, keeps th
   // Success: a double click sends one save, the tray closes and the result is said once.
   tray = await openEdit(page, "Ada Example");
   const before = await guestRow(wedding, "Ada Example");
-  await tray.getByText("Contact and tags", { exact: true }).click();
+  await tray.getByText("Contact and age", { exact: true }).click();
   await tray.getByLabel("Phone").fill("555 010 3000");
   let saves = 0;
   page.on("request", (r) => {
@@ -1347,9 +1557,9 @@ test("RD-01E: on a phone Save and the discard choice stay on screen above the ke
   // opens and focus lands on the field, on screen. (The household preview used to appear after
   // focus had moved and push the field below the screen.)
   const email = tray.getByLabel("Email");
-  await tray.getByText("Contact and tags", { exact: true }).click();
+  await tray.getByText("Contact and age", { exact: true }).click();
   await email.fill("not-an-email");
-  await tray.getByText("Contact and tags", { exact: true }).click();
+  await tray.getByText("Contact and age", { exact: true }).click();
   await chooseHousehold(tray, "The Smiths");
   await save.click();
   await expect(tray.getByRole("alert")).toHaveText("Not saved. Check Email.");

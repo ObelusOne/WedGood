@@ -133,14 +133,14 @@ test("tick venues, the grey Compare button wakes up, and the picks sit side by s
   await expect(page.getByTestId("selection-hint")).toHaveCount(0);
   await expect(compare).toBeDisabled();
   await expect(bar).toContainText("1 venue selected.");
-  await expect(bar).toContainText("Pick at least 2 to compare.");
+  await expect(bar).toContainText("Pick 1 more to compare.");
   await expect(page.getByTestId("selection-status")).toHaveText(
-    "1 venue selected. Pick at least 2 to compare.",
+    "1 venue selected. Pick 1 more to compare.",
   );
   await box(page, "Vineyard Estate").check();
   await expect(compare).toBeEnabled();
   await expect(compare).toHaveText("Compare 2");
-  await expect(bar).not.toContainText("Pick at least");
+  await expect(bar).not.toContainText("more to compare");
 
   // Picks survive a filter, a view switch, and show by name in the bar.
   await page.getByLabel("Search", { exact: true }).fill("Napa");
@@ -166,8 +166,8 @@ test("tick venues, the grey Compare button wakes up, and the picks sit side by s
   await expect(compare).toHaveText("Compare 4");
   await box(page, "City Loft").check();
   await expect(compare).toBeDisabled();
-  await expect(bar).toContainText("Compare works with 2 to 4. Changes apply to all 5.");
-  await expect(bar.getByRole("button", { name: "Change status of 5 venues" })).toBeVisible();
+  await expect(bar).toContainText("Compare takes 2 to 4.");
+  await expect(bar.getByRole("button", { name: "Change 5 venues" })).toBeVisible();
   await box(page, "City Loft").uncheck();
   await box(page, "Coastal Terrace").uncheck();
   await expect(compare).toHaveText("Compare 3");
@@ -424,11 +424,11 @@ test("on a phone the bar sits above the menu, never hides the last row, and Clea
   await axe(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/selection-bar-320.png` });
 
-  // Clear removes the bar, says so, and puts focus on Select all.
+  // Clear removes the bar, says so, and puts focus on the first tick box (ADR-071).
   await bar.getByRole("button", { name: "Clear selection" }).click();
   await expect(bar).toHaveCount(0);
   await expect(page.getByTestId("selection-status")).toHaveText("Selection cleared.");
-  await expect(page.getByTestId("select-all")).toBeFocused();
+  await expect(rows.first()).toBeFocused();
   await expect(page.getByTestId("selection-hint")).toBeVisible();
 });
 

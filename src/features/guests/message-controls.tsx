@@ -3,10 +3,13 @@
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
+import { TrayButton, useTrayActionState, useTrayClose } from "@/components/ui/tray";
 import { Hidden } from "@/features/events/event-forms";
+import { EffectsList } from "@/features/events/invitation-row-actions";
 import {
   discardGuestMessage,
   prepareGuestMessages,
+  revokeReminderLink,
   sendGuestMessage,
   type GuestMessageActionState,
 } from "@/server/guests/message-actions";
@@ -48,7 +51,8 @@ export function PrepareMessages({
           type="submit"
           name="kind"
           value="rsvp_confirmation"
-          variant="primary"
+          // Outlined: Invitations & replies keeps Invite guests as its one filled action (ADR-054).
+          variant="outline"
           disabled={pending}
           onClick={() => setWhich("rsvp_confirmation")}
         >
@@ -133,5 +137,57 @@ export function MessageActions({
       </div>
       <Feedback state={shown} />
     </div>
+  );
+}
+
+function StopLinkForm({ workspaceId, messageId }: { workspaceId: string; messageId: string }) {
+  const [state, action, pending] = useTrayActionState(revokeReminderLink, idle);
+  const close = useTrayClose();
+  return (
+    <form action={action} className="space-y-4">
+      <Hidden values={{ workspaceId, messageId }} />
+      <EffectsList
+        changes={["The link in this reminder stops working. It can't be turned back on."]}
+        unchanged={[
+          "The link in their invitation still works.",
+          "Replies already given stay as they are.",
+        ]}
+      />
+      {state.status === "error" && (
+        <p role="alert" className="text-body-md text-danger">
+          {state.message}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Stopping…" : "Stop the link"}
+        </Button>
+        <Button type="button" variant="outline" onClick={close}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Stops the reply link one sent reminder carried (GC-5); asks first and says what stays. */
+export function StopReplyLink({
+  workspaceId,
+  messageId,
+  recipient,
+}: {
+  workspaceId: string;
+  messageId: string;
+  recipient: string;
+}) {
+  return (
+    <TrayButton
+      label="Stop this link"
+      ariaLabel={`Stop this link: the reminder to ${recipient}`}
+      variant="outline"
+      title={`Stop the link in the reminder to ${recipient}?`}
+    >
+      <StopLinkForm workspaceId={workspaceId} messageId={messageId} />
+    </TrayButton>
   );
 }

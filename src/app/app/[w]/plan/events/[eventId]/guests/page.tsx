@@ -5,11 +5,10 @@ import { z } from "zod";
 import { ButtonLink } from "@/components/ui/button";
 import { CollectionEmpty } from "@/components/ui/collection-empty";
 import { TrayButton } from "@/components/ui/tray";
-import { todayInZone } from "@/domain/dates/date-only";
 import { CountStrip, TotalsHidden } from "@/features/events/count-strip";
 import { EventRosterList } from "@/features/events/event-roster-list";
-import { InviteForm } from "@/features/events/event-forms";
-import { zoneLabel } from "@/features/events/reply-by";
+import { AddToEventListForm } from "@/features/events/add-to-list-form";
+import { PlannedGuestList, PrepareForEventLink } from "@/features/events/planned-guests";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadEventDemand } from "@/server/events/demand";
 import { effectiveCapacity } from "@/domain/events/location";
@@ -79,12 +78,12 @@ export default async function EventGuestListPage({
 
   if (!canManage) return <div className="max-w-4xl space-y-5">{responses}</div>;
 
-  const { roster, available, households, masterCount } = await loadEventRoster(id, eventId);
-  const now = new Date();
-  const defaultExpires = todayInZone(
-    event.effectiveTimeZone,
-    new Date(now.getTime() + 120 * 86_400_000),
-  );
+  const { roster, planned, available, masterCount } = await loadEventRoster(id, eventId);
+  // ADR-075: the event's guest list is everyone the couple means to invite; some have links.
+  const notSent = roster.filter((g) => g.answer === "not_sent").length;
+  const replied = roster.filter((g) => g.answer === "yes" || g.answer === "no").length;
+  const plannedIds = new Set(planned.map((g) => g.id));
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
   return (
     <div className="max-w-4xl space-y-5">
@@ -95,31 +94,66 @@ export default async function EventGuestListPage({
             {event.name} guest list
           </h2>
           {masterCount > 0 && (
-            <TrayButton label="Add guests" size="sm" title={`Add guests to ${event.name}`}>
-              <InviteForm
+            <div className="flex flex-wrap items-center gap-2">
+              <PrepareForEventLink
                 workspaceId={id}
                 eventId={eventId}
-                guests={available}
-                households={households}
-                defaultExpires={defaultExpires}
-                zoneLabel={zoneLabel(event.effectiveTimeZone, now)}
-                eventRoster
+                eventName={event.name}
+                count={planned.length}
               />
-            </TrayButton>
+              {/* ADR-078: adding plans who is invited; preparing invitations is the next step. */}
+              <TrayButton
+                label="Add guests"
+                size="sm"
+                title={`Add guests to ${event.name}`}
+                description="Put people on this event's guest list. Nothing is sent."
+              >
+                <AddToEventListForm
+                  workspaceId={id}
+                  eventId={eventId}
+                  eventName={event.name}
+                  candidates={available.filter((g) => !plannedIds.has(g.id))}
+                />
+              </TrayButton>
+            </div>
           )}
         </div>
         <p className="text-body-md text-ink-muted">
-          Choose who is invited to this event from your master guest list. Removing someone here
-          takes them off {event.name} only; they stay on your guest list.
+          Add guests to plan who is invited, then prepare their invitations when you’re ready.
+          Removing someone here takes them off {event.name} only; they stay on your guest list.
         </p>
-        <nav aria-label="Guest tools" className="tool-nav">
+        {roster.length + planned.length > 0 && (
+          <p className="text-body-sm" data-testid="event-list-counts">
+            {plural(roster.length + planned.length, "guest", "guests")} on the list ·{" "}
+            {roster.length - notSent} with a link · {replied} replied
+            {notSent > 0 && ` · ${notSent} not sent yet`}
+          </p>
+        )}
+        {/* Back to the Guests tabs (GC-6): the Dashboard, the master list and this event's tab. */}
+        <nav aria-label="Guests" className="tool-nav">
+          <Link href={`${base}/guests/overview`} className="tool-link">
+            Guests dashboard
+          </Link>
           <Link href={`${base}/guests`} className="tool-link">
-            Master guest list
+            Guest list
           </Link>
           <Link href={`${base}/guests/invitations?tab=event-${eventId}`} className="tool-link">
-            Invitations and answers
+            Invitations &amp; replies<span className="sr-only"> for {event.name}</span>
           </Link>
         </nav>
+        {planned.length > 0 && (
+          <section aria-labelledby="planned-heading" className="space-y-3">
+            <h3 id="planned-heading" className="text-body-md font-semibold">
+              No invitation yet ({planned.length})
+            </h3>
+            <PlannedGuestList
+              workspaceId={id}
+              eventId={eventId}
+              eventName={event.name}
+              guests={planned}
+            />
+          </section>
+        )}
         {roster.length > 0 ? (
           <EventRosterList
             workspaceId={id}
@@ -127,17 +161,17 @@ export default async function EventGuestListPage({
             eventName={event.name}
             guests={roster}
           />
-        ) : (
+        ) : planned.length > 0 ? null : (
           // RF-05C: with people on the guest list, "Add guests" above is the one way forward; with
           // nobody yet, the way forward is the guest list itself.
           <CollectionEmpty
             kind="none"
             headingLevel={3}
-            title="No guests invited yet"
+            title="No guests on this list yet"
             testId="roster-empty"
             help={
               masterCount
-                ? "Add guests to start tracking replies for this event."
+                ? "Add guests to plan who is invited. Nothing is sent until you prepare and send invitations."
                 : "Add people to your guest list first, then invite them here."
             }
             action={

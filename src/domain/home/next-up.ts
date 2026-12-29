@@ -1,8 +1,8 @@
 import type { AttentionItem } from "@/domain/attention/attention";
 import { addDays, formatDateOnly, parseDateOnly, type DateOnly } from "@/domain/dates/date-only";
 import { formatMinor } from "@/domain/money/money";
-import type { HomeAction } from "@/domain/home/next-actions";
-import type { JourneyStep } from "@/domain/home/journey";
+import type { HomeAction, HomeActionId } from "@/domain/home/next-actions";
+import { JOURNEY_ORDER, type JourneyKey, type JourneyStep } from "@/domain/home/journey";
 import { TASK_TOOLS } from "@/domain/tasks/signals";
 import { bucketFor } from "@/domain/tasks/summary";
 
@@ -15,7 +15,7 @@ import { bucketFor } from "@/domain/tasks/summary";
  * 0. a confirmed overdue payment or invoice,
  * 1. other urgent reminders, tasks past a fixed deadline and checklist dates to review,
  * 2. other reminders, suggested dates that slipped, tasks due within a month and cancellations,
- * 3. missing setup and the journey's current step,
+ * 3. missing setup and the journey's current step, in journey order (ADR-074),
  * 4. the rest of the checklist: undated, later, "Catch up" (a suggested date that had passed when
  *    the task was added, RF-01D) and tasks the wedding's data says look done (RF-01C).
  *
@@ -105,6 +105,23 @@ const SETUP_TARGETS: Readonly<Record<string, string>> = {
   "add-venue": "venue",
   "add-guests": "guest-list",
 };
+
+/**
+ * The journey step each setup prompt belongs to, so missing setup and the journey's current step
+ * follow one order (ADR-074): the basics and the checklist, your events, the guest list, then the
+ * venue and date.
+ */
+const SETUP_STEPS: Readonly<Record<Exclude<HomeActionId, "overdue">, JourneyKey>> = {
+  "set-budget": "basics",
+  "set-guest-target": "basics",
+  "start-checklist": "basics",
+  "add-guests": "guestList",
+  "add-venue": "venue",
+  "set-date": "venue",
+};
+
+/** Within tier 3: a step's setup prompts in their own order, then the step itself. */
+const journeyOrder = (key: JourneyKey, within: number) => JOURNEY_ORDER.indexOf(key) * 10 + within;
 
 /** Suggested tasks that mean the same as a setup prompt or a journey step. */
 const TASK_TARGETS: Readonly<Record<string, string>> = {
@@ -257,7 +274,7 @@ function candidates(input: NextUpInput): Candidate[] {
       path: s.path,
       ...(s.inline && { inline: s.inline }),
       attentionKeys: [],
-      order: i,
+      order: journeyOrder(SETUP_STEPS[s.id], i),
     });
   });
 
@@ -273,7 +290,7 @@ function candidates(input: NextUpInput): Candidate[] {
       cta: now.action.label,
       path: now.action.path,
       attentionKeys: [],
-      order: 100,
+      order: journeyOrder(now.key, 9),
     });
   }
   return out;

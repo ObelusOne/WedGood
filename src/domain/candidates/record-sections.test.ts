@@ -28,14 +28,14 @@ describe("record sections (RD-04A)", () => {
   it("groups the fit facts under Fit and keeps a short top level", () => {
     expect(top(venue)).toEqual([
       "Overview",
-      "Fit",
+      "Info",
       "Quotes",
       "Scorecard",
       "Notes (1)",
       "Files",
       "To-dos (3)",
     ]);
-    expect(top(vendor)).toEqual(["Overview", "Fit", "Quotes", "Notes", "To-dos"]);
+    expect(top(vendor)).toEqual(["Overview", "Info", "Quotes", "Notes", "To-dos"]);
   });
 
   it("keeps every earlier tab reachable, venue-only and vendor-only included", () => {

@@ -144,7 +144,7 @@ export function SidebarNav({ basePath, items, sections }: NavProps) {
                 <ul
                   id={idForGroup}
                   hidden={!open}
-                  className="mt-1 ml-4 max-h-48 space-y-0.5 overflow-y-auto border-l border-border-hairline py-0.5 pr-1 pl-3"
+                  className="mt-1 ml-4 space-y-0.5 border-l border-border-hairline py-0.5 pr-1 pl-3"
                 >
                   <SubpageLinks items={pages} basePath={basePath} activeItem={item} path={path} />
                 </ul>
@@ -157,7 +157,7 @@ export function SidebarNav({ basePath, items, sections }: NavProps) {
   );
 }
 
-const BAR_SECTIONS: readonly NavGroupKey[] = ["home", "vendors", "plan", "guests", "money"];
+const BAR_SECTIONS: readonly NavGroupKey[] = ["home", "plan", "guests", "vendors", "money"];
 
 /** Mobile and tablet bottom navigation (<1024px). */
 export function BottomNav({ basePath, items, sections }: NavProps) {
@@ -216,6 +216,21 @@ export function BottomNav({ basePath, items, sections }: NavProps) {
 const sectionsWithTabs: ReadonlySet<NavGroupKey> = new Set(["vendors"]);
 
 /**
+ * Guests' Dashboard, Guest list and Invitations & replies carry GuestsTabs (GC-6) for people who
+ * manage guests, the ones whose menu lists the Guest list; its tools (Seating, Meals, Guest
+ * website) keep the chooser.
+ */
+const GUESTS_TAB_PAGES: readonly string[] = ["guests/overview", "guests", "guests/invitations"];
+function hasOwnTabs(key: NavGroupKey, path: string, subpages: readonly WorkspaceNavItem[]) {
+  if (sectionsWithTabs.has(key)) return true;
+  return (
+    key === "guests" &&
+    GUESTS_TAB_PAGES.includes(path) &&
+    subpages.some((page) => page.path === "guests")
+  );
+}
+
+/**
  * The page-level navigation above each workspace page, one control per level (RD-02A,
  * docs/04-UX-FLOWS.md). The sidebar owns sections on desktop and the bottom bar on phones.
  * - A section's landing, overview or one of its pages: on phones a labeled chooser of the section's
@@ -248,7 +263,7 @@ export function WorkspaceNavigation({ basePath, items, sections }: NavProps) {
   // The sidebar lists the section's pages on desktop, so a section page has no second control
   // there and no breadcrumb: a trail starts below the section level (RF-06B). Under 1024px the
   // section's own tab row, or this chooser, is the way between its pages.
-  if (sectionsWithTabs.has(group.key) || subpages.length === 0) return null;
+  if (hasOwnTabs(group.key, path, subpages) || subpages.length === 0) return null;
   const current = item?.path === path ? item : undefined;
   return (
     <div className="mb-5 lg:hidden">

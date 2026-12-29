@@ -394,8 +394,8 @@ test("with no date the hero says so calmly, and Next up carries the one link (RF
   await expect(main.getByText("Date to be decided")).toBeVisible();
   await expect(main.getByText("Your countdown starts when you add a date.")).toBeVisible();
   await expect(main.getByText(/days to go/)).toHaveCount(0);
-  // One way to set it, not two: Next up offers it, the hero only explains.
-  await expect(main.getByRole("link", { name: "Add your date" })).toHaveCount(1);
+  // The hero only explains. Next up asks for the date later, with the venue (ADR-074).
+  await expect(main.getByRole("link", { name: "Add your date" })).toHaveCount(0);
   const axe = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();

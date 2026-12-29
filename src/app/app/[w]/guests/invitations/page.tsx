@@ -1,11 +1,13 @@
+import { chooseColumns } from "@/server/display/columns";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader, PageTemplate } from "@/components/shell/page-template";
+import { GuestsTabs } from "@/features/guests/guests-tabs";
 import { type BadgeTone } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { resolveTab, SectionTabs, type SectionTab } from "@/components/ui/section-tabs";
 import { Card, CardTitle } from "@/components/ui/card";
-import { CollectionView } from "@/components/ui/collection-view";
+import { type CollectionColumn, CollectionView } from "@/components/ui/collection-view";
 import { TrayButton } from "@/components/ui/tray";
 import { ViewMenu } from "@/components/ui/view-menu";
 import type { ListView } from "@/domain/display/view";
@@ -40,8 +42,12 @@ import { listTimeZones } from "@/domain/wedding/settings";
 import { pageView } from "@/server/display/view";
 import { CollectionEmpty } from "@/components/ui/collection-empty";
 import { InfoNote } from "@/components/ui/info-note";
+import { PlannedGuestList, PrepareForEventLink } from "@/features/events/planned-guests";
+import { EventEmails } from "@/features/guests/event-emails";
+import { loadEventRoster } from "@/server/events/roster";
+import { loadInvitationEmails } from "@/server/events/send-read";
 
-export const metadata: Metadata = { title: "Events and invitations" };
+export const metadata: Metadata = { title: "Invitations & replies" };
 
 const link = "font-semibold text-action-emphasis underline underline-offset-4";
 const STATE_LABEL: Record<InvitationState, string> = {
@@ -76,18 +82,24 @@ export default async function InvitationsPage({
   searchParams,
 }: {
   params: Promise<{ w: string }>;
-  searchParams: Promise<{ tab?: string | string[]; layout?: string | string[] }>;
+  searchParams: Promise<{
+    tab?: string | string[];
+    event?: string | string[];
+    layout?: string | string[];
+  }>;
 }) {
   const { w } = await params;
   const query = await searchParams;
-  const { tab: tabParam } = query;
+  // `?event=<id>` (the dashboard and the old Guest emails links) opens that event's tab (GC-4).
+  const eventParam = typeof query.event === "string" ? query.event : undefined;
+  const tabParam = query.tab ?? (eventParam ? `event-${eventParam}` : undefined);
   const access = await requireWorkspace(w);
   const wid = access.wedding.id;
   const base = `/app/${wid}`;
 
   if (!hasCapability(access, "guests.manage")) {
     return (
-      <PageTemplate kind="reading" header={<PageHeader title="Events and invitations" />}>
+      <PageTemplate kind="reading" header={<PageHeader title="Invitations & replies" />}>
         <p className="text-body-md">
           Invitations hold private guest details, so they are limited to the workspace owner and
           partner.
@@ -97,7 +109,7 @@ export default async function InvitationsPage({
   }
 
   const showForms = formBuilderEnabled();
-  const [data, guestData, demand, submissions, forms] = await Promise.all([
+  const [data, guestData, demand, submissions, forms, emailed] = await Promise.all([
     loadEventData(wid),
     loadGuests(wid),
     loadEventDemand(wid, {
@@ -106,6 +118,7 @@ export default async function InvitationsPage({
     }),
     loadInvitationSubmissions(wid),
     showForms ? loadRsvpForms(wid) : null,
+    loadInvitationEmails(wid),
   ]);
   const now = new Date();
   const mail = getMailProvider();
@@ -134,39 +147,70 @@ export default async function InvitationsPage({
   ];
   const tab = resolveTab(tabParam, tabs);
   const view = await pageView(wid, query, "list");
+  // The open event's guest list (ADR-075): who is on it without a link yet, to create theirs here.
+  const openEvent = data.events.find((e) => tab === `event-${e.id}`) ?? null;
+  const roster = openEvent ? await loadEventRoster(wid, openEvent.id) : null;
+  const emailsOn = guestEmailEnabled();
+  const canSend = hasCapability(access, "external.send");
   const layoutParam = Array.isArray(query.layout) ? query.layout[0] : query.layout;
 
+  const invitationColumns: CollectionColumn[] = [
+    { key: "guests", label: "Guests and answers", wrap: true, sortable: false },
+    { key: "attending", label: "Attending", numeric: true },
+    { key: "expires", label: "Link works until" },
+    { key: "deadline", label: "Reply by" },
+    { key: "plusOnes", label: "Plus-ones" },
+  ];
+  const invitationColumnsMenu = await chooseColumns(wid, "invitations", invitationColumns);
+  // When an invitation was emailed (INV-3), through its own email or its all-events invitation's.
+  const emailedOn = (inv: { id: string; partyId: string | null }) =>
+    emailed.get(inv.partyId ? `party:${inv.partyId}` : `event:${inv.id}`) ?? null;
+  // Prepared invitations with no link yet (ADR-078): Share by hand makes their links.
+  const anyNotSent = data.invitations.some((i) => !i.issued && i.revokedAt === null);
   return (
     <PageTemplate
       kind="list"
       header={
-        <PageHeader
-          title="Events and invitations"
-          detail="Invite guests to each event, share their links and follow their replies."
-          action={
-            <>
-              {data.events.length > 0 && (
-                <ButtonLink href={`${base}/guests/invitations/bulk`} variant="outline">
-                  Create links for everyone
-                </ButtonLink>
-              )}
-              <TrayButton
-                label="Add an event"
-                // The event's Invite guests is the main action once there is an event.
-                variant={data.events.length > 0 ? "outline" : "primary"}
-                title="Add an event"
-                description="Such as your ceremony or reception. Guests are invited to each event separately."
-              >
-                <EventForm
-                  workspaceId={wid}
-                  submitLabel="Add event"
-                  weddingZone={access.wedding.timezone}
-                  timeZones={listTimeZones()}
-                />
-              </TrayButton>
-            </>
-          }
-        />
+        <>
+          <GuestsTabs base={base} active="invitations" />
+          <PageHeader
+            title="Invitations & replies"
+            detail="For each event: who still needs a link, their replies, and the emails you prepare and approve."
+            action={
+              <>
+                {data.events.length > 0 && (
+                  <ButtonLink href={`${base}/guests/invitations/bulk`} variant="outline">
+                    Prepare invitations
+                  </ButtonLink>
+                )}
+                {anyNotSent && emailsOn && (
+                  <ButtonLink href={`${base}/guests/invitations/send`} variant="outline">
+                    Send invitations
+                  </ButtonLink>
+                )}
+                {anyNotSent && (
+                  <ButtonLink href={`${base}/guests/invitations/share`} variant="outline">
+                    Share by hand
+                  </ButtonLink>
+                )}
+                <TrayButton
+                  label="Add an event"
+                  // The event's Invite guests is the main action once there is an event.
+                  variant={data.events.length > 0 ? "outline" : "primary"}
+                  title="Add an event"
+                  description="Such as your ceremony or reception. Guests are invited to each event separately."
+                >
+                  <EventForm
+                    workspaceId={wid}
+                    submitLabel="Add event"
+                    weddingZone={access.wedding.timezone}
+                    timeZones={listTimeZones()}
+                  />
+                </TrayButton>
+              </>
+            }
+          />
+        </>
       }
     >
       {tabs.length > 1 && (
@@ -187,6 +231,8 @@ export default async function InvitationsPage({
               path={`${base}/guests/invitations`}
               query={query}
               view={view}
+              columns={invitationColumnsMenu}
+              titleLabel="Invitation"
             />
           </div>
         </div>
@@ -363,19 +409,24 @@ export default async function InvitationsPage({
                   <dt className={fact}>Email</dt>
                   <dd className="space-y-1">
                     <p data-testid="mail-status">{invitationMailNote(mailMode(mail))}</p>
-                    {guestEmailEnabled() && (
-                      <Link
-                        href={`${base}/guests/messages?event=${event.id}`}
-                        className={`${link} inline-flex min-h-11 items-center`}
-                      >
+                    {emailsOn && (
+                      <a href="#emails" className={`${link} inline-flex min-h-11 items-center`}>
                         Prepare reply confirmations and reminders
                         <span className="sr-only"> for {event.name}</span>
-                      </Link>
+                      </a>
                     )}
                   </dd>
                 </div>
               </dl>
             </Card>
+
+            {roster && (
+              <NeedsALink
+                workspaceId={wid}
+                event={{ id: event.id, name: event.name }}
+                roster={roster}
+              />
+            )}
 
             <div className="space-y-3">
               <h3 className="font-serif text-headline-sm">Invitations ({invitations.length})</h3>
@@ -401,12 +452,19 @@ export default async function InvitationsPage({
                       status: [
                         ...(state !== "revoked"
                           ? [
-                              inv.deliveryStatus === "shared_manually"
-                                ? {
-                                    tone: "confirmed" as const,
-                                    label: `Shared by you ${dayFmt(inv.deliveryMarkedAt ?? inv.expiresAt)}`,
-                                  }
-                                : { tone: "neutral" as const, label: "Not shared yet" },
+                              !inv.issued
+                                ? { tone: "neutral" as const, label: "Not sent yet" }
+                                : emailedOn(inv)
+                                  ? {
+                                      tone: "confirmed" as const,
+                                      label: `Emailed ${dayFmt(emailedOn(inv)!)}`,
+                                    }
+                                  : inv.deliveryStatus === "shared_manually"
+                                    ? {
+                                        tone: "confirmed" as const,
+                                        label: `Shared by you ${dayFmt(inv.deliveryMarkedAt ?? inv.expiresAt)}`,
+                                      }
+                                    : { tone: "neutral" as const, label: "Not shared yet" },
                             ]
                           : []),
                         { tone: STATE_TONE[state], label: STATE_LABEL[state] },
@@ -523,6 +581,7 @@ export default async function InvitationsPage({
                                 version: inv.version,
                                 label: inv.label,
                                 shared: inv.deliveryStatus === "shared_manually",
+                                issued: inv.issued,
                                 state,
                                 inAllEventsLink,
                               }}
@@ -550,13 +609,8 @@ export default async function InvitationsPage({
                       headingLevel={4}
                       testId="invitation-collection"
                       sorting={{ path: `${base}/guests/invitations`, query }}
-                      columns={[
-                        { key: "guests", label: "Guests and answers", wrap: true, sortable: false },
-                        { key: "attending", label: "Attending", numeric: true },
-                        { key: "expires", label: "Link works until" },
-                        { key: "deadline", label: "Reply by" },
-                        { key: "plusOnes", label: "Plus-ones" },
-                      ]}
+                      columns={invitationColumns}
+                      hiddenColumns={invitationColumnsMenu.hidden}
                       items={parts.map((p) => ({
                         key: p.inv.id,
                         id: `invitation-${p.inv.id}`,
@@ -670,10 +724,67 @@ export default async function InvitationsPage({
                 </Link>
               </div>
             </section>
+
+            {emailsOn && (
+              <EventEmails
+                workspaceId={wid}
+                wedding={access.wedding}
+                event={{ id: event.id, name: event.name }}
+                canSend={canSend}
+              />
+            )}
           </section>
         );
       })}
     </PageTemplate>
+  );
+}
+
+/**
+ * Who is on the event's guest list without a link yet (ADR-075), with one action: Prepare
+ * invitations with this event chosen (ADR-078), as on the event's own guest list page.
+ */
+function NeedsALink({
+  workspaceId,
+  event,
+  roster,
+}: {
+  workspaceId: string;
+  event: { id: string; name: string };
+  roster: Awaited<ReturnType<typeof loadEventRoster>>;
+}) {
+  const { roster: linked, planned } = roster;
+  if (planned.length === 0 && linked.length === 0) return null;
+  return (
+    <section
+      aria-labelledby={`needs-link-${event.id}`}
+      className="space-y-3"
+      data-testid="needs-link"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 id={`needs-link-${event.id}`} className="font-serif text-headline-sm">
+          Needs an invitation ({planned.length})
+        </h3>
+        <PrepareForEventLink
+          workspaceId={workspaceId}
+          eventId={event.id}
+          eventName={event.name}
+          count={planned.length}
+        />
+      </div>
+      {planned.length === 0 ? (
+        <p className="text-body-md text-ink-muted">
+          Everyone on the {event.name} guest list has an invitation.
+        </p>
+      ) : (
+        <PlannedGuestList
+          workspaceId={workspaceId}
+          eventId={event.id}
+          eventName={event.name}
+          guests={planned}
+        />
+      )}
+    </section>
   );
 }
 

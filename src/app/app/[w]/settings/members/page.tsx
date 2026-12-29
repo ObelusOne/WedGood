@@ -1,9 +1,10 @@
+import { chooseColumns } from "@/server/display/columns";
 import type { Metadata } from "next";
 import { ChevronDown } from "lucide-react";
 import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { CollectionView, Initials } from "@/components/ui/collection-view";
+import { type CollectionColumn, CollectionView, Initials } from "@/components/ui/collection-view";
 import { CollectionEmpty } from "@/components/ui/collection-empty";
 import { InfoNote } from "@/components/ui/info-note";
 import { TrayButton } from "@/components/ui/tray";
@@ -65,6 +66,11 @@ export default async function MembersPage({
   const label = (m: { display_name: string | null; email: string | null }) =>
     m.display_name ?? m.email ?? "this person";
 
+  const memberColumns: CollectionColumn[] = [
+    { key: "email", label: "Email" },
+    { key: "access", label: "Access" },
+  ];
+  const memberColumnsMenu = await chooseColumns(workspaceId, "members", memberColumns);
   return (
     <PageTemplate
       kind={view === "table" ? "canvas" : "list"}
@@ -90,6 +96,8 @@ export default async function MembersPage({
               path={`/app/${workspaceId}/settings/members`}
               query={query}
               view={view}
+              columns={memberColumnsMenu}
+              titleLabel="Person"
             />
           </div>
         </div>
@@ -171,10 +179,8 @@ export default async function MembersPage({
                 headingLevel={3}
                 testId="members-collection"
                 sorting={{ path: `/app/${workspaceId}/settings/members`, query }}
-                columns={[
-                  { key: "email", label: "Email" },
-                  { key: "access", label: "Access" },
-                ]}
+                columns={memberColumns}
+                hiddenColumns={memberColumnsMenu.hidden}
                 items={parts.map((p) => ({
                   key: p.m.membership_id,
                   sortTitle: p.name,

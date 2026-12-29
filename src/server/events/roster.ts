@@ -4,7 +4,7 @@ import { createUserClient } from "@/server/supabase/server";
 
 type Client = Awaited<ReturnType<typeof createUserClient>>;
 
-async function collectPages<Row>(
+export async function collectPages<Row>(
   read: (from: number, to: number) => PromiseLike<{ data: Row[] | null; error: unknown }>,
 ) {
   const size = 500;
@@ -60,13 +60,13 @@ export type RosterGuest = {
 /** RLS and the route both require guest management. Only names and RSVP eligibility leave this read. */
 export async function loadEventRoster(workspaceId: string, eventId: string) {
   const client = await createUserClient();
-  const [guests, members, invites, households, parties] = await Promise.all([
+  const [guests, members, invites, households, parties, listed] = await Promise.all([
     listActiveWeddingGuests(client, workspaceId),
     listEventInvitationMembers(client, workspaceId, eventId),
     collectPages((from, to) =>
       client
         .from("invitations")
-        .select("id, version, party_id")
+        .select("id, version, party_id, issued_at")
         .eq("wedding_id", workspaceId)
         .eq("event_id", eventId)
         .is("revoked_at", null)
@@ -93,7 +93,18 @@ export async function loadEventRoster(workspaceId: string, eventId: string) {
         .order("id")
         .range(from, to),
     ),
+    // The event's guest list (ADR-075): everyone the couple means to invite, links or not.
+    collectPages((from, to) =>
+      client
+        .from("event_guests")
+        .select("guest_id")
+        .eq("wedding_id", workspaceId)
+        .eq("event_id", eventId)
+        .order("guest_id")
+        .range(from, to),
+    ),
   ]);
+  const onList = new Set(listed.map((row) => row.guest_id));
   const byId = new Map(invites.map((invite) => [invite.id, invite]));
   const byGuest = new Map(members.map((member) => [member.guest_id, member]));
   const partyIds = new Set(parties.map((party) => party.id));
@@ -107,6 +118,13 @@ export async function loadEventRoster(workspaceId: string, eventId: string) {
   }
   const roster: RosterGuest[] = [];
   const available = [];
+  /** On the event's guest list without a link yet. */
+  const planned: {
+    id: string;
+    name: string;
+    household: string | null;
+    householdId: string | null;
+  }[] = [];
   const householdCounts = new Map<string, { total: number; invitable: number }>();
   for (const guest of guests) {
     const member = byGuest.get(guest.id);
@@ -118,7 +136,20 @@ export async function loadEventRoster(workspaceId: string, eventId: string) {
       householdCounts.set(guest.household_id, count);
     }
     if (!member) {
-      available.push({ id: guest.id, name: guest.full_name, household });
+      available.push({
+        id: guest.id,
+        name: guest.full_name,
+        household,
+        householdId: guest.household_id,
+      });
+      if (onList.has(guest.id)) {
+        planned.push({
+          id: guest.id,
+          name: guest.full_name,
+          household,
+          householdId: guest.household_id,
+        });
+      }
       continue;
     }
     const invite = byId.get(member.invitation_id);
@@ -133,12 +164,15 @@ export async function loadEventRoster(workspaceId: string, eventId: string) {
       version: invite.version,
       invitationId: invite.id,
       isPlusOne: member.is_plus_one,
+      // A prepared invitation with no link yet (ADR-078) is Not sent yet, not waiting.
       answer:
         member.rsvp_status === "accepted"
           ? "yes"
           : member.rsvp_status === "declined"
             ? "no"
-            : "waiting",
+            : invite.issued_at === null
+              ? "not_sent"
+              : "waiting",
       closesInvitation,
       plusOnesRemoved: closesInvitation ? size.plusOnes : 0,
       sharedLink: invite.party_id !== null && partyIds.has(invite.party_id),
@@ -146,6 +180,7 @@ export async function loadEventRoster(workspaceId: string, eventId: string) {
   }
   return {
     roster,
+    planned,
     available,
     households: households.flatMap((household) => {
       const count = householdCounts.get(household.id);

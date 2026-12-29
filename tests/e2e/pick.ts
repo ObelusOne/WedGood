@@ -68,7 +68,7 @@ export async function openSection(page: Page, name: string) {
   } else {
     const nav = page.getByRole("navigation", { name: "Record sections" });
     if (FIT.test(name) && !(await page.getByTestId("fit-sections").isVisible()))
-      await nav.getByRole("link", { name: "Fit", exact: true }).click();
+      await nav.getByRole("link", { name: "Info", exact: true }).click();
     await nav.getByRole("link", { name, exact: true }).click();
     await expect(nav.locator('[aria-current="page"]')).toHaveText(name);
   }

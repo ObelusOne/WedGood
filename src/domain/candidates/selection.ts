@@ -4,7 +4,8 @@
  *
  * Zero picks: no bar, only a short hint beside the tick boxes. One: the count and the minimum.
  * Two to four: Compare. More: bulk actions stay (for people who may change records) and the bar
- * says why Compare is not offered. Picks hidden by the current filters are always counted.
+ * says why Compare is not offered. Every hint is one short line, so the bar keeps its height as
+ * picks come and go. Picks hidden by the current filters are always counted.
  */
 import type { CandidateKind } from "./categories";
 import { BULK_MAX } from "./bulk";
@@ -65,9 +66,10 @@ export function summarizeSelection({
     hint =
       saved < SIDE_BY_SIDE_MIN
         ? `Save another ${kind} to compare.`
-        : `Pick at least ${SIDE_BY_SIDE_MIN} to compare.`;
+        : `Pick ${SIDE_BY_SIDE_MIN - picked} more to compare.`;
   } else if (picked > SIDE_BY_SIDE_MAX) {
-    hint = `Compare works with ${range}.${canManage ? ` Changes apply to all ${picked}.` : ""}`;
+    // Short enough for one line beside Compare on a phone; the Change menu names the count.
+    hint = `Compare takes ${range}.`;
     if (canManage && picked >= BULK_MAX) hint += ` ${BULK_MAX} is the most one change can include.`;
   }
 

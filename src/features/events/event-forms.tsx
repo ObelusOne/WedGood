@@ -421,7 +421,6 @@ export function InviteForm({
   guests,
   defaultExpires,
   zoneLabel,
-  eventRoster = false,
 }: {
   workspaceId: string;
   eventId: string;
@@ -430,11 +429,8 @@ export function InviteForm({
   defaultExpires: string;
   /** The event's zone, named so the planner knows whose midnight the dates mean. */
   zoneLabel: string;
-  eventRoster?: boolean;
 }) {
-  const [search, setSearch] = useState("");
   const [selection, setSelection] = useState<Set<string>>(() => new Set());
-  const term = search.trim().toLowerCase();
   const toggle = (id: string, checked: boolean) =>
     setSelection((current) => {
       const next = new Set(current);
@@ -449,7 +445,6 @@ export function InviteForm({
       if (next.status === "ok") {
         setKeyBase(crypto.randomUUID());
         setSelection(new Set());
-        setSearch("");
       }
       return next;
     },
@@ -457,25 +452,6 @@ export function InviteForm({
   );
   const errors = state.status === "error" ? state.fieldErrors : {};
   const echoed = state.status === "error" ? state.values : undefined;
-  if (eventRoster && state.status === "ok" && state.links) {
-    return (
-      <div className="space-y-4">
-        <Feedback state={state} />
-        <LinkList links={state.links} />
-      </div>
-    );
-  }
-  if (eventRoster && households.length === 0 && guests.length === 0) {
-    return (
-      <p className="text-body-md text-ink-muted">
-        Everyone on the master guest list is already invited.
-      </p>
-    );
-  }
-  const matchingHouseholds = households.filter((h) => h.name.toLowerCase().includes(term));
-  const matchingGuests = guests.filter((g) =>
-    `${g.name} ${g.household ?? ""}`.toLowerCase().includes(term),
-  );
   return (
     <div className="space-y-4">
       <form action={formAction} className="space-y-4" noValidate>
@@ -483,23 +459,8 @@ export function InviteForm({
         <fieldset className="space-y-2">
           <legend className="text-label-lg font-semibold">Who to invite</legend>
           <p className="text-body-sm text-ink-muted">
-            {eventRoster
-              ? "Choose individual guests or invite the remaining members of a household together."
-              : "A household gets one shared link. Someone with no household gets their own."}
+            A household gets one shared link. Someone with no household gets their own.
           </p>
-          {eventRoster && (
-            <div className="space-y-2">
-              <TextField
-                label="Search the master guest list"
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-              <p role="status" className="text-body-sm text-ink-muted">
-                {selection.size} selected
-              </p>
-            </div>
-          )}
           {errors.picks && (
             <p role="alert" className="text-body-sm text-danger">
               {errors.picks}
@@ -507,7 +468,7 @@ export function InviteForm({
           )}
           <ul className="max-h-72 space-y-1 overflow-y-auto rounded-card border border-border-hairline p-2">
             {households.map((h) => (
-              <li key={h.id} hidden={!h.name.toLowerCase().includes(term)}>
+              <li key={h.id}>
                 <label className="flex min-h-11 items-center gap-3 px-1">
                   <input
                     type="checkbox"
@@ -530,10 +491,7 @@ export function InviteForm({
               </li>
             ))}
             {guests.map((g) => (
-              <li
-                key={g.id}
-                hidden={!`${g.name} ${g.household ?? ""}`.toLowerCase().includes(term)}
-              >
+              <li key={g.id}>
                 <label className="flex min-h-11 items-center gap-3 px-1">
                   <input
                     type="checkbox"
@@ -552,16 +510,14 @@ export function InviteForm({
                 </label>
               </li>
             ))}
-            {matchingHouseholds.length + matchingGuests.length === 0 && (
+            {households.length + guests.length === 0 && (
               <li className="p-2 text-body-sm text-ink-muted">
-                {term
-                  ? "No available guests match your search."
-                  : "Everyone is already invited to this event."}
+                Everyone is already invited to this event.
               </li>
             )}
           </ul>
         </fieldset>
-        <div className={eventRoster ? "grid gap-4 sm:grid-cols-2" : "grid gap-4 sm:grid-cols-3"}>
+        <div className="grid gap-4 sm:grid-cols-3">
           <SelectField
             label="Plus-ones allowed"
             name="plusOnes"
@@ -594,11 +550,7 @@ export function InviteForm({
         <Feedback state={state} />
         <TrayFooter>
           <Button type="submit" disabled={pending}>
-            {pending
-              ? "Creating…"
-              : eventRoster
-                ? "Add to event and create links"
-                : "Create invitation links"}
+            {pending ? "Creating…" : "Create invitation links"}
           </Button>
         </TrayFooter>
       </form>

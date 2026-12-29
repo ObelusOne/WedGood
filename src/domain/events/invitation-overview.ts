@@ -9,6 +9,8 @@ import { invitationState, type InvitationFacts, type InvitationState } from "./i
 
 export type OverviewInvitation = InvitationFacts & {
   deliveryStatus: "not_sent" | "shared_manually";
+  /** Its link has been made (ADR-078). False: prepared, not sent yet. */
+  issued: boolean;
 };
 
 export type ReplyByDates =
@@ -18,6 +20,8 @@ export type ReplyByDates =
   | { kind: "several"; earliest: string; withoutDate: number };
 
 export type LinkCounts = {
+  /** Prepared invitations whose link has not been made (ADR-078). */
+  notSent: number;
   /** Working links (open or past the reply date) the couple marked as shared. */
   shared: number;
   /** Working links not marked as shared yet. */
@@ -31,7 +35,7 @@ export function invitationOverview(
   invitations: readonly OverviewInvitation[],
   now: Date,
 ): { links: LinkCounts; replyBy: ReplyByDates } {
-  const links: LinkCounts = { shared: 0, notShared: 0, expired: 0, revoked: 0 };
+  const links: LinkCounts = { notSent: 0, shared: 0, notShared: 0, expired: 0, revoked: 0 };
   const dates = new Set<string>();
   let withoutDate = 0;
   for (const inv of invitations) {
@@ -41,6 +45,7 @@ export function invitationOverview(
       continue;
     }
     if (state === "expired") links.expired += 1;
+    else if (!inv.issued) links.notSent += 1;
     else if (inv.deliveryStatus === "shared_manually") links.shared += 1;
     else links.notShared += 1;
     if (state === "expired") continue;
@@ -64,6 +69,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 /** "1 shared by you · 2 not shared yet · 1 expired · 1 revoked", leaving out zeros. */
 export function linkCountsText(links: LinkCounts): string {
   const parts = [
+    links.notSent > 0 ? `${links.notSent} not sent yet` : null,
     links.shared > 0 ? `${links.shared} shared by you` : null,
     links.notShared > 0 ? `${links.notShared} not shared yet` : null,
     links.expired > 0 ? `${links.expired} expired` : null,
@@ -89,12 +95,17 @@ export type InvitationCommands = {
 };
 
 /** What can be done to one invitation in its current state. The server checks again. */
-export function invitationCommands(state: InvitationState, shared: boolean): InvitationCommands {
+export function invitationCommands(
+  state: InvitationState,
+  shared: boolean,
+  /** Its link has been made (ADR-078). Without one there is nothing to mark as shared. */
+  issued = true,
+): InvitationCommands {
   const working = state === "open" || state === "closed";
   const live = state !== "revoked";
   return {
-    markShared: working && !shared,
-    markNotShared: live && shared,
+    markShared: working && !shared && issued,
+    markNotShared: live && shared && issued,
     newLink: working,
     changeAnswer: live,
     revoke: live,

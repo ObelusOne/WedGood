@@ -106,3 +106,28 @@ export async function deleteComment(
   revalidatePath(`/app/${access.wedding.id}`, "layout");
   return { status: "ok", message: "Comment deleted." };
 }
+
+export async function setCommentPinned(
+  _: CommentActionState,
+  form: FormData,
+): Promise<CommentActionState> {
+  const ids = z
+    .object({ workspaceId: uuid, commentId: uuid, pinned: z.enum(["true", "false"]) })
+    .safeParse({
+      workspaceId: form.get("workspaceId"),
+      commentId: form.get("commentId"),
+      pinned: form.get("pinned"),
+    });
+  if (!ids.success) return fail(RELOAD);
+  const access = await requireWorkspace(ids.data.workspaceId);
+  const supabase = await createUserClient();
+  const pinned = ids.data.pinned === "true";
+  const { error } = await supabase.rpc("set_comment_pinned", {
+    p_wedding: access.wedding.id,
+    p_comment: ids.data.commentId,
+    p_pinned: pinned,
+  });
+  if (error) return fail(friendlyCommentError(error));
+  revalidatePath(`/app/${access.wedding.id}`, "layout");
+  return { status: "ok", message: pinned ? "Pinned." : "Unpinned." };
+}

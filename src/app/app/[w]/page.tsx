@@ -30,6 +30,7 @@ import { buildJourney, permittedJourney } from "@/domain/home/journey";
 import { JourneyStrip } from "@/features/home/journey-strip";
 import { ReplyMilestones } from "@/features/home/reply-milestones";
 import { loadJourneyInput } from "@/server/home/journey";
+import { loadGuestPlanProgress } from "@/server/guests/event-lists-read";
 import { loadHomeCover } from "@/server/website/queries";
 import {
   DashboardHero,
@@ -43,26 +44,40 @@ const linkClass =
 export default async function WorkspaceHomePage({ params }: { params: Promise<{ w: string }> }) {
   const access = await requireWorkspace((await params).w);
   const canManageGuests = hasCapability(access, "guests.manage");
-  const [s, tasks, counts, events, attention, demand, deadlines, budgetInputs, facts, cover] =
-    await Promise.all([
-      loadWeddingSettings(access.wedding.id),
-      loadTasks(access.wedding.id),
-      loadHomeCounts(access.wedding.id),
-      loadEventLabels(access.wedding.id),
-      loadAttention(access, access.wedding.timezone),
-      // Counts only through event_demand's gate: owner/partner, or anyone once totals are shared.
-      loadEventDemand(access.wedding.id, {
-        canManageGuests,
-        shareGuestTotals: access.wedding.shareGuestTotals,
-      }),
-      // Invitations are owner/partner only; collaborators see counts without reply dates.
-      canManageGuests ? loadReplyDeadlines(access.wedding.id) : new Map<string, string[]>(),
-      loadBudgetInputs(access.wedding.id),
-      // What the data says about progress, so a task that looks done isn't called late (RF-01C).
-      loadProgressFacts(access),
-      // The website's published cover photo, if there is one (RF-04B).
-      loadHomeCover(access.wedding.id),
-    ]);
+  const [
+    s,
+    tasks,
+    counts,
+    events,
+    attention,
+    demand,
+    deadlines,
+    budgetInputs,
+    facts,
+    cover,
+    guestProgress,
+  ] = await Promise.all([
+    loadWeddingSettings(access.wedding.id),
+    loadTasks(access.wedding.id),
+    loadHomeCounts(access.wedding.id),
+    loadEventLabels(access.wedding.id),
+    loadAttention(access, access.wedding.timezone),
+    // Counts only through event_demand's gate: owner/partner, or anyone once totals are shared.
+    loadEventDemand(access.wedding.id, {
+      canManageGuests,
+      shareGuestTotals: access.wedding.shareGuestTotals,
+    }),
+    // Invitations are owner/partner only; collaborators see counts without reply dates.
+    canManageGuests ? loadReplyDeadlines(access.wedding.id) : new Map<string, string[]>(),
+    loadBudgetInputs(access.wedding.id),
+    // What the data says about progress, so a task that looks done isn't called late (RF-01C).
+    loadProgressFacts(access),
+    // The website's published cover photo, if there is one (RF-04B).
+    loadHomeCover(access.wedding.id),
+    // Priorities and event lists name guests: read only for people who manage them (RLS refuses
+    // the rest).
+    canManageGuests ? loadGuestPlanProgress(access.wedding.id) : null,
+  ]);
   const replyStrip = buildReplyStrip(
     events.map((e) => ({
       id: e.id,
@@ -88,8 +103,8 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
         eventIds: events.map((e) => e.id),
         // Guest figures only for those who manage guests (the list is private).
         guests:
-          canManageGuests && demand.visible
-            ? { onList: counts.guestCount, byEvent: demand.byEvent }
+          canManageGuests && demand.visible && guestProgress
+            ? { onList: counts.guestCount, byEvent: demand.byEvent, progress: guestProgress }
             : null,
         ledger: budgetInputs.ledger,
         currency: s.baseCurrency,

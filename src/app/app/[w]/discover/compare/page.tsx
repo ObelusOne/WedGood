@@ -1,8 +1,9 @@
+import { chooseColumns } from "@/server/display/columns";
 import type { Metadata } from "next";
 import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { ButtonLink } from "@/components/ui/button";
 import { FileText, Scale, Users } from "lucide-react";
-import { CollectionView, IconTile } from "@/components/ui/collection-view";
+import { type CollectionColumn, CollectionView, IconTile } from "@/components/ui/collection-view";
 import { ViewMenu } from "@/components/ui/view-menu";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadComparisons } from "@/server/comparisons/queries";
@@ -25,6 +26,15 @@ export default async function ComparePage({
   const base = `/app/${access.wedding.id}`;
   const canManage = hasCapability(access, "vendors.manage");
   const comparisons = await loadComparisons(access.wedding.id);
+  const comparisonColumns: CollectionColumn[] = [
+    { key: "quotes", label: "Quotes", numeric: true },
+    { key: "guests", label: "Priced for", numeric: true },
+  ];
+  const comparisonColumnsMenu = await chooseColumns(
+    access.wedding.id,
+    "compare",
+    comparisonColumns,
+  );
   return (
     <PageTemplate
       kind={view === "table" ? "canvas" : "list"}
@@ -70,6 +80,8 @@ export default async function ComparePage({
                 path={`${base}/discover/compare`}
                 query={query}
                 view={view}
+                columns={comparisonColumnsMenu}
+                titleLabel="Comparison"
               />
             </div>
           </div>
@@ -79,10 +91,8 @@ export default async function ComparePage({
             titleLabel="Comparison"
             testId="comparisons-collection"
             sorting={{ path: `${base}/discover/compare`, query }}
-            columns={[
-              { key: "quotes", label: "Quotes", numeric: true },
-              { key: "guests", label: "Priced for", numeric: true },
-            ]}
+            columns={comparisonColumns}
+            hiddenColumns={comparisonColumnsMenu.hidden}
             items={comparisons.map((c) => ({
               key: c.id,
               title: c.title,

@@ -29,11 +29,11 @@ import { MOVABLE_STAGES, PIPELINE_STAGES, isPipelineStage } from "@/domain/propo
 import { parseMajorToMinor } from "@/domain/wedding/settings";
 import { CandidateRow } from "@/features/discover/candidate-row";
 import { candidateColumns, candidateTableItems } from "@/features/discover/candidate-table";
+import { chooseColumns } from "@/server/display/columns";
 import { CollectionView } from "@/components/ui/collection-view";
 import { candidateBack, candidateListQuery } from "@/domain/candidates/list-return";
 import { VendorsTabs } from "@/features/vendors/vendors-tabs";
 import {
-  SelectAllCheckbox,
   SelectionBar,
   SelectionHint,
   SelectionProvider,
@@ -44,6 +44,8 @@ import { rankVenues, weightedScore } from "@/domain/venues/scorecard";
 import { CandidateForm, EMPTY_CANDIDATE_DEFAULTS } from "@/features/discover/candidate-form";
 import { createCandidate } from "@/server/candidates/actions";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
+import { venueHeadcount } from "@/domain/venues/headcount";
+import { loadVenueGuestContext } from "@/server/guests/venue-headcount";
 import { loadCandidates } from "@/server/candidates/queries";
 import { loadWeddingSettings } from "@/server/workspace/queries";
 import {
@@ -83,6 +85,22 @@ export async function CandidateDirectory({
     searchParams,
     loadRegions(access.wedding.id),
   ]);
+  // A venue is checked against the guest list of the largest event held there, else the guest
+  // target; members who cannot see the guest list keep the target (ADR-076).
+  const guestContext =
+    kind === "vendor"
+      ? null
+      : await loadVenueGuestContext(access.wedding.id, {
+          target: settings.targetGuestCount,
+          canManageGuests: hasCapability(access, "guests.manage"),
+        });
+  const targetsFor = (c: { id: string; kind: string }) =>
+    fitTargets(
+      settings,
+      guestContext && c.kind === "venue"
+        ? venueHeadcount({ ...guestContext, venueId: c.id })
+        : null,
+    );
   // Search and fit checks also see the city, state, country and region (ADR-043).
   const candidates = saved.map((c) => ({ ...c, placeText: placeSearchText(c, regions) }));
   const all = kind ? candidates.filter((candidate) => candidate.kind === kind) : candidates;
@@ -291,6 +309,12 @@ export async function CandidateDirectory({
     },
   ];
   const picked = parseSideBySideIds(query.picked);
+  const columns = candidateColumns(kind);
+  const columnMenu = await chooseColumns(
+    access.wedding.id,
+    kind === "venue" ? "venues" : kind === "vendor" ? "vendors" : "discover",
+    columns,
+  );
 
   return (
     <PageTemplate
@@ -391,6 +415,8 @@ export async function CandidateDirectory({
               query={viewQuery}
               view={layout}
               spacing={spacing}
+              columns={columnMenu}
+              titleLabel={kind ? (kind === "venue" ? "Venue" : "Vendor") : "Venue or vendor"}
             />
           }
           defaultOpen={errors.minSeated !== undefined || errors.maxPrice !== undefined}
@@ -637,12 +663,12 @@ export async function CandidateDirectory({
                   ({matches.length})
                 </span>
               </h2>
-              <div className="flex min-w-0 basis-full flex-col items-start">
-                {comparable && matches.length > 0 && <SelectAllCheckbox shownIds={shownIds} />}
-                {comparable && kind && matches.length > 0 && (
+              {/* Select all is in the selection bar, which appears with the first pick (ADR-071). */}
+              {comparable && kind && matches.length > 0 && (
+                <div className="flex min-w-0 basis-full flex-col items-start">
                   <SelectionHint kind={kind} saved={all.length} canManage={canManage} />
-                )}
-              </div>
+                </div>
+              )}
             </div>
             <div aria-live="polite" className="empty:hidden">
               {hiddenUnknown > 0 && (
@@ -671,14 +697,15 @@ export async function CandidateDirectory({
                 testId="candidate-table"
                 wideTitle
                 sorting={{ path, query: tableQuery }}
-                columns={candidateColumns(kind)}
+                columns={columns}
+                hiddenColumns={columnMenu.hidden}
                 items={candidateTableItems({
                   candidates: matches,
                   workspaceId: access.wedding.id,
                   base,
                   currency,
                   canManage,
-                  targets: fitTargets(settings),
+                  targetsFor,
                   scorecards: new Map(
                     matches.flatMap((c) =>
                       c.kind === "venue"
@@ -741,7 +768,7 @@ export async function CandidateDirectory({
                       spacing={spacing}
                       short={kind === "venue"}
                       photoPreviews={photoPreviews}
-                      targets={fitTargets(settings)}
+                      targets={targetsFor(c)}
                       scorecard={
                         c.kind === "venue"
                           ? {

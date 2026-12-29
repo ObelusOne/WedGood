@@ -31,6 +31,8 @@ export type CollectionColumn = {
   wrap?: boolean | undefined;
   /** Set false for a column that should never offer sorting. */
   sortable?: boolean | undefined;
+  /** Off in the table until someone ticks it under View › Columns (ADR-077). */
+  defaultHidden?: boolean | undefined;
 };
 
 export type CollectionField = {
@@ -132,6 +134,7 @@ export function CollectionView({
   spacing = "comfortable",
   inlineStatus = false,
   wideTitle = false,
+  hiddenColumns,
 }: {
   view: ListView;
   /** Names the table, list or grid for screen readers, such as "Events". */
@@ -164,6 +167,12 @@ export function CollectionView({
   inlineStatus?: boolean | undefined;
   /** Table only: a wider name column, for names that would otherwise wrap (venues and vendors). */
   wideTitle?: boolean | undefined;
+  /**
+   * Table only: columns left out by the person's choice under View › Columns (ADR-077, from
+   * `chooseColumns`). Without it, columns marked `defaultHidden` are left out. List and grid keep
+   * every field.
+   */
+  hiddenColumns?: ReadonlySet<string> | undefined;
 }) {
   const sets: readonly CollectionGroup[] = groups ?? [
     { key: "all", heading: null, items: [...(items ?? [])] },
@@ -177,7 +186,9 @@ export function CollectionView({
       <CollectionTable
         label={label}
         titleLabel={titleLabel}
-        columns={columns}
+        columns={columns.filter((c) =>
+          hiddenColumns ? !hiddenColumns.has(c.key) : !c.defaultHidden,
+        )}
         sets={sets}
         testId={testId}
         sorting={sorting}

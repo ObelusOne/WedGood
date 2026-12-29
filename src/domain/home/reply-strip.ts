@@ -27,6 +27,8 @@ export type ReplyStripRow = {
   /** Attending plus not attending. */
   replied: number;
   waiting: number;
+  /** Invitation prepared, not sent yet (ADR-078). Not part of the waiting figures. */
+  notSent: number;
   /** Waiting, and the reply window is still open. */
   waitingOpen: number;
   /** Waiting, but the reply date or link expiry has passed. */
@@ -82,8 +84,9 @@ export function buildReplyStrip(
       invited: d.invited,
       replied: d.yes + d.no,
       waiting: d.waiting,
-      waitingOpen: d.waitingOpen,
-      waitingClosed: d.waitingClosed,
+      notSent: d.notSent,
+      waitingOpen: Math.max(d.waitingOpen - d.notSentOpen, 0),
+      waitingClosed: Math.max(d.waitingClosed - d.notSentClosed, 0),
       nextReplyBy: ahead[0]?.iso ?? null,
       severalReplyDates: days.size > 1,
     };
@@ -93,12 +96,18 @@ export function buildReplyStrip(
 
 /** Plain words for the waiting part of a row, without the date (the page renders that in the event's zone). */
 export function waitingSummary(row: ReplyStripRow): string {
-  if (row.waiting === 0) return "Everyone has answered";
-  if (row.waitingOpen === 0) {
-    return `${row.waitingClosed} did not answer by the reply date`;
-  }
-  const parts = [`${row.waitingOpen} waiting`];
-  if (row.waitingClosed > 0) parts.push(`${row.waitingClosed} did not answer by the reply date`);
+  const notSent = row.notSent > 0 ? `${row.notSent} not sent yet` : null;
+  if (row.waiting === 0) return notSent ?? "Everyone has answered";
+  const parts =
+    row.waitingOpen === 0
+      ? [`${row.waitingClosed} did not answer by the reply date`]
+      : [
+          `${row.waitingOpen} waiting`,
+          ...(row.waitingClosed > 0
+            ? [`${row.waitingClosed} did not answer by the reply date`]
+            : []),
+        ];
+  if (notSent) parts.push(notSent);
   return parts.join(" · ");
 }
 

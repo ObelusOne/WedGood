@@ -1,3 +1,4 @@
+import { chooseColumns } from "@/server/display/columns";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader, PageTemplate } from "@/components/shell/page-template";
@@ -5,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { CardTitle } from "@/components/ui/card";
 import { CollectionPhoto } from "@/components/ui/collection-photo";
 import { Palette } from "lucide-react";
-import { CollectionView, IconTile } from "@/components/ui/collection-view";
+import { type CollectionColumn, CollectionView, IconTile } from "@/components/ui/collection-view";
 import { ViewMenu } from "@/components/ui/view-menu";
 import { SelectFilter } from "@/components/ui/select-filter";
 import { TrayButton } from "@/components/ui/tray";
@@ -39,6 +40,12 @@ export default async function DesignIndexPage({
   const previews = unscannedDownloadsAllowed();
   const view = await pageView(wid, query, "grid");
 
+  const boardColumns: CollectionColumn[] = [
+    { key: "category", label: "Category" },
+    { key: "palette", label: "Palette", sortable: false },
+    { key: "items", label: "Items", numeric: true },
+  ];
+  const boardColumnsMenu = await chooseColumns(wid, "design", boardColumns);
   return (
     <PageTemplate
       kind={view === "table" ? "canvas" : "list"}
@@ -84,6 +91,8 @@ export default async function DesignIndexPage({
                 path={base}
                 query={query}
                 view={view}
+                columns={boardColumnsMenu}
+                titleLabel="Board"
               />
             </div>
           )}
@@ -114,11 +123,8 @@ export default async function DesignIndexPage({
           titleLabel="Board"
           testId="boards-collection"
           sorting={{ path: base, query }}
-          columns={[
-            { key: "category", label: "Category" },
-            { key: "palette", label: "Palette", sortable: false },
-            { key: "items", label: "Items", numeric: true },
-          ]}
+          columns={boardColumns}
+          hiddenColumns={boardColumnsMenu.hidden}
           items={shown.map((b) => ({
             key: b.id,
             title: b.title,

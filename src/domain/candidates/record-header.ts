@@ -51,8 +51,7 @@ export function holdAlert(input: {
 
 /**
  * Warnings about this record, most urgent first. A courtesy hold is a date they keep for you, never
- * a booking. Capacity uses the wedding's guest target (the same number the lists' Capacity check
- * uses) against the lower of the seats and the most guests allowed, and says nothing when either
+ * a booking. Capacity uses the headcount (the guest target, or the guest list of the event held there, the same number the lists' Capacity check uses) against the lower of the seats and the most guests allowed, and says nothing when either
  * side is unknown. Seats above the guest limit are called out, inside the capacity warning when it
  * falls short, so one figure gets checked. Urgent (danger) warnings come first.
  * Passed and cancelled records raise nothing but a location to check.
@@ -62,7 +61,10 @@ export function recordAlerts(input: {
   stage: PipelineStage;
   today: DateOnly;
   heldUntil: string | null;
+  /** The headcount: the guest target, or an event's guest list when `eventListName` is set. */
   targetGuestCount: number | null;
+  /** Set when the headcount is an event's guest list (ADR-076), so the warning names it. */
+  eventListName?: string | undefined;
   seatedCapacity: number | null;
   maxGuests: number | null;
   /** True or false only when free dates are saved and the wedding has a date. */
@@ -87,15 +89,20 @@ export function recordAlerts(input: {
     limit < target;
   if (short) {
     // One warning for one problem: when the seats exceed the guest limit too, it says so here.
+    // The headcount is named: your guests (the target) or the people on the event's list.
+    const than =
+      input.eventListName !== undefined
+        ? `the ${target} on the guest list for ${input.eventListName}`
+        : `your ${target} guests`;
     alerts.push({
       key: "capacity",
       tone: "danger",
       text:
         source === "max"
           ? conflict
-            ? `Holds up to ${limit} (seats ${input.seatedCapacity}), fewer than your ${target} guests`
-            : `Holds up to ${limit}, fewer than your ${target} guests`
-          : `Seats ${limit}, fewer than your ${target} guests`,
+            ? `Holds up to ${limit} (seats ${input.seatedCapacity}), fewer than ${than}`
+            : `Holds up to ${limit}, fewer than ${than}`
+          : `Seats ${limit}, fewer than ${than}`,
     });
   } else if (active && input.kind === "venue" && conflict) {
     alerts.push({

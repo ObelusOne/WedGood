@@ -19,6 +19,8 @@ function demand(id: string, over: Partial<EventCounts> = {}) {
       yes: 4,
       waitingOpen: 3,
       waitingClosed: 1,
+      notSentOpen: 0,
+      notSentClosed: 0,
       no: 2,
       openPlusOnes: 0,
       seatedConfirmed: 0,
@@ -149,6 +151,7 @@ const row = (over: Partial<ReplyStripRow> = {}): ReplyStripRow => ({
   invited: 10,
   replied: 6,
   waiting: 4,
+  notSent: 0,
   waitingOpen: 4,
   waitingClosed: 0,
   nextReplyBy: "2027-05-02T03:59:59Z",
@@ -176,6 +179,13 @@ describe("waitingSummary and replyByLabel", () => {
     const closed = row({ waitingOpen: 0, waitingClosed: 4, nextReplyBy: null });
     expect(waitingSummary(closed)).toBe("4 did not answer by the reply date");
     expect(replyByLabel(closed)).toBeNull();
+  });
+
+  it("names invitations not sent yet apart, never as answered (ADR-078)", () => {
+    expect(waitingSummary(row({ notSent: 2 }))).toBe("4 waiting · 2 not sent yet");
+    expect(waitingSummary(row({ waiting: 0, waitingOpen: 0, notSent: 3, nextReplyBy: null }))).toBe(
+      "3 not sent yet",
+    );
   });
 
   it("shows no date when none is known (a collaborator, or no reply date set)", () => {

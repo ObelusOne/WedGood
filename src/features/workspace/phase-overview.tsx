@@ -14,18 +14,26 @@ import { scheduledPayments, unconfirmedCancellationHref } from "@/features/ledge
 import { toSummary } from "@/features/plan/mappers";
 import { PRESETS } from "@/domain/packages/catalog";
 import { RecentPackages } from "@/features/packages/recent-packages";
-import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
+import {
+  hasCapability,
+  requireWorkspace,
+  type WorkspaceAccess,
+} from "@/server/auth/workspace-guard";
 import { loadPackages, packageFreshness } from "@/server/packages/queries";
 import { loadBudgetInputs, summarizeBudgetInputs } from "@/server/budget/view";
 import { loadTasks } from "@/server/plan/queries";
 import { loadEventLabels } from "@/server/timeline/queries";
 import { workspaceNavigation } from "@/server/workspace/navigation";
+import { GuestsDashboard } from "@/features/guests/guests-dashboard";
+import { GUESTS_TAB_PATHS, GuestsTabs } from "@/features/guests/guests-tabs";
+import { loadGuestsDashboard } from "@/server/guests/dashboard-read";
+import { loadPerGuestCostInputs } from "@/server/guests/tier-figures-read";
 import { loadWeddingSettings } from "@/server/workspace/queries";
 
 const descriptions: Record<PhaseKey, string> = {
   vendors: "Find, compare and book the venue and vendors that fit your plans.",
   plan: "Your checklist, events and the wedding day itself.",
-  guests: "Who’s invited, what they see and how they reply.",
+  guests: "Your guests at a glance: who’s on the list, who’s coming and what still needs doing.",
   money: "See what you expect to spend, what’s been paid and what’s due.",
   share: "Turn your plans into handoffs for the people helping you.",
 };
@@ -40,19 +48,30 @@ export async function PhaseOverview({
   const access = await requireWorkspace(workspaceId);
   const id = access.wedding.id;
   const base = `/app/${id}`;
-  const tools = workspaceNavigation(access)[phase] ?? [];
+  const pages = workspaceNavigation(access)[phase] ?? [];
+  // Guests' overview is its Dashboard tab, stats only (ADR-077, GC-7): its tools (Guest website,
+  // Seating, Meals) are in the sidebar and the phone chooser, not cards here.
+  const tools = phase === "guests" ? [] : pages;
+  const guestTabs = phase === "guests" && pages.some((page) => page.path === GUESTS_TAB_PATHS.list);
+  const title = phase === "guests" ? "Dashboard" : planningPhases[phase].label;
 
   return (
     <PageTemplate
       kind="list"
-      header={<PageHeader title={planningPhases[phase].label} detail={descriptions[phase]} />}
+      header={
+        <>
+          {guestTabs && <GuestsTabs base={base} active="dashboard" />}
+          <PageHeader title={title} detail={descriptions[phase]} />
+        </>
+      }
     >
       {phase === "plan" && <PlanSummary id={id} base={base} timezone={access.wedding.timezone} />}
       {phase === "money" && <MoneySummary id={id} base={base} />}
+      {phase === "guests" && <GuestsSummary access={access} base={base} />}
       {phase === "share" && hasCapability(access, "exports.create") && (
         <ShareSummary id={id} base={base} />
       )}
-      {tools.length > 0 ? (
+      {phase === "guests" ? null : tools.length > 0 ? (
         <ul
           aria-label={`${planningPhases[phase].label} tools`}
           className="grid gap-3 sm:grid-cols-2"
@@ -293,5 +312,34 @@ async function MoneySummary({ id, base }: { id: string; base: string }) {
         />
       )}
     </>
+  );
+}
+
+/**
+ * The Guests dashboard (ADR-076, GC-3), above the section's tools. Read-only: the headcount by
+ * priority is shown without "Use as guest target", which stays on the guest list.
+ */
+async function GuestsSummary({ access, base }: { access: WorkspaceAccess; base: string }) {
+  const id = access.wedding.id;
+  const data = await loadGuestsDashboard(access);
+  const [settings, costs] = data.guests
+    ? await Promise.all([loadWeddingSettings(id), loadPerGuestCostInputs(id).catch(() => null)])
+    : [null, null];
+  return (
+    <GuestsDashboard
+      base={base}
+      data={data}
+      tiers={
+        settings
+          ? {
+              filtered: false,
+              target: settings.targetGuestCount,
+              room: null,
+              costs,
+              setTarget: null,
+            }
+          : null
+      }
+    />
   );
 }

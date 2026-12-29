@@ -66,7 +66,7 @@ export function RecordSectionsNav({
         </ul>
         {inFit && fit && (
           <ul
-            aria-label="Fit sections"
+            aria-label="Info sections"
             data-testid="fit-sections"
             className="mt-3 flex flex-wrap gap-2"
           >
@@ -96,7 +96,7 @@ export function RecordSectionsNav({
         <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 rounded-control border border-border-control bg-surface px-3 text-body-md font-semibold [&::-webkit-details-marker]:hidden">
           <span className="min-w-0 truncate">
             <span className="text-ink-muted">Section: </span>
-            {inFit ? `Fit · ${current?.label ?? ""}` : (current?.label ?? "")}
+            {inFit ? `Info · ${current?.label ?? ""}` : (current?.label ?? "")}
           </span>
           <ChevronDown aria-hidden="true" className="size-5 shrink-0" />
         </summary>
@@ -112,7 +112,7 @@ export function RecordSectionsNav({
                     id="fit-group-label"
                     className="block px-3 pt-2 pb-1 text-body-sm font-semibold text-ink-muted"
                   >
-                    Fit
+                    Info
                   </span>
                   <ul aria-labelledby="fit-group-label" className="grid gap-0.5">
                     {g.sections.map((s) => (

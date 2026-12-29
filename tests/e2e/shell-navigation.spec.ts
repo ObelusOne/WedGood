@@ -193,7 +193,7 @@ test.describe("RF-01B record pages mark the right menu page and name the record"
 });
 
 test.describe("RF-06A phone bar, masthead and account menu", () => {
-  test("the bar holds Home, Vendors, Plan, Guests and Money; the masthead holds the name, Search, Quick add and the avatar", async ({
+  test("the bar holds Home, Plan, Guests, Vendors and Money; the masthead holds the name, Search, Quick add and the avatar", async ({
     page,
   }) => {
     const owner = await appUser("shell-bar");
@@ -204,11 +204,12 @@ test.describe("RF-06A phone bar, masthead and account menu", () => {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(base);
       const bar = workspaceNav(page);
+      // The guest list comes before venues (ADR-074).
       await expect(bar.getByRole("link")).toHaveText([
         "Home",
-        "Vendors",
         "Plan",
         "Guests",
+        "Vendors",
         "Money",
       ]);
       await expect(bar.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");

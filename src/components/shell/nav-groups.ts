@@ -37,21 +37,6 @@ export const navGroups: readonly NavGroup[] = [
     tools: [],
   },
   {
-    key: "vendors",
-    label: "Vendors",
-    segment: "vendors",
-    summary: "The team you've booked, the venues and vendors you've saved, and fair comparisons.",
-    tools: [
-      { name: "My team", description: "Who you’ve booked, what’s due and what’s still to choose." },
-      { name: "Venues", description: "Find saved venues by location, capacity and price." },
-      { name: "Vendors", description: "Track inquiries, contacts and proposals." },
-      {
-        name: "Compare",
-        description: "Compare quotes on the same guest count, with unknown costs kept visible.",
-      },
-    ],
-  },
-  {
     key: "plan",
     label: "Plan",
     segment: "plan",
@@ -75,9 +60,13 @@ export const navGroups: readonly NavGroup[] = [
     segment: "guests",
     summary: "Households, invitations, replies, seating and meals.",
     tools: [
+      {
+        name: "Dashboard",
+        description: "Each event's list, links and replies, and who needs attention.",
+      },
       { name: "Guest list", description: "People and households, with private details protected." },
       {
-        name: "Invitations & RSVPs",
+        name: "Invitations & replies",
         description: "Event-specific invitations guests answer without an account.",
       },
       { name: "Guest website", description: "Share only the details you choose to publish." },
@@ -86,6 +75,21 @@ export const navGroups: readonly NavGroup[] = [
         description: "Tables within capacity, with meal counts that stay current.",
       },
       { name: "Meals", description: "Meal choices and totals from your events." },
+    ],
+  },
+  {
+    key: "vendors",
+    label: "Vendors",
+    segment: "vendors",
+    summary: "The team you've booked, the venues and vendors you've saved, and fair comparisons.",
+    tools: [
+      { name: "My team", description: "Who you’ve booked, what’s due and what’s still to choose." },
+      { name: "Venues", description: "Find saved venues by location, capacity and price." },
+      { name: "Vendors", description: "Track inquiries, contacts and proposals." },
+      {
+        name: "Compare",
+        description: "Compare quotes on the same guest count, with unknown costs kept visible.",
+      },
     ],
   },
   {
@@ -135,14 +139,21 @@ export const navGroups: readonly NavGroup[] = [
 ];
 
 /**
- * The five workspace sections between Home and Settings, in menu order. Vendors, Plan and Guests
- * open on useful work (My team, Checklist, Guest list); Money and Share open on their overviews.
- * The tools inside keep their own URLs (docs/04-UX-FLOWS.md, ADR-042, ADR-051).
+ * The five workspace sections between Home and Settings, in menu order: Plan and Guests before
+ * Vendors, because the guest list comes before venues (ADR-074). Plan and Vendors open on useful
+ * work (Checklist, My team); Guests opens on its Dashboard, the overview every member may read
+ * (ADR-076, GC-6); Money and Share open on their overviews. The tools
+ * inside keep their own URLs (docs/04-UX-FLOWS.md, ADR-042, ADR-051).
  */
 export const planningPhases = {
-  vendors: { key: "vendors", label: "Vendors", segment: "vendors" },
   plan: { key: "plan", label: "Plan", segment: "plan", overview: "plan/overview" },
-  guests: { key: "guests", label: "Guests", segment: "guests", overview: "guests/overview" },
+  guests: {
+    key: "guests",
+    label: "Guests",
+    segment: "guests/overview",
+    overview: "guests/overview",
+  },
+  vendors: { key: "vendors", label: "Vendors", segment: "vendors" },
   money: { key: "money", label: "Money", segment: "money" },
   share: { key: "share", label: "Share", segment: "share" },
 } satisfies Record<PhaseKey, NavSection>;
@@ -218,7 +229,11 @@ export function workspaceNavLocation(
     }
   }
   const overview = sections.find((section) => section.overview === path);
-  if (overview) return { group: overview };
+  if (overview) {
+    // An overview listed as a page of its own (Guests › Dashboard) is marked current.
+    const item = items[overview.key]?.find((entry) => entry.path === path);
+    return item ? { group: overview, item } : { group: overview };
+  }
   const landing = sections.find(({ segment }) => path === segment);
   if (landing) {
     // A section whose landing page is also listed as a subpage (Vendors › My team).
@@ -289,8 +304,12 @@ const detailRoutes: readonly { match: RegExp; label: string; section?: true }[] 
   { match: /^plan\/budget\/bookings\/[^/]+\/amend$/, label: "Amend booking" },
   { match: /^plan\/packages\/new$/, label: "New package" },
   { match: /^plan\/packages\/[^/]+$/, label: "Package details" },
+  // For a member whose menu doesn't list it: the Guest list sits under the Dashboard (GC-6).
+  { match: /^guests$/, label: "Guest list" },
   { match: /^guests\/import$/, label: "Import guests" },
-  { match: /^guests\/invitations\/bulk$/, label: "Create links for everyone" },
+  { match: /^guests\/invitations\/bulk$/, label: "Prepare invitations" },
+  { match: /^guests\/invitations\/share$/, label: "Share by hand" },
+  { match: /^guests\/invitations\/send$/, label: "Send invitations" },
   { match: /^guests\/(?!invitations$|messages$|overview$)[^/]+$/, label: "Guest details" },
   { match: /^plan\/events\/[^/]+\/seating$/, label: "Seating plan", section: true },
   { match: /^plan\/events\/[^/]+\/seating\/versions\/[^/]+$/, label: "Saved version" },
@@ -323,8 +342,11 @@ export function workspaceCrumbs(
   for (let count = 1; count <= segments.length; count++) {
     const current = segments.slice(0, count).join("/");
     if (current === group.segment) continue;
-    // All saved is a sibling of the specialist directories, not their parent.
+    // All saved is a sibling of the specialist directories, not their parent; so is the Guest list
+    // to the Dashboard and Invitations & replies (GC-6), though it is the parent of a guest's page.
     if (current === "discover" && current !== path) continue;
+    if (current === "guests" && /^guests\/(overview|invitations|messages)(\/|$)/.test(path))
+      continue;
     const listed = items[group.key]?.find(
       (item) => item.path === current && (!item.exact || current === path),
     );

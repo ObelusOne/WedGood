@@ -18,6 +18,8 @@ function demand(over: Partial<Parameters<typeof buildDemand>[0]> = {}): EventDem
       yes: 86,
       waitingOpen: 4,
       waitingClosed: 0,
+      notSentOpen: 0,
+      notSentClosed: 0,
       no: 10,
       openPlusOnes: 0,
       seatedConfirmed: 80,

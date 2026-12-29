@@ -27,7 +27,7 @@ function entry(member: Access) {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("section entry points by role and feature (RD-02A)", () => {
-  it("opens an owner on My team, the Checklist and the Guest list", () => {
+  it("opens an owner on My team, the Checklist and the Guests dashboard (GC-6)", () => {
     vi.stubEnv("GUEST_LODGING", "on");
     vi.stubEnv("GUEST_EMAIL", "on");
     const owner = entry(access("owner"));
@@ -35,16 +35,17 @@ describe("section entry points by role and feature (RD-02A)", () => {
       home: "",
       vendors: "vendors",
       plan: "plan",
-      guests: "guests",
+      guests: "guests/overview",
       money: "money",
       share: "share",
       settings: "settings",
     });
     expect(owner.plan).toEqual(["Checklist", "Events", "Wedding day", "Mood boards", "Lodging"]);
     expect(owner.guests).toEqual([
+      "Dashboard",
       "Guest list",
-      "Invitations & RSVPs",
-      "Guest emails",
+      // Guest emails are part of Invitations & replies (GC-4), whatever the switch.
+      "Invitations & replies",
       "Guest website",
       "Seating",
       "Meals",
@@ -56,18 +57,19 @@ describe("section entry points by role and feature (RD-02A)", () => {
     vi.stubEnv("GUEST_EMAIL", "");
     const owner = entry(access("owner"));
     expect(owner.plan).not.toContain("Lodging");
-    expect(owner.guests).not.toContain("Guest emails");
-    expect([owner.open.plan, owner.open.guests]).toEqual(["plan", "guests"]);
+    expect(owner.guests).toContain("Invitations & replies");
+    expect([owner.open.plan, owner.open.guests]).toEqual(["plan", "guests/overview"]);
   });
 
-  it("opens Guests on the first page a viewer or an ungranted editor may open", () => {
+  it("opens Guests on the Dashboard for a viewer or an ungranted editor too", () => {
     vi.stubEnv("GUEST_LODGING", "on");
     vi.stubEnv("GUEST_EMAIL", "on");
     for (const member of [access("viewer"), access("editor")]) {
       const seen = entry(member);
       // No Guest list (private contact details), invitations, emails, website, seating or lodging.
-      expect(seen.guests).toEqual(["Meals"]);
-      expect(seen.open.guests).toBe("plan/meals");
+      // The Dashboard shows them counts only.
+      expect(seen.guests).toEqual(["Dashboard", "Meals"]);
+      expect(seen.open.guests).toBe("guests/overview");
       expect(seen.plan).toEqual(["Checklist", "Events", "Wedding day", "Mood boards"]);
       expect(seen.open.plan).toBe("plan");
       // Share has no tools for them, so it keeps its overview, which says who to ask.
@@ -75,10 +77,10 @@ describe("section entry points by role and feature (RD-02A)", () => {
     }
   });
 
-  it("opens Guests on the Guest list once an editor is granted it", () => {
+  it("lists the Guest list once an editor is granted it, still opening on the Dashboard", () => {
     const editor = entry(access("editor", { guests: true }));
-    expect(editor.open.guests).toBe("guests");
-    expect(editor.guests[0]).toBe("Guest list");
+    expect(editor.open.guests).toBe("guests/overview");
+    expect(editor.guests.slice(0, 2)).toEqual(["Dashboard", "Guest list"]);
   });
 });
 

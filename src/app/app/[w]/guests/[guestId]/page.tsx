@@ -11,12 +11,19 @@ import { TrayButton } from "@/components/ui/tray";
 import { ZonedDate } from "@/features/events/zoned-date";
 import { ConsequencesPanel } from "@/features/guests/consequences-panel";
 import { ArchiveGuestForm, GuestForm, HouseholdForm } from "@/features/guests/guest-forms";
+import { GuestPriorityButton } from "@/features/guests/priority-form";
+import { EVENT_STATUS_LABELS, guestEventsInput } from "@/domain/guests/event-lists";
+import { loadEventRecords } from "@/server/events/queries";
+import { loadGuestEvents } from "@/server/guests/event-lists-read";
+import { PRIORITY_LABELS } from "@/domain/guests/priority";
+import { sideName } from "@/domain/guests/sides";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadGuestConsequences } from "@/server/guests/consequences";
 import {
   NO_PRIVATE_DETAILS,
   loadGuestPrivateDetails,
   loadGuestReplyHistory,
+  loadGuestSides,
   loadGuests,
 } from "@/server/guests/queries";
 import {
@@ -58,12 +65,46 @@ export default async function GuestPage({
   if (!guest) notFound();
   const canSeePrivate = hasCapability(access, "guests.sensitive.read");
   const details = canSeePrivate ? await loadGuestPrivateDetails(wid, guestId) : NO_PRIVATE_DETAILS;
-  const [history, consequences] = await Promise.all([
+  const [history, consequences, guestEvents, eventRecords, sides] = await Promise.all([
     loadGuestReplyHistory(wid, guestId),
     loadGuestConsequences(wid, guestId, access.wedding.timezone),
+    loadGuestEvents(wid, guestId),
+    loadEventRecords(wid),
+    loadGuestSides(wid),
   ]);
+  // In the order the events are listed (ADR-075).
+  const eventOrder = new Map(eventRecords.map((e, i) => [e.id, i]));
+  const myEvents = [...guestEvents].sort(
+    (a, b) => (eventOrder.get(a.eventId) ?? 0) - (eventOrder.get(b.eventId) ?? 0),
+  );
   const replyGroups = groupReplyChanges(history.changes);
+  const eventName = new Map(eventRecords.map((e) => [e.id, e.name]));
   const household = data.households.find((h) => h.id === guest.householdId);
+  // Edit guest, and Change events (the same form, opened at its Events boxes).
+  const formProps = {
+    workspaceId: wid,
+    householdNames: data.households.map((h) => h.name),
+    sides,
+    guest: { id: guest.id, version: guest.version },
+    showPrivate: canSeePrivate,
+    events: guestEventsInput(eventRecords, guestEvents),
+    tagSuggestions: [
+      ...new Set(data.guests.filter((g) => !g.archived).flatMap((g) => g.tags)),
+    ].sort((a, b) => a.localeCompare(b)),
+    initial: {
+      fullName: guest.fullName,
+      email: guest.email ?? "",
+      phone: guest.phone ?? "",
+      household: household?.name ?? "",
+      tags: guest.tags.join(", "),
+      ageGroup: guest.ageGroup ?? "",
+      side: guest.sideId ?? "",
+      weddingParty: guest.weddingParty ? "yes" : "",
+      dietary: details.dietary ?? "",
+      accessibility: details.accessibility ?? "",
+      notes: details.notes ?? "",
+    },
+  };
   const housemates = household
     ? data.guests.filter((g) => g.householdId === household.id && g.id !== guest.id && !g.archived)
     : [];
@@ -95,32 +136,27 @@ export default async function GuestPage({
             Details
           </h2>
           {guest.archived ? null : (
-            <TrayButton
-              label="Edit guest"
-              variant="outline"
-              size="sm"
-              title="Edit guest"
-              description={guest.fullName}
-              confirmDiscard
-            >
-              <GuestForm
+            <div className="flex flex-wrap items-center gap-2">
+              <GuestPriorityButton
                 workspaceId={wid}
-                householdNames={data.households.map((h) => h.name)}
-                guest={{ id: guest.id, version: guest.version }}
-                showPrivate={canSeePrivate}
-                initial={{
-                  fullName: guest.fullName,
-                  email: guest.email ?? "",
-                  phone: guest.phone ?? "",
-                  household: household?.name ?? "",
-                  tags: guest.tags.join(", "),
-                  ageGroup: guest.ageGroup ?? "",
-                  dietary: details.dietary ?? "",
-                  accessibility: details.accessibility ?? "",
-                  notes: details.notes ?? "",
+                guest={{
+                  id: guest.id,
+                  version: guest.version,
+                  name: guest.fullName,
+                  priority: guest.priority,
                 }}
               />
-            </TrayButton>
+              <TrayButton
+                label="Edit guest"
+                variant="outline"
+                size="sm"
+                title="Edit guest"
+                description={guest.fullName}
+                confirmDiscard
+              >
+                <GuestForm {...formProps} />
+              </TrayButton>
+            </div>
           )}
         </div>
         <Card>
@@ -140,6 +176,9 @@ export default async function GuestPage({
                           ? "Child"
                           : "Not set",
                     ],
+                    ["Priority", guest.priority ? PRIORITY_LABELS[guest.priority] : "Not set"],
+                    ["Side", sideName(guest.sideId, sides) ?? "Not set"],
+                    ["Wedding party", guest.weddingParty ? "Yes" : "No"],
                     ["Email", guest.email ?? "Not set"],
                     ["Phone", guest.phone ?? "Not set"],
                     ["Tags", guest.tags.length > 0 ? guest.tags.join(", ") : "None"],
@@ -267,6 +306,52 @@ export default async function GuestPage({
             </p>
           </div>
           <ConsequencesPanel base={base} items={consequences} when={when} />
+        </section>
+      )}
+
+      {!guest.archived && eventRecords.length > 0 && (
+        <section aria-labelledby="events" className="space-y-3">
+          <h2 id="events" className="font-serif text-headline-sm">
+            Events
+          </h2>
+          {myEvents.length === 0 ? (
+            <p className="text-body-md text-ink-muted">Not on any event&apos;s guest list yet.</p>
+          ) : (
+            <ul
+              className="divide-y divide-border-hairline rounded-card border border-border-hairline bg-surface"
+              data-testid="guest-events"
+            >
+              {myEvents.map((e) => (
+                <li
+                  key={e.eventId}
+                  className="flex min-h-11 flex-wrap items-center gap-x-3 px-4 py-2"
+                >
+                  <Link
+                    href={`${base}/plan/events/${e.eventId}/guests`}
+                    className="min-w-0 grow font-semibold wrap-anywhere text-action-emphasis underline underline-offset-4"
+                  >
+                    {eventName.get(e.eventId) ?? "An event"}
+                  </Link>
+                  <span className="text-body-sm text-ink-muted">
+                    {EVENT_STATUS_LABELS[e.status]}
+                    {e.isPlusOne && " (plus-one)"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <TrayButton
+            label="Change events"
+            variant="outline"
+            size="sm"
+            title="Edit guest"
+            description={guest.fullName}
+            confirmDiscard
+            // The form is there when the tray opens, so the tray itself starts on the first box.
+            initialFocus="input[data-event-box]"
+          >
+            <GuestForm {...formProps} focus="events" />
+          </TrayButton>
         </section>
       )}
 
