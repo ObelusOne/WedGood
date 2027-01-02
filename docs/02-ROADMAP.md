@@ -24,7 +24,7 @@ R1 discovery means user-entered and saved candidates with truthful source labels
 
 ## R2 — Intelligent planning
 
-- Structured quote/contract/receipt extraction with source references and approval; vendor comparison enhancements.
+- Structured quote/contract/receipt extraction with source references and approval; vendor comparison enhancements. Built as "Add from a file or message" (ADR-082, INTAKE-1 to INTAKE-9): the manual review screen first, which can ship in R1; reading behind an owner switch; forwarding to a wedding address moved here from R3.
 - Saved budget scenarios and change impact previews; draft emails; contextual assistant.
 - Decision polls, task dependencies, constraint-based auto-seating; itinerary and calendar enhancements.
 - No autonomous sending, signing, booking, payment or modification of confirmed agreements.

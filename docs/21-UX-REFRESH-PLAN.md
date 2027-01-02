@@ -36,7 +36,7 @@ The refresh changes presentation and flow, not the app's character. Preserve all
   - Deep rose with white text marks the one main action on each screen.
   - Blush becomes the colour for selected and highlighted items.
   - Eucalyptus stays for progress, confirmed status and focus, but not for buttons.
-  - Secondary actions use a rose outline.
+  - Secondary actions use a rose outline. (Amended by ADR-081, 2026-12-30: outline buttons are now neutral, with ink text and the control border; deep rose is kept for the one filled action and links.)
 - **What it changes:**
   - Replaces the button roles in ADR-014 and the matching dark pairs in ADR-041.
   - Needs the owner's go-ahead to edit the UI bullet in `AGENTS.md`.
