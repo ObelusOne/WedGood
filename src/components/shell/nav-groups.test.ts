@@ -84,17 +84,6 @@ describe("workspace navigation", () => {
     expect(groupOf("plan/packages/1")).toBe("share");
   });
 
-  it("names the New look prototype's pages, not as a venue or vendor", () => {
-    expect(crumbs("discover/new-look")).toEqual(["Home", "Vendors", "New look (prototype)"]);
-    expect(crumbs("discover/new-look/cedar-lodge")).toEqual([
-      "Home",
-      "Vendors",
-      "New look (prototype)",
-      "Look it over",
-    ]);
-    expect(crumbs("discover/abc").at(-1)).toBe("Venue or vendor");
-  });
-
   it("marks an event's tools as sections of the event, so a phone's back link returns to Events", () => {
     const trail = (path: string) => workspaceCrumbs(path, items, workspaceSections);
     for (const tool of ["guests", "meals", "seating", "agenda", "budget", "vendors", "shuttles"]) {

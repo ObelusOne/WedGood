@@ -301,12 +301,8 @@ const detailRoutes: readonly { match: RegExp; label: string; section?: true }[] 
   { match: /^discover\/import$/, label: "Import venues and vendors" },
   { match: /^discover\/to-check$/, label: "To check" },
   { match: /^discover\/to-check\/[^/]+$/, label: "Enter from this file" },
-  // The "New look" prototype of To check (sample files; see docs/16-IMPLEMENTATION-STATUS.md).
-  { match: /^discover\/new-look$/, label: "New look (prototype)" },
-  { match: /^discover\/new-look\/[^/]+$/, label: "Look it over" },
   {
-    match:
-      /^discover\/(?!compare$|venues$|vendors$|destinations$|import$|to-check$|new-look$)[^/]+$/,
+    match: /^discover\/(?!compare$|venues$|vendors$|destinations$|import$|to-check$)[^/]+$/,
     label: "Venue or vendor",
   },
   { match: /^discover\/[^/]+\/book$/, label: "Record a booking" },

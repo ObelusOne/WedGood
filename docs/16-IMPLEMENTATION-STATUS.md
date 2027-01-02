@@ -2,6 +2,12 @@
 
 For redesign work, use the [RD implementation plan and next-session brief](20-UX-IMPLEMENTATION-PLAN.md#start-the-next-conversation). The dated entries below describe work actually performed and any outstanding reviews.
 
+### 2027-01-01 · Claude Code · New look prototype removed · branch `day-of-checkin-and-e2e-speed`
+
+- **Scope:** your “remove the prototype, then commit and push all”. Removed `features/prototype/`, the pages under `app/app/[w]/discover/new-look/`, `tests/e2e/new-look.spec.ts`, and its two breadcrumb labels and breadcrumb test in `components/shell/nav-groups.ts` and `nav-groups.test.ts` (the record pattern is back as it was). No migration; nothing else changed. The two pieces only the prototype showed (the inbox line with each file's estimate, the five-question form for unread notes) are not built anywhere now; ADR-082's amendment says so.
+- **Checks:** see the commit's run: `tsc --noEmit`, `eslint . --max-warnings=0`, `vitest run`, and Playwright Chromium on `navigation`, `discover`, `intake`, `reading`.
+- **Next:** independent review of the branch before merging (two migrations with RLS and a new save path); the outstanding INTAKE-7 and INTAKE-8 reviews.
+
 ### 2027-01-01 · Claude Code · Review card, Good to know and file sources, built (ADR-082 amendments) · branch `day-of-checkin-and-e2e-speed`
 
 - **Scope:** your “add this all into the production version”, after the New look prototype and your decisions (Good to know in What's included; contracts and receipts keep their review; files work with What's included). **No commit, nothing pushed, no new dependency, no paid request. Two migrations, applied locally with `supabase migration up --local`** (no reset; demo logins still there); `database.types.ts` regenerated (it was also behind earlier migrations).
