@@ -15,7 +15,8 @@ import { TrayButton } from "@/components/ui/tray";
 import { overlapNotes, placeTables, type FloorTable } from "@/domain/seating/floor";
 import { buildSeatingPlan, snapshotState } from "@/domain/seating/plan";
 import { liveMealNote, seatingCountsLine } from "@/domain/seating/overview";
-import { seatingProgress } from "@/domain/seating/progress";
+import { SeatBar } from "@/features/seating/seat-bar";
+import { seatShares, seatingProgress } from "@/domain/seating/progress";
 import { seatCards, tableCard } from "@/domain/seating/cards";
 import { suggestSeating } from "@/domain/seating/suggest";
 import { buildGuestViews } from "@/domain/seating/views";
@@ -84,7 +85,7 @@ export default async function SeatingPage({
       ).byEvent.get(eventId) ?? null;
     return (
       <section aria-labelledby="seating-heading" className="max-w-3xl space-y-3">
-        <h2 id="seating-heading" className="font-serif text-headline-sm">
+        <h2 id="seating-heading" className="text-title">
           Seating
         </h2>
         {counts && <SeatingTotals counts={counts} />}
@@ -196,7 +197,7 @@ export default async function SeatingPage({
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         {/* On a phone the Section chooser already says Seating, so the heading is for screen readers. */}
-        <h2 id="seating-heading" className="sr-only font-serif text-headline-sm md:not-sr-only">
+        <h2 id="seating-heading" className="sr-only text-title md:not-sr-only">
           Seating plan
         </h2>
         <span data-testid="seating-status">
@@ -244,6 +245,7 @@ export default async function SeatingPage({
   const placedById = new Map(placed.map((p) => [p.id, p]));
   const overlapWarnings = overlapNotes(placed, data.elements);
   const t = plan.totals;
+  const seats = seatShares(t, plan.tables.length);
   const suggestion = suggestSeating({ plan, info: data.info });
   // Anyone invited can be seated (ADR-070): attending guests first, then those who haven't answered.
   // Guests who declined are listed apart, folded, so they are seated only on purpose.
@@ -344,7 +346,7 @@ export default async function SeatingPage({
   const tablesSection = (
     <section aria-labelledby="tables" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="tables" className="scroll-mt-24 font-serif text-headline-sm">
+        <h2 id="tables" className="scroll-mt-24 text-title">
           Tables ({plan.tables.length})
         </h2>
         <div className="flex flex-wrap items-center gap-2">
@@ -373,6 +375,12 @@ export default async function SeatingPage({
         <p className="text-body-md" data-testid="seating-counts">
           {seatingCountsLine(t)}
         </p>
+        {/* Every chair as one bar (ADR-080 amendment); the sentence above says the numbers. */}
+        {seats && (
+          <div className="max-w-xl pt-1">
+            <SeatBar parts={seats.parts} scale={seats.scale} toSeat={0} counts={false} />
+          </div>
+        )}
         {roomCapacity !== null && (
           <p className="text-body-sm text-ink-muted" data-testid="room-capacity">
             Tables seat {t.capacity} · {roomName}{" "}
@@ -530,7 +538,7 @@ export default async function SeatingPage({
           data-testid="seat-workspace"
         >
           <section aria-labelledby="queue" className="space-y-3">
-            <h2 id="queue" className="scroll-mt-24 font-serif text-headline-sm">
+            <h2 id="queue" className="scroll-mt-24 text-title">
               Guests to seat ({toSeat.length})
             </h2>
             {plan.tables.length === 0 && toSeat.length > 0 && (
@@ -661,7 +669,7 @@ export default async function SeatingPage({
 
       {tab === "meals" && (
         <section aria-labelledby="meals" className="space-y-3">
-          <h2 id="meals" className="scroll-mt-24 font-serif text-headline-sm">
+          <h2 id="meals" className="scroll-mt-24 text-title">
             Meal report
           </h2>
           <Card className="space-y-3">
@@ -757,7 +765,7 @@ export default async function SeatingPage({
               aria-labelledby="print-heading"
               className="space-y-3 border-t border-border pt-4"
             >
-              <h3 id="print-heading" className="scroll-mt-24 font-serif text-headline-sm">
+              <h3 id="print-heading" className="scroll-mt-24 text-title">
                 Print
               </h3>
               <p className="text-body-sm text-ink-muted">
@@ -790,7 +798,7 @@ export default async function SeatingPage({
       {tab === "final" && (
         <>
           <section aria-labelledby="final" className="space-y-3">
-            <h2 id="final" className="scroll-mt-24 font-serif text-headline-sm">
+            <h2 id="final" className="scroll-mt-24 text-title">
               Final plan
             </h2>
             <Card className="space-y-3">
@@ -832,7 +840,7 @@ export default async function SeatingPage({
 
           {versions.length > 0 && (
             <section aria-labelledby="versions" className="space-y-3">
-              <h2 id="versions" className="scroll-mt-24 font-serif text-headline-sm">
+              <h2 id="versions" className="scroll-mt-24 text-title">
                 Finalized versions ({versions.length})
               </h2>
               <p className="text-body-sm text-ink-muted">

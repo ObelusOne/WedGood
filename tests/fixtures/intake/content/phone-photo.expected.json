@@ -1,0 +1,14 @@
+{
+  "outcome": "succeeded",
+  "type": "brochure",
+  "imageOnly": true,
+  "flags": [
+    "starting_at"
+  ],
+  "values": {
+    "options.0.lines.1.amountMinor": 7500
+  },
+  "nulls": [
+    "options.0.lines.0.amountMinor"
+  ]
+}

@@ -37,29 +37,32 @@ export function ReplyStripCard({
                 max={row.invited}
                 valueText={`${row.replied} of ${row.invited} replied`}
               />
-              <p className="text-body-sm text-ink-muted">
-                {waitingSummary(row)}
-                {dateLabel && row.nextReplyBy && (
-                  <>
-                    {` · ${dateLabel} `}
-                    <ZonedDate iso={row.nextReplyBy} timeZone={row.timeZone} month="short" />
-                  </>
-                )}
-              </p>
-              {canManageGuests && row.waiting > 0 ? (
-                <Link
-                  href={`${base}/guests?event=${row.eventId}&reply=waiting`}
-                  className={linkClass}
-                >
-                  See who&apos;s waiting<span className="sr-only"> for {row.name}</span>
-                </Link>
-              ) : (
-                !canManageGuests && (
-                  <Link href={`${base}/plan/events/${row.eventId}`} className={linkClass}>
-                    Open the event page<span className="sr-only"> for {row.name}</span>
+              {/* What's late and where to see it share a line once there's room. */}
+              <div className="flex flex-wrap items-center justify-between gap-x-4">
+                <p className="text-body-sm text-ink-muted">
+                  {waitingSummary(row)}
+                  {dateLabel && row.nextReplyBy && (
+                    <>
+                      {` · ${dateLabel} `}
+                      <ZonedDate iso={row.nextReplyBy} timeZone={row.timeZone} month="short" />
+                    </>
+                  )}
+                </p>
+                {canManageGuests && row.waiting > 0 ? (
+                  <Link
+                    href={`${base}/guests?event=${row.eventId}&reply=waiting`}
+                    className={linkClass}
+                  >
+                    See who&apos;s waiting<span className="sr-only"> for {row.name}</span>
                   </Link>
-                )
-              )}
+                ) : (
+                  !canManageGuests && (
+                    <Link href={`${base}/plan/events/${row.eventId}`} className={linkClass}>
+                      Open the event page<span className="sr-only"> for {row.name}</span>
+                    </Link>
+                  )
+                )}
+              </div>
             </li>
           );
         })}

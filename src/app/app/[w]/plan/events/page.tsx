@@ -17,6 +17,9 @@ import { todayInZone } from "@/domain/dates/date-only";
 import { eventCountdown } from "@/domain/events/countdown";
 import { formatEventDate, formatEventDateShort } from "@/domain/events/event";
 import { MAX_EVENTS } from "@/domain/events/several";
+import { eventsSummary } from "@/domain/events/span";
+import { replySplit, type ReplyPart } from "@/domain/guests/dashboard-charts";
+import { ReplyBar, ReplySwatch } from "@/features/guests/dashboard-charts";
 import { listTimeZones } from "@/domain/wedding/settings";
 import { AddSeveralEventsForm } from "@/features/events/add-several-events-form";
 import { EventForm } from "@/features/events/event-forms";
@@ -147,8 +150,13 @@ export default async function EventsPage({
         />
       ) : (
         <section aria-label="Your events" className="space-y-3">
-          <div className="flex justify-end">
-            <div className="relative">
+          {/* What the events add up to, beside the view (which had a row of its own). */}
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+            <p className="text-body-md text-ink-muted" data-testid="events-summary-line">
+              {eventsSummary(events.map((e) => e.localDate))}
+            </p>
+            {/* Stays at the end when the row wraps: its panel hangs from the button's end. */}
+            <div className="relative ml-auto">
               <ViewMenu
                 placement="auto"
                 label="Events view"
@@ -195,17 +203,20 @@ export default async function EventsPage({
                             : "Venue not chosen yet"}
                         </span>
                       </li>
-                      {counts && (
+                      {counts && counts.invited === 0 && (
                         <li className="flex items-start gap-2" data-testid="event-card-counts">
                           <Users
                             aria-hidden="true"
                             className="mt-0.5 size-4 shrink-0 text-ink-muted"
                           />
                           <span className="sr-only">Guests: </span>
-                          <span>{guestLine(counts)}</span>
+                          <span className="text-ink-muted">No guests invited yet</span>
                         </li>
                       )}
                     </ul>
+                    {counts && counts.invited > 0 && (
+                      <EventReplies name={event.name} counts={counts} />
+                    )}
                   </EventSummaryCard>
                 );
               })}
@@ -284,5 +295,53 @@ export default async function EventsPage({
         </section>
       )}
     </PageTemplate>
+  );
+}
+
+/**
+ * Replies at one event as the Guests dashboard draws them (ADR-077): one bar of attending, waiting,
+ * not sent yet and declined, with every part printed beside its swatch, then the number to plan
+ * for. No room marker here: the event page holds the capacity and its source.
+ */
+function EventReplies({ name, counts }: { name: string; counts: EventDemand }) {
+  const split = replySplit(
+    {
+      attending: counts.yes,
+      waiting: counts.waiting,
+      notSent: counts.notSent,
+      declined: counts.no,
+    },
+    null,
+    null,
+  );
+  if (!split) return null;
+  const parts: { key: ReplyPart; label: string; count: number }[] = [
+    { key: "attending", label: "attending", count: counts.yes },
+    { key: "waiting", label: "waiting", count: counts.waiting },
+    { key: "notSent", label: "not sent yet", count: counts.notSent },
+    { key: "declined", label: "declined", count: counts.no },
+  ];
+  return (
+    <div className="space-y-2" data-testid="event-card-counts">
+      <ReplyBar split={split} eventName={name} />
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm">
+        <span className="sr-only">Guests: </span>
+        {parts
+          .filter((p) => p.count > 0 || p.key === "attending")
+          .map((p) => (
+            <span key={p.key} className="inline-flex items-center gap-1.5">
+              <ReplySwatch part={p.key} />
+              <span className="font-semibold text-ink tabular-nums">{p.count}</span>
+              <span className="text-ink-muted">{p.label}</span>
+              <span className="sr-only">,</span>
+            </span>
+          ))}
+        <span className="inline-flex items-center gap-1.5">
+          <Users aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
+          <span className="text-ink-muted">planning for</span>
+          <span className="font-semibold text-ink tabular-nums">{counts.planningNumber}</span>
+        </span>
+      </p>
+    </div>
   );
 }

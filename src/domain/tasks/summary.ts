@@ -136,3 +136,19 @@ export type Progress = { done: number; total: number };
 export function progress(tasks: readonly SummaryTask[]): Progress {
   return { total: tasks.length, done: tasks.filter((t) => t.status === "done").length };
 }
+
+/**
+ * The Checklist's progress bar (ADR-080 amendment, 2026-12-30): done, then the open tasks the
+ * wedding's data says look done (a suggestion, never counted as done), as shares of every task.
+ * Null with no tasks. Presentational: the header prints the same counts in words.
+ */
+export function progressShares(
+  done: number,
+  looksDone: number,
+  total: number,
+): { donePercent: number; looksDonePercent: number } | null {
+  if (total <= 0) return null;
+  const d = Math.min(Math.max(done, 0), total);
+  const l = Math.min(Math.max(looksDone, 0), total - d);
+  return { donePercent: (d / total) * 100, looksDonePercent: (l / total) * 100 };
+}

@@ -208,6 +208,10 @@ test("compact rows: title, completion, owner and due date; first screen; axe and
     expect(above, `whole rows at ${width}`).toBeGreaterThanOrEqual(whole);
     await noOverflow(page, `checklist@${width}`);
     await axe(page, `checklist@${width}`);
+    await page.screenshot({
+      path: `test-results/screenshots/checklist-reference-${width}.png`,
+      fullPage: true,
+    });
   }
 });
 

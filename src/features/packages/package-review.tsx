@@ -29,7 +29,7 @@ export function PackageReviewCard({
       className="space-y-4"
       data-testid="package-review"
     >
-      <Title id={headingId} className="font-serif text-headline-sm">
+      <Title id={headingId} className="text-title">
         {title}
       </Title>
       <p className="text-body-md">

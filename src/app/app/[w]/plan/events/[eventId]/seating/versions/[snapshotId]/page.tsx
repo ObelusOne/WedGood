@@ -47,7 +47,7 @@ export default async function SeatingVersionPage({
             Back to the seating plan
           </Link>
         </p>
-        <h2 className="font-serif text-headline-sm wrap-anywhere">
+        <h2 className="text-title wrap-anywhere">
           Saved seating version: finalized {when(version.finalizedAt)}
         </h2>
         <p className="text-body-md">
@@ -89,7 +89,7 @@ export default async function SeatingVersionPage({
             ].map(([label, value]) => (
               <div key={label} className="min-w-0">
                 <dt className="text-label-lg text-ink-muted">{label}</dt>
-                <dd className="font-serif text-headline-sm">{value}</dd>
+                <dd className="text-title">{value}</dd>
               </div>
             ))}
           </dl>
@@ -97,7 +97,7 @@ export default async function SeatingVersionPage({
       </section>
 
       <section aria-labelledby="tables" className="space-y-3">
-        <h2 id="tables" className="font-serif text-headline-sm">
+        <h2 id="tables" className="text-title">
           Tables ({plan.tables.length})
         </h2>
         {plan.tables.length === 0 && (

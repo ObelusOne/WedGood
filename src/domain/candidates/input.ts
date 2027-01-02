@@ -124,7 +124,7 @@ export function parseSourceUrl(raw: string): string | null {
 }
 
 /** People type "example.com"; a bare host gets https:// so it can be checked and linked. */
-function withScheme(text: string): string {
+export function withScheme(text: string): string {
   return /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`;
 }
 

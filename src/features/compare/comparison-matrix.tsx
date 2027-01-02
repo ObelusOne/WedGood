@@ -253,7 +253,7 @@ export function ComparisonMatrix({
     const Name = level;
     return (
       <div className="min-w-0 space-y-1">
-        <Name className="block font-serif text-headline-sm leading-tight wrap-anywhere">
+        <Name className="block text-title leading-tight wrap-anywhere">
           <Link
             href={c.quoteHref}
             aria-label={`${c.name}: ${c.quoteTitle}`}

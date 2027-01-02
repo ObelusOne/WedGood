@@ -1,11 +1,20 @@
-import { ChevronRight, ClipboardList, Users, Wallet } from "lucide-react";
+import {
+  ChevronRight,
+  CircleCheck,
+  ClipboardList,
+  MessagesSquare,
+  UserRound,
+  Users,
+  Wallet,
+} from "lucide-react";
 import Link from "next/link";
 import { PageTemplate } from "@/components/shell/page-template";
 import { Card, CardTitle } from "@/components/ui/card";
 import { daysBetween, formatDateOnly, parseDateOnly, todayInZone } from "@/domain/dates/date-only";
 import { formatMinor } from "@/domain/money/money";
 import { nextActions } from "@/domain/home/next-actions";
-import { chooseNextUp } from "@/domain/home/next-up";
+import { chooseNextUp, leadsWithStep } from "@/domain/home/next-up";
+import { targetMeter } from "@/domain/home/metrics";
 import { heroPartners } from "@/domain/home/hero";
 import { nextEvent } from "@/domain/events/next";
 import { NextUpCard } from "@/features/home/next-up-card";
@@ -197,8 +206,19 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
   const forecast = hasForecast
     ? `${budget.incomplete ? "At least " : ""}${money(budget.forecastMinor)}`
     : null;
+  // The forecast against the target. Past it, say by how much ("at least" while costs are unknown).
+  const budgetMeter =
+    hasForecast && s.targetBudgetMinor !== null
+      ? targetMeter(budget.forecastMinor, s.targetBudgetMinor)
+      : null;
+  const budgetOver =
+    budgetMeter?.over && s.targetBudgetMinor !== null
+      ? `${budget.incomplete ? "at least " : ""}${money(budget.forecastMinor - s.targetBudgetMinor)} over`
+      : null;
   const forecastNote = [
-    forecast && budgetTarget ? `Target ${budgetTarget}` : null,
+    forecast && budgetTarget
+      ? `Target ${budgetTarget}${budgetOver ? `, ${budgetOver}` : ""}`
+      : null,
     budget.unconfirmedCancellationCount > 0
       ? `Cancellation amount not confirmed: ${money(budget.unconfirmedCancellationMinor)} held in forecast`
       : null,
@@ -207,6 +227,7 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
     .join(". ");
   const guestTarget = s.targetGuestCount;
   const guestCount = canManageGuests ? counts.guestCount : null;
+  const guestMeter = guestCount !== null ? targetMeter(guestCount, guestTarget) : null;
   const eventSettings = `${base}/settings/event`;
   const planHref = `${base}/plan`;
 
@@ -236,6 +257,7 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
               label="Tasks completed"
               value={total > 0 ? `${done} / ${total}` : "No tasks yet"}
               href={planHref}
+              meter={total > 0 ? targetMeter(done, total) : null}
             />
             <DashboardMetric
               icon={Wallet}
@@ -243,20 +265,21 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
               value={forecast ?? budgetTarget ?? "To be set"}
               note={forecastNote || undefined}
               href={`${planHref}/budget`}
+              meter={budgetMeter && { percent: budgetMeter.percent, alert: budgetMeter.over }}
             />
             <DashboardMetric
               icon={Users}
               label={guestCount !== null ? "Guests on your list" : "Guest target"}
               value={guestCount !== null ? String(guestCount) : String(guestTarget ?? "To be set")}
               note={
-                guestCount !== null && guestTarget !== null ? `Target ${guestTarget}` : undefined
+                guestCount !== null && guestTarget !== null
+                  ? `Target ${guestTarget}${guestMeter?.over ? `, ${guestCount - guestTarget} over` : ""}`
+                  : undefined
               }
               href={canManageGuests ? `${base}/guests` : eventSettings}
+              meter={guestMeter}
             />
           </DashboardMetrics>
-          {replyStrip.rows.length > 0 && (
-            <ReplyStripCard strip={replyStrip} base={base} canManageGuests={canManageGuests} />
-          )}
           <Card as="section" aria-labelledby="home-events">
             <div className="flex flex-wrap items-center justify-between gap-x-3">
               <CardTitle id="home-events">Your events</CardTitle>
@@ -285,15 +308,37 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
               </ul>
             )}
           </Card>
-          <nav aria-label="People and sharing" className="flex flex-wrap gap-x-4 px-1">
-            <Link href={`${base}/settings/members`} className="tool-link">
-              {hasCapability(access, "members.manage")
-                ? "Manage people and invitations"
-                : "See who has access"}
-            </Link>
-            <Link href={`${base}/shared`} className="tool-link">
-              Shared choices and comments
-            </Link>
+          <nav aria-label="People and sharing" className="px-1">
+            <ul className="divide-y divide-border-hairline">
+              {[
+                {
+                  href: `${base}/settings/members`,
+                  icon: UserRound,
+                  label: hasCapability(access, "members.manage")
+                    ? "Manage people and invitations"
+                    : "See who has access",
+                },
+                {
+                  href: `${base}/shared`,
+                  icon: MessagesSquare,
+                  label: "Shared choices and comments",
+                },
+              ].map(({ href, icon: Icon, label }) => (
+                <li key={href}>
+                  <Link
+                    href={href}
+                    className="flex min-h-11 items-center gap-3 py-2 text-body-sm font-semibold text-ink hover:text-action-emphasis"
+                  >
+                    <Icon aria-hidden="true" className="size-4 shrink-0 text-action-secondary" />
+                    <span className="min-w-0 grow">{label}</span>
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-action-emphasis"
+                    />
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </nav>
         </div>
       }
@@ -306,7 +351,11 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
             replied={facts.guests.replied}
           />
         )}
-        <JourneyStrip steps={journey} base={base} />
+        <JourneyStrip
+          steps={journey}
+          base={base}
+          summaryInNextUp={leadsWithStep(nextUp, journey)}
+        />
         <NextUpCard
           nextUp={nextUp}
           base={base}
@@ -317,35 +366,63 @@ export default async function WorkspaceHomePage({ params }: { params: Promise<{ 
           }}
           checklistHref={total > 0 ? planHref : null}
         />
-        <Card as="section" aria-labelledby="home-attention" data-testid="home-attention">
-          <CardTitle id="home-attention">Needs attention</CardTitle>
-          <p className="mt-1 text-body-sm text-ink-muted">
-            {attentionSummary(attention.visible.length, pastDate)}
-            {attentionInNextUp > 0 &&
-              (attentionInNextUp === attention.visible.length
-                ? attentionInNextUp === 1
-                  ? " It's in Next up."
-                  : " They're in Next up."
-                : ` ${attentionInNextUp} ${attentionInNextUp === 1 ? "is" : "are"} in Next up.`)}
-            {attention.visible.length > 0 && pastDate > 0 && ` ${pastDateSentence(pastDate)}`}
-          </p>
-          {attentionRest.length > 0 && (
-            <div className="mt-3">
-              <AttentionList
-                items={attentionRest.slice(0, ATTENTION_SHOWN)}
+        {attention.visible.length === 0 && pastDate === 0 ? (
+          // Nothing to do: one calm line, not a full card of empty space.
+          <Card
+            as="section"
+            aria-labelledby="home-attention"
+            data-testid="home-attention"
+            className="flex items-center gap-3 px-4 py-3 sm:px-6 sm:py-4"
+          >
+            <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-action-secondary" />
+            <div className="flex min-w-0 grow flex-wrap items-baseline gap-x-3">
+              <CardTitle id="home-attention">Needs attention</CardTitle>
+              <p className="text-body-sm text-ink-muted">{attentionSummary(0, 0)}</p>
+            </div>
+            {/* Dismissed reminders stay one step away. */}
+            <div className="shrink-0 [&>p]:mt-0">
+              <SeeAllLink
                 base={base}
-                workspaceId={access.wedding.id}
-                actKinds={attention.actKinds}
+                total={0}
+                shown={0}
+                hidden={attention.actKinds.length > 0 ? attention.dismissed.length : 0}
               />
             </div>
-          )}
-          <SeeAllLink
-            base={base}
-            total={attention.visible.length}
-            shown={Math.min(attentionRest.length, ATTENTION_SHOWN)}
-            hidden={attention.actKinds.length > 0 ? attention.dismissed.length : 0}
-          />
-        </Card>
+          </Card>
+        ) : (
+          <Card as="section" aria-labelledby="home-attention" data-testid="home-attention">
+            <CardTitle id="home-attention">Needs attention</CardTitle>
+            <p className="mt-1 text-body-sm text-ink-muted">
+              {attentionSummary(attention.visible.length, pastDate)}
+              {attentionInNextUp > 0 &&
+                (attentionInNextUp === attention.visible.length
+                  ? attentionInNextUp === 1
+                    ? " It's in Next up."
+                    : " They're in Next up."
+                  : ` ${attentionInNextUp} ${attentionInNextUp === 1 ? "is" : "are"} in Next up.`)}
+              {attention.visible.length > 0 && pastDate > 0 && ` ${pastDateSentence(pastDate)}`}
+            </p>
+            {attentionRest.length > 0 && (
+              <div className="mt-3">
+                <AttentionList
+                  items={attentionRest.slice(0, ATTENTION_SHOWN)}
+                  base={base}
+                  workspaceId={access.wedding.id}
+                  actKinds={attention.actKinds}
+                />
+              </div>
+            )}
+            <SeeAllLink
+              base={base}
+              total={attention.visible.length}
+              shown={Math.min(attentionRest.length, ATTENTION_SHOWN)}
+              hidden={attention.actKinds.length > 0 ? attention.dismissed.length : 0}
+            />
+          </Card>
+        )}
+        {replyStrip.rows.length > 0 && (
+          <ReplyStripCard strip={replyStrip} base={base} canManageGuests={canManageGuests} />
+        )}
       </div>
     </PageTemplate>
   );

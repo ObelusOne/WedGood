@@ -17,6 +17,7 @@ import {
   type SearchKind,
   type SearchResult,
 } from "@/domain/search";
+import { iconButtonClasses } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 
 type Answer =
@@ -321,7 +322,7 @@ export function WorkspaceSearch({
           aria-keyshortcuts="Control+K Meta+K"
           title="Search everything (Ctrl+K or ⌘K)"
           data-testid="workspace-search-button"
-          className="grid size-11 place-items-center rounded-full border border-border-control bg-surface text-ink shadow-ambient-sm transition-colors hover:bg-surface-sunken focus-visible:outline-offset-4"
+          className={cn(iconButtonClasses, "focus-visible:outline-offset-4")}
         >
           <Search aria-hidden="true" className="size-5" strokeWidth={1.75} />
         </button>

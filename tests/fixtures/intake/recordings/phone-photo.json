@@ -1,0 +1,165 @@
+{
+  "file": "content/phone-photo.jpg",
+  "checksum": "740df04581955872ffe68504e084f23d8f00ea94624fdced022ba4ae2b926ae6",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "answer",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  },
+  "output": {
+    "documentType": {
+      "value": "brochure",
+      "reason": "A bakery's price sheet, photographed."
+    },
+    "currency": "USD",
+    "from": {
+      "name": {
+        "value": "Sweet Crumb Example Bakery",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Sweet Crumb Example Bakery"
+        },
+        "basis": "stated"
+      },
+      "website": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "email": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "phone": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "kind": "vendor",
+      "category": "bakery",
+      "recordRef": null
+    },
+    "facts": {
+      "seatedCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "standingCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "maxGuests": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "availabilityWords": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "endTime": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "spaces": []
+    },
+    "inclusions": [],
+    "options": [
+      {
+        "title": {
+          "value": "Price sheet",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Sweet Crumb Example Bakery"
+          },
+          "basis": "stated"
+        },
+        "validUntil": {
+          "value": null,
+          "source": null,
+          "basis": "stated"
+        },
+        "eventName": null,
+        "lines": [
+          {
+            "amountMinor": null,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": "cake",
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Tiered cake, per slice",
+            "costMode": "per_guest",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Tiered cakes from $6 per slice"
+            }
+          },
+          {
+            "amountMinor": 7500,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Delivery",
+            "costMode": "fixed",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Delivery $75"
+            }
+          }
+        ]
+      }
+    ],
+    "pricingFlags": [
+      {
+        "kind": "starting_at",
+        "words": "Tiered cakes from $6 per slice",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Tiered cakes from $6 per slice"
+        }
+      }
+    ],
+    "contradictions": [],
+    "contract": null,
+    "receipt": null,
+    "missing": [
+      "date",
+      "minimum",
+      "tax",
+      "deposit",
+      "cancellation"
+    ],
+    "instructionsInFile": false
+  }
+}

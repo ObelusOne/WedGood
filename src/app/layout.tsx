@@ -16,6 +16,7 @@ export const metadata: Metadata = {
   metadataBase: env.appUrl,
   title: { default: "Wedding Workspace", template: "%s · Wedding Workspace" },
   description: "Discover, compare and bring every detail of your wedding together.",
+  icons: { apple: "/icons/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {

@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { CalendarDays, ChevronRight, MapPin, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { Ornament } from "@/components/ui/ornament";
 import { heroCountdown } from "@/domain/home/hero";
 import { photoAttributes, publicPhotoSource, type PublicPhoto } from "@/domain/website/photo";
 
@@ -54,9 +53,7 @@ export function DashboardHero({
       )}
       <div className="col-span-2 min-w-0 sm:col-span-1 sm:row-start-1">
         {partners && (
-          <p className="text-label-lg font-semibold tracking-wide text-ink-muted wrap-anywhere">
-            {partners}
-          </p>
+          <p className="text-label-lg font-semibold text-ink-muted wrap-anywhere">{partners}</p>
         )}
         <h1 className="font-serif text-headline-mobile wrap-anywhere sm:text-headline-lg">
           {name}
@@ -82,7 +79,6 @@ export function DashboardHero({
           {settings.label}
         </Link>
       )}
-      <Ornament className="col-span-2 mt-1 h-3 w-28 opacity-80 sm:col-span-1 sm:row-start-3" />
       {countdown.kind === "none" && (
         // No date, no countdown, and no second link: Next up already offers "Add your date".
         <p className="mt-1 max-w-48 text-body-sm text-ink-muted max-sm:col-start-1 max-sm:row-start-2 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0 sm:border-l sm:border-border-hairline sm:pl-8">
@@ -92,10 +88,10 @@ export function DashboardHero({
       {days !== null && (
         <div className="mt-1 min-w-0 shrink-0 justify-self-start rounded-full bg-nav-selected-bg px-3 py-0.5 text-action-emphasis max-sm:col-start-1 max-sm:row-start-2 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0 sm:rounded-none sm:border-l sm:border-border-hairline sm:bg-transparent sm:py-1 sm:pr-0 sm:pl-8">
           {days === 0 ? (
-            <p className="font-serif text-headline-sm">Wedding day</p>
+            <p className="font-serif text-title font-normal">Wedding day</p>
           ) : (
             <p className="flex items-baseline gap-2 sm:block">
-              <span className="font-serif text-headline-sm tabular-nums sm:block sm:text-headline-lg">
+              <span className="font-serif text-title font-normal tabular-nums sm:block sm:text-headline-lg">
                 {Math.abs(days)}
               </span>{" "}
               <span className="text-body-sm font-semibold">
@@ -114,7 +110,10 @@ export function DashboardMetrics({
   stacked = false,
 }: {
   children: ReactNode;
-  /** One column at every width, for a narrow supporting rail (Home, RD-03A). */
+  /**
+   * For a narrow supporting rail (Home, RD-03A): one column beside the content from 1024px, and
+   * three across on a tablet, where the rail sits under the content at full width.
+   */
   stacked?: boolean;
 }) {
   return (
@@ -122,7 +121,7 @@ export function DashboardMetrics({
       aria-label="Planning overview"
       className={
         stacked
-          ? "record-list grid divide-y"
+          ? "record-list grid divide-y md:grid-cols-3 md:divide-x md:divide-y-0 lg:grid-cols-1 lg:divide-x-0 lg:divide-y"
           : "record-list grid divide-y sm:grid-cols-3 sm:divide-x sm:divide-y-0"
       }
     >
@@ -137,12 +136,18 @@ export function DashboardMetric({
   value,
   note,
   href,
+  meter,
 }: {
   icon: LucideIcon;
   label: string;
   value: string;
   note?: string | undefined;
   href?: string;
+  /**
+   * Progress toward a goal as a thin meter under the figure (Home). Decorative: the figure and its
+   * note already say it in words. `alert` turns it red, for a goal that should not be passed.
+   */
+  meter?: { percent: number; alert?: boolean } | null;
 }) {
   const content = (
     <>
@@ -151,9 +156,19 @@ export function DashboardMetric({
       </span>
       <span className="min-w-0 grow">
         <span className="block text-body-sm font-semibold text-ink-muted">{label}</span>
-        <span className="block font-serif text-headline-sm wrap-anywhere tabular-nums">
-          {value}
-        </span>
+        <span className="block text-title wrap-anywhere tabular-nums">{value}</span>
+        {meter && (
+          <span
+            aria-hidden="true"
+            className="mt-1.5 mb-1 block h-1.5 w-full overflow-hidden rounded-full bg-chart-track"
+            data-testid="metric-meter"
+          >
+            <span
+              className={`block h-full rounded-full ${meter.alert ? "bg-danger" : "bg-chart-bar"}`}
+              style={{ width: `${meter.percent}%` }}
+            />
+          </span>
+        )}
         {note && <span className="block text-body-sm text-ink-muted">{note}</span>}
       </span>
     </>

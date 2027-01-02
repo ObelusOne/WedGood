@@ -166,7 +166,7 @@ function PhotoSlotCard(props: SlotProps) {
       data-testid={`photo-card-${slot}`}
     >
       <div className="space-y-1">
-        <h4 id={`photo-${slot}-title`} className="font-serif text-headline-sm">
+        <h4 id={`photo-${slot}-title`} className="text-title">
           {label}
         </h4>
         <p className="text-body-md text-ink-muted">{PHOTO_SLOT_HINTS[slot]}</p>

@@ -107,7 +107,7 @@ export default async function PackagePage({
       />
 
       <section aria-labelledby="contents" className="space-y-4">
-        <h2 id="contents" className="font-serif text-headline-sm">
+        <h2 id="contents" className="text-title">
           What it contains
         </h2>
         {pkg.document ? (

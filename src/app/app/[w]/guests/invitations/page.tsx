@@ -1,5 +1,6 @@
 import { chooseColumns } from "@/server/display/columns";
 import type { Metadata } from "next";
+import { planBack, withBack } from "@/domain/tasks/return-path";
 import Link from "next/link";
 import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { GuestsTabs } from "@/features/guests/guests-tabs";
@@ -96,6 +97,10 @@ export default async function InvitationsPage({
   const access = await requireWorkspace(w);
   const wid = access.wedding.id;
   const base = `/app/${wid}`;
+  // Opened from an event's tab here, its pages keep Invitations & replies marked, and their way back
+  // returns to the same tab (ADR-080).
+  const toEvent = (id: string, tool = "") =>
+    withBack(`${base}/plan/events/${id}${tool}`, planBack("invitations", `tab=event-${id}`));
 
   if (!hasCapability(access, "guests.manage")) {
     return (
@@ -429,7 +434,7 @@ export default async function InvitationsPage({
             )}
 
             <div className="space-y-3">
-              <h3 className="font-serif text-headline-sm">Invitations ({invitations.length})</h3>
+              <h3 className="text-title">Invitations ({invitations.length})</h3>
               {invitations.length === 0 ? (
                 <CollectionEmpty
                   kind="none"
@@ -605,7 +610,7 @@ export default async function InvitationsPage({
                       view={view}
                       label={`Invitations for ${event.name}`}
                       titleLabel="Invitation"
-                      titleStyle="sans"
+                      titleStyle="body"
                       headingLevel={4}
                       testId="invitation-collection"
                       sorting={{ path: `${base}/guests/invitations`, query }}
@@ -658,7 +663,7 @@ export default async function InvitationsPage({
 
             {/* Setting up what guests are asked is separate from making and sharing links. */}
             <section aria-labelledby={`asked-${event.id}`} className="space-y-2">
-              <h3 id={`asked-${event.id}`} className="font-serif text-headline-sm">
+              <h3 id={`asked-${event.id}`} className="text-title">
                 What guests are asked
               </h3>
               <p className="text-body-sm text-ink-muted">
@@ -666,11 +671,7 @@ export default async function InvitationsPage({
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 {/* Meals belong to the event; this invitation asks about whatever the event offers. */}
-                <ButtonLink
-                  href={`${base}/plan/events/${event.id}/meals`}
-                  variant="outline"
-                  size="sm"
-                >
+                <ButtonLink href={toEvent(event.id, "/meals")} variant="outline" size="sm">
                   {`Meal choices (${activeMeals.length})`}
                   <span className="sr-only"> for {event.name}</span>
                 </ButtonLink>
@@ -717,7 +718,7 @@ export default async function InvitationsPage({
                   </TrayButton>
                 )}
                 <Link
-                  href={`${base}/plan/events/${event.id}`}
+                  href={toEvent(event.id)}
                   className={`${link} inline-flex min-h-11 items-center`}
                 >
                   Open the event page<span className="sr-only"> for {event.name}</span>
@@ -762,7 +763,7 @@ function NeedsALink({
       data-testid="needs-link"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 id={`needs-link-${event.id}`} className="font-serif text-headline-sm">
+        <h3 id={`needs-link-${event.id}`} className="text-title">
           Needs an invitation ({planned.length})
         </h3>
         <PrepareForEventLink
@@ -855,7 +856,7 @@ function PartyLinksSection({
   });
   return (
     <section aria-labelledby="party-links" className="space-y-3">
-      <h2 id="party-links" className="scroll-mt-24 font-serif text-headline-sm">
+      <h2 id="party-links" className="scroll-mt-24 text-title">
         One link for all events
       </h2>
       <p className="text-body-md text-ink-muted">
@@ -866,7 +867,7 @@ function PartyLinksSection({
         view={view}
         label="Links for all events"
         titleLabel="Household"
-        titleStyle="sans"
+        titleStyle="body"
         headingLevel={3}
         testId="party-link-collection"
         columns={[

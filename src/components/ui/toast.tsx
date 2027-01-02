@@ -120,7 +120,7 @@ function ToastView({
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
       className={cn(
-        "pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-card border px-4 py-3 shadow-ambient-sm",
+        "pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-card border px-4 py-3 shadow-ambient-md",
         error
           ? "border-danger bg-danger-bg text-on-danger-bg"
           : "border-action-secondary bg-action-secondary text-on-action-secondary",

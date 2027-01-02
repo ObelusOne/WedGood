@@ -28,6 +28,7 @@ import { loadEventVendorData } from "@/server/events/vendors";
 import { loadGuests } from "@/server/guests/queries";
 import { loadEventLabels } from "@/server/timeline/queries";
 import { loadWeddingSettings } from "@/server/workspace/queries";
+import { cn } from "@/lib/cn";
 
 export const metadata: Metadata = { title: "Meal plan" };
 
@@ -173,7 +174,7 @@ export default async function EventMealPlanPage({
     return (
       <div className="max-w-3xl space-y-5" data-testid="meal-plan">
         <section aria-labelledby="meals-heading" className="space-y-3">
-          <h2 id="meals-heading" className="font-serif text-headline-sm">
+          <h2 id="meals-heading" className="text-title">
             Meals
           </h2>
           {!counts ? (
@@ -242,7 +243,7 @@ export default async function EventMealPlanPage({
 
   const setupCard = (
     <section key="setup" aria-labelledby="meals-heading" className="space-y-3">
-      <h2 id="meals-heading" className="font-serif text-headline-sm">
+      <h2 id="meals-heading" className="text-title">
         Meal choices
       </h2>
       <p className="text-body-md text-ink-muted">
@@ -250,7 +251,10 @@ export default async function EventMealPlanPage({
         choices, guests aren&apos;t asked about a meal.
       </p>
       {meals.length > 0 && (
-        <ul className="space-y-2" data-testid="meal-options">
+        <ul
+          className="divide-y divide-border-hairline rounded-card border border-border-hairline bg-surface px-4"
+          data-testid="meal-options"
+        >
           {meals.map((m) => (
             <li key={m.id}>
               <MealToggle workspaceId={wid} option={m} />
@@ -264,7 +268,7 @@ export default async function EventMealPlanPage({
 
   const eatingCard = (
     <section key="eating" aria-labelledby="who-eats-heading" className="space-y-3">
-      <h2 id="who-eats-heading" className="font-serif text-headline-sm">
+      <h2 id="who-eats-heading" className="text-title">
         Who&apos;s eating what
       </h2>
       <p className="text-body-sm text-ink-muted" data-testid="live-meal-note">
@@ -283,26 +287,58 @@ export default async function EventMealPlanPage({
       {attending.length === 0 ? (
         <p className="text-body-md text-ink-muted">No one has said they&apos;re attending yet.</p>
       ) : (
-        <div className="space-y-4">
-          {groups.map((group) => (
-            <section key={group.id} aria-labelledby={`meal-${group.id}`}>
-              <h3 id={`meal-${group.id}`} className="text-label-lg font-semibold wrap-anywhere">
-                {group.title} · {group.guests.length}
-              </h3>
-              {group.guests.length === 0 ? (
-                <p className="text-body-md text-ink-muted">No one yet.</p>
-              ) : (
-                <ul className="text-body-md">
-                  {group.guests.map((g) => (
-                    <li key={g.id} className="wrap-anywhere">
-                      {g.name}
-                      {g.plusOne ? " (plus-one)" : ""}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          ))}
+        <div className="space-y-3">
+          {groups.map((group) => {
+            // Each choice's share of everyone attending, so the groups read as one whole.
+            const share = attending.length > 0 ? (group.guests.length / attending.length) * 100 : 0;
+            const unchosen = group.id === "none";
+            return (
+              <section
+                key={group.id}
+                aria-labelledby={`meal-${group.id}`}
+                className="space-y-2 rounded-card border border-border-hairline bg-surface p-4"
+              >
+                <div className="space-y-1.5">
+                  <h3
+                    id={`meal-${group.id}`}
+                    className={cn(
+                      "text-body-md font-semibold wrap-anywhere",
+                      unchosen && "text-status-pending-fg",
+                    )}
+                  >
+                    {group.title} · {group.guests.length}
+                  </h3>
+                  <span
+                    aria-hidden="true"
+                    className="block h-2 w-full max-w-sm overflow-hidden rounded-full bg-chart-track"
+                  >
+                    {share > 0 && (
+                      <span
+                        className={cn(
+                          "block h-full rounded-full",
+                          unchosen ? "bg-chart-waiting" : "bg-chart-bar",
+                        )}
+                        style={{ width: `${share}%` }}
+                      />
+                    )}
+                  </span>
+                </div>
+                {group.guests.length === 0 ? (
+                  <p className="text-body-sm text-ink-muted">No one yet.</p>
+                ) : (
+                  // Names in columns, so a long group stays short.
+                  <ul className="columns-1 gap-x-6 text-body-md min-[380px]:columns-2 lg:columns-3">
+                    {group.guests.map((g) => (
+                      <li key={g.id} className="break-inside-avoid py-0.5 wrap-anywhere">
+                        {g.name}
+                        {g.plusOne && <span className="text-ink-muted"> (plus-one)</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
         </div>
       )}
       <p>

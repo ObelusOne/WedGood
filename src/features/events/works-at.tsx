@@ -35,7 +35,7 @@ export function WorksAt({
   return (
     <section aria-labelledby={headingId} className="space-y-3" data-testid="works-at">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id={headingId} className="font-serif text-headline-sm">
+        <h2 id={headingId} className="text-title">
           Works at
         </h2>
         {canManage && events.length > 0 && (

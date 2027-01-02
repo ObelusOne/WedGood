@@ -1,0 +1,19 @@
+From: Alex Example <alex.example@example.test>
+To: forwarding@in.localhost.test
+Subject: Fwd: Harbour Hall brochure
+Date: Fri, 01 Jan 2027 10:00:00 +0000
+Message-ID: <sample-forwarded-brochure@example.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+A synthetic sample for pnpm mail:inbound (INTAKE-8). Made-up names at example domains.
+
+---------- Forwarded message ---------
+From: Harbour Hall Example <events@harbourhall.example>
+Date: Thu, 31 Dec 2026 at 09:12
+Subject: Harbour Hall brochure
+To: <alex.example@example.test>
+
+Thank you for asking about a June wedding.
+Dinner is $95 per guest, with a minimum of 80 guests.
+Service charge 20%, tax 8.25%.

@@ -8,6 +8,13 @@ import { ActionMenu, type ActionCommand } from "@/components/ui/action-menu";
 import { FilterBar, type FilterChip } from "@/components/ui/filter-bar";
 import { formatMinor } from "@/domain/money/money";
 import { TrayButton } from "@/components/ui/tray";
+import {
+  ADD_FROM_FILE_PARAM,
+  ADD_FROM_FILE_TITLE,
+  IntakeTray,
+  ToCheckCount,
+} from "@/features/intake/intake-entry";
+import { loadIntakeCounts } from "@/server/intake/queries";
 import { SearchSelect } from "@/components/ui/search-select";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
@@ -79,6 +86,8 @@ export async function CandidateDirectory({
   const path = `${base}/discover${kind ? `/${kind}s` : ""}`;
   const title = kind === "venue" ? "Venues" : kind === "vendor" ? "Vendors" : "Venues & vendors";
   const canManage = hasCapability(access, "vendors.manage");
+  // To check and "Add from a file or message" have the same access as documents (ADR-082).
+  const canAddFiles = hasCapability(access, "budget.manage");
   const [settings, saved, query, regions] = await Promise.all([
     loadWeddingSettings(access.wedding.id),
     loadCandidates(access.wedding.id),
@@ -299,15 +308,36 @@ export async function CandidateDirectory({
   const savedCount = `${all.length} saved`;
   // Bulk import is a page action (ADR-053); an empty list also offers it in its body.
   const importHref = `${base}/discover/import${kind ? `?kind=${kind}` : ""}`;
-  const pageActions: ActionCommand[] = [
-    { key: "import", label: "Import from a spreadsheet", href: importHref },
-    {
-      key: "template",
-      label: "Download the import template",
-      href: `${base}/discover/import/template`,
-      download: true,
-    },
-  ];
+  const pageActions: ActionCommand[] =
+    canManage && kind
+      ? [
+          { key: "import", label: "Import from a spreadsheet", href: importHref },
+          {
+            key: "template",
+            label: "Download the import template",
+            href: `${base}/discover/import/template`,
+            download: true,
+          },
+        ]
+      : [];
+  // To check (ADR-082): its count in the header line and its commands in the menu, so nothing
+  // new sits above the list's first rows (first-screen targets, docs/12-TESTING.md).
+  const waiting = canAddFiles ? (await loadIntakeCounts(access.wedding.id)).to_check : 0;
+  const intakeActions: ActionCommand[] = canAddFiles
+    ? [
+        {
+          key: "intake",
+          label: ADD_FROM_FILE_TITLE,
+          href: `${path}?${ADD_FROM_FILE_PARAM}=1`,
+        },
+        {
+          key: "to-check",
+          label: waiting > 0 ? `To check (${waiting})` : "To check",
+          href: `${base}/discover/to-check`,
+        },
+      ]
+    : [];
+  const menuGroups = [pageActions, intakeActions].filter((group) => group.length > 0);
   const picked = parseSideBySideIds(query.picked);
   const columns = candidateColumns(kind);
   const columnMenu = await chooseColumns(
@@ -324,7 +354,15 @@ export async function CandidateDirectory({
           {kind && <VendorsTabs base={base} active={kind === "venue" ? "venues" : "vendors"} />}
           <PageHeader
             title={title}
-            detail={all.length > 0 ? savedCount : undefined}
+            detail={
+              all.length > 0 || waiting > 0 ? (
+                <>
+                  {all.length > 0 && savedCount}
+                  {all.length > 0 && waiting > 0 && " · "}
+                  <ToCheckCount workspaceId={access.wedding.id} waiting={waiting} />
+                </>
+              ) : undefined
+            }
             inline
             action={
               canManage && (
@@ -379,14 +417,15 @@ export async function CandidateDirectory({
               )
             }
             menu={
-              canManage && kind ? (
-                <ActionMenu name={title} label={`${title} actions`} groups={[pageActions]} />
+              menuGroups.length > 0 ? (
+                <ActionMenu name={title} label={`${title} actions`} groups={menuGroups} />
               ) : undefined
             }
           />
         </>
       }
     >
+      {canAddFiles && <IntakeTray workspaceId={access.wedding.id} />}
       {adaptive && <ScreenHint drawn={screen} />}
       {all.length > 0 && (
         <FilterBar
@@ -654,10 +693,7 @@ export async function CandidateDirectory({
             {/* The heading's count line already says how many are saved, so the list heading is
                 spoken only, unless a filter narrows the list. */}
             <div className="flex flex-wrap items-center justify-between gap-3 empty:hidden">
-              <h2
-                id="results-heading"
-                className={filtered ? "font-serif text-headline-sm" : "sr-only"}
-              >
+              <h2 id="results-heading" className={filtered ? "text-title" : "sr-only"}>
                 {filtered ? "Matching" : `Saved ${kind ? `${kind}s` : "venues and vendors"}`}{" "}
                 <span className="text-body-md text-ink-muted" data-testid="result-count">
                   ({matches.length})

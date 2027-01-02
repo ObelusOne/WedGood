@@ -231,7 +231,7 @@ export function SearchSelect({
         <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
       </button>
       {open && (
-        <div className="absolute inset-x-0 top-full z-40 mt-1 overflow-hidden rounded-card border border-border-hairline bg-surface shadow-ambient-sm">
+        <div className="absolute inset-x-0 top-full z-40 mt-1 overflow-hidden rounded-card border border-border-hairline bg-surface shadow-ambient-md">
           <div className="flex items-center gap-2 border-b border-border-hairline px-3">
             <Search aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
             <input

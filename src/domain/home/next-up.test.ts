@@ -3,7 +3,7 @@ import type { AttentionItem } from "@/domain/attention/attention";
 import { parseDateOnly } from "@/domain/dates/date-only";
 import { buildJourney, permittedJourney, type JourneyInput } from "./journey";
 import { nextActions, type HomeFacts } from "./next-actions";
-import { chooseNextUp, rankNextUp, taskTarget, type NextUpInput } from "./next-up";
+import { chooseNextUp, leadsWithStep, rankNextUp, taskTarget, type NextUpInput } from "./next-up";
 
 const today = parseDateOnly("2027-01-20");
 
@@ -441,5 +441,40 @@ describe("Next up for tasks that are late, early or look done (RF-01C, RF-01D)",
       ],
     });
     expect(ranked.every((i) => i.tier >= 3)).toBe(true);
+  });
+});
+
+describe("leadsWithStep", () => {
+  const steps = permittedJourney(buildJourney(journeyInput), {
+    settings: true,
+    vendors: true,
+    guests: true,
+    budget: true,
+  });
+  const now = steps.find((s) => s.status === "now");
+
+  it("is true when Next up leads with the journey's current step", () => {
+    const nextUp = chooseNextUp({ ...empty, journey: steps });
+    expect(now?.action).toBeTruthy();
+    expect(nextUp.lead?.target).toBe(now?.action?.target);
+    expect(leadsWithStep(nextUp, steps)).toBe(true);
+  });
+
+  it("is false when something else leads, when nothing leads and with no current step", () => {
+    // Nothing owed in the journey, so its current step is the vendors, not the overdue deposit.
+    const calm = permittedJourney(
+      buildJourney({
+        ...journeyInput,
+        money: { currency: "USD", committedMinor: 1_000_000, paidMinor: 0, nextDue: null },
+      }),
+      { settings: true, vendors: true, guests: true, budget: true },
+    );
+    const calmNow = calm.find((s) => s.status === "now");
+    const nextUp = chooseNextUp({ ...empty, journey: calm, attention: [overduePayment] });
+    expect(calmNow?.action).toBeTruthy();
+    expect(nextUp.lead?.target).not.toBe(calmNow?.action?.target);
+    expect(leadsWithStep(nextUp, calm)).toBe(false);
+    expect(leadsWithStep({ lead: null }, steps)).toBe(false);
+    expect(leadsWithStep(nextUp, [])).toBe(false);
   });
 });

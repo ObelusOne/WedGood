@@ -1,0 +1,17 @@
+{
+  "outcome": "succeeded",
+  "type": "quote",
+  "record": "r3",
+  "textLayer": true,
+  "values": {
+    "options.0.lines.0.amountMinor": 8500,
+    "options.0.lines.0.quantity": 12,
+    "options.0.lines.1.amountMinor": 25000,
+    "options.0.lines.3.amountMinor": 12000
+  },
+  "missing": [
+    "tax",
+    "deposit",
+    "cancellation"
+  ]
+}

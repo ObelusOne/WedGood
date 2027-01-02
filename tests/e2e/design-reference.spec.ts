@@ -548,8 +548,12 @@ test("incoming feedback sits under Home and returns to the comment it came from"
   await page.getByRole("link", { name: "Shared choices and comments" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Shared with you" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Recent comments" })).toBeInViewport();
-  // It is one of Home's pages, so the chooser (phone) and breadcrumb (desktop) name Home.
-  await expect(page.getByText("Home pages")).toBeVisible();
+  // It sits under Home, which the menu shows as a plain link (ADR-080): the way up names Home.
+  await expect(
+    page
+      .getByRole("navigation", { name: "Breadcrumb" })
+      .getByRole("link", { name: "Back to Home" }),
+  ).toBeVisible();
   const first = page.locator(`#comment-${ids[11]}`);
   await expect(first).toContainText("Comment 12 on the linen");
   await expect(first.getByText("Mood board:")).toBeVisible();

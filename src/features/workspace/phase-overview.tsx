@@ -10,6 +10,8 @@ import { nextSteps, progress } from "@/domain/tasks/summary";
 import { moneyStanding } from "@/domain/budget/standing";
 import { paymentsDue } from "@/domain/ledger/payments-due";
 import { NextPayment, StandingFigures } from "@/features/budget/money-standing";
+import { CategoryBreakdown, ForecastBar, PaymentBar } from "@/features/budget/money-pictures";
+import { categoryBars, forecastPicture, paymentPicture } from "@/domain/budget/overview-charts";
 import { scheduledPayments, unconfirmedCancellationHref } from "@/features/ledger/view";
 import { toSummary } from "@/features/plan/mappers";
 import { PRESETS } from "@/domain/packages/catalog";
@@ -49,9 +51,12 @@ export async function PhaseOverview({
   const id = access.wedding.id;
   const base = `/app/${id}`;
   const pages = workspaceNavigation(access)[phase] ?? [];
-  // Guests' overview is its Dashboard tab, stats only (ADR-077, GC-7): its tools (Guest website,
-  // Seating, Meals) are in the sidebar and the phone chooser, not cards here.
-  const tools = phase === "guests" ? [] : pages;
+  // Only Plan's old overview keeps cards for its tools. Guests' overview is its Dashboard tab, stats
+  // only (ADR-077, GC-7); Money and Share open on these overviews, and the sidebar and the phone
+  // chooser already list their pages, so cards would repeat the menu (ADR-080).
+  const cards = phase === "plan" || phase === "vendors";
+  const nothing =
+    phase === "share" ? !hasCapability(access, "exports.create") : cards && pages.length === 0;
   const guestTabs = phase === "guests" && pages.some((page) => page.path === GUESTS_TAB_PATHS.list);
   const title = phase === "guests" ? "Dashboard" : planningPhases[phase].label;
 
@@ -71,12 +76,12 @@ export async function PhaseOverview({
       {phase === "share" && hasCapability(access, "exports.create") && (
         <ShareSummary id={id} base={base} />
       )}
-      {phase === "guests" ? null : tools.length > 0 ? (
+      {cards && pages.length > 0 && (
         <ul
           aria-label={`${planningPhases[phase].label} tools`}
           className="grid gap-3 sm:grid-cols-2"
         >
-          {tools.map((tool) => (
+          {pages.map((tool) => (
             <li key={tool.path} className="min-w-0">
               <Link
                 href={`${base}/${tool.path}`}
@@ -93,7 +98,8 @@ export async function PhaseOverview({
             </li>
           ))}
         </ul>
-      ) : (
+      )}
+      {nothing && (
         <CollectionEmpty
           kind="none"
           title="No tools for your role here"
@@ -120,9 +126,10 @@ async function ShareSummary({ id, base }: { id: string; base: string }) {
         freshness={freshness}
         headingId="share-recent"
         heading="Recent packages"
+        allHref={`${base}/plan/packages`}
       />
       <section aria-labelledby="share-recipients" className="space-y-2">
-        <h2 id="share-recipients" className="font-serif text-headline-sm">
+        <h2 id="share-recipients" className="text-title">
           Make a package for
         </h2>
         <ul className="divide-y divide-border-hairline" data-testid="share-recipients">
@@ -153,7 +160,7 @@ async function PlanSummary({ id, base, timezone }: { id: string; base: string; t
     <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
       <EventLinks id={id} base={base} />
       <section aria-labelledby="plan-progress" className="space-y-2">
-        <h2 id="plan-progress" className="font-serif text-headline-sm">
+        <h2 id="plan-progress" className="text-title">
           Checklist progress
         </h2>
         <p className="text-body-md text-ink-muted">
@@ -194,7 +201,7 @@ async function EventLinks({
   const canAddEvent = hasCapability(access, "guests.manage");
   return (
     <section aria-labelledby="phase-events" className="space-y-2">
-      <h2 id="phase-events" className="font-serif text-headline-sm">
+      <h2 id="phase-events" className="text-title">
         {handoff ? "Coordinator handoffs" : "Your events"}
       </h2>
       {events.length > 0 ? (
@@ -262,6 +269,10 @@ async function MoneySummary({ id, base }: { id: string; base: string }) {
     inputs.ledger.commitments.some((c) => c.status === "active" || c.status === "cancelled") ||
     summary.netPaidMinor > 0;
   const activeBookings = inputs.ledger.commitments.filter((c) => c.status === "active").length;
+  // Pictures of the same summary "Where you stand" prints (ADR-080 amendment, 2026-12-30).
+  const forecast = forecastPicture(summary);
+  const paying = paymentPicture(summary);
+  const categories = categoryBars(summary.categories);
 
   return (
     <>
@@ -274,7 +285,7 @@ async function MoneySummary({ id, base }: { id: string; base: string }) {
       {started ? (
         <section aria-labelledby="money-standing" className="space-y-3">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-            <h2 id="money-standing" className="font-serif text-headline-sm">
+            <h2 id="money-standing" className="text-title">
               Where you stand
             </h2>
             <Link
@@ -290,6 +301,17 @@ async function MoneySummary({ id, base }: { id: string; base: string }) {
               costs: `${base}/plan/budget#cats`,
               cancellations: unconfirmedCancellationHref(inputs.ledger, base) ?? undefined,
             }}
+            extra={
+              (forecast || paying) && (
+                <div
+                  className={`grid gap-x-8 gap-y-5 border-t border-border-hairline px-3 py-4 sm:px-4 ${forecast && paying ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""}`}
+                  data-testid="money-pictures"
+                >
+                  {forecast && <ForecastBar picture={forecast} money={money} />}
+                  {paying && <PaymentBar picture={paying} money={money} />}
+                </div>
+              )
+            }
           />
           {!due.next && activeBookings > 0 && (
             <p className="text-body-md text-ink-muted" data-testid="no-payments-due">
@@ -297,7 +319,16 @@ async function MoneySummary({ id, base }: { id: string; base: string }) {
             </p>
           )}
         </section>
-      ) : (
+      ) : null}
+      {started && categories.bars.length > 0 && (
+        <section aria-labelledby="money-categories-heading" className="space-y-3">
+          <h2 id="money-categories-heading" className="text-title">
+            Where it&rsquo;s going
+          </h2>
+          <CategoryBreakdown {...categories} money={money} costsHref={`${base}/plan/budget#cats`} />
+        </section>
+      )}
+      {!started && (
         <CollectionEmpty
           kind="none"
           headingLevel={2}

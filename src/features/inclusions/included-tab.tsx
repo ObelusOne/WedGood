@@ -15,6 +15,9 @@ import { formatMinor } from "@/domain/money/money";
 import { normalizeProposal } from "@/domain/proposals/normalize";
 import { minorToMajorInput } from "@/domain/wedding/settings";
 import type { ItemCheck, ItemSuggestion } from "@/domain/inclusions/shortfall";
+import type { GoodToKnowItem } from "@/domain/inclusions/good-to-know";
+import { AddFromFileForm } from "@/features/intake/add-from-file-form";
+import { FileSourceNote, GoodToKnowSection } from "./good-to-know-section";
 import { FindingActions, ItemForm, NeedForm, ReadWebsiteForm } from "./inclusion-forms";
 
 const TONES: Record<InclusionStatus, BadgeTone> = {
@@ -77,6 +80,8 @@ export function IncludedTab({
   itemChecks,
   suggestions,
   hasWebsite,
+  goodToKnow,
+  addFromFile,
 }: {
   workspaceId: string;
   candidateId: string;
@@ -101,6 +106,10 @@ export function IncludedTab({
   suggestions: readonly ItemSuggestion[];
   /** The record has a website to read. */
   hasWebsite: boolean;
+  /** Rules and limits that aren't about who provides a need (ADR-082 amendment). */
+  goodToKnow: readonly GoodToKnowItem[];
+  /** The member may add files (documents access): "Add from a file" beside the website reader. */
+  addFromFile: { uploadsAvailable: boolean } | null;
 }) {
   // Website findings wait in their own short list until the couple keeps or removes them.
   const toCheck = rows.filter((r) => r.status !== null && r.unconfirmed);
@@ -148,7 +157,7 @@ export function IncludedTab({
     <div className="space-y-5" data-testid="whats-included">
       {warnings.length > 0 && (
         <Card as="section" aria-labelledby="included-warnings" className="min-w-0 space-y-3">
-          <h2 id="included-warnings" className="font-serif text-headline-sm">
+          <h2 id="included-warnings" className="text-title">
             Worth a check
           </h2>
           <ul className="space-y-2">
@@ -164,11 +173,7 @@ export function IncludedTab({
       <Card as="section" aria-labelledby="included-heading" className="min-w-0 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="min-w-0 flex-1 basis-64 space-y-1">
-            <h2
-              id="included-heading"
-              tabIndex={-1}
-              className="scroll-mt-20 font-serif text-headline-sm"
-            >
+            <h2 id="included-heading" tabIndex={-1} className="scroll-mt-20 text-title">
               What&apos;s included
             </h2>
             {/* Coverage (offered or confirmed) is the same for every need, so it is said once here. */}
@@ -180,11 +185,33 @@ export function IncludedTab({
                   : `Covers ${plural(covered, "need", "needs")}, ${booked ? "confirmed by your booking" : "offered, not booked yet"}.`}
             </p>
           </div>
-          {canManage && hasWebsite && (
-            <div className="min-w-0 sm:max-w-80">
-              <ReadWebsiteForm workspaceId={workspaceId} candidateId={candidateId} />
+          {(canManage && hasWebsite) || (canManage && addFromFile) ? (
+            <div className="flex min-w-0 flex-wrap items-start gap-3 sm:max-w-md">
+              {canManage && addFromFile && (
+                <TrayButton
+                  label="Add from a file"
+                  ariaLabel={`Add from a file for ${name}`}
+                  title="Add from a file or message"
+                  description={`A brochure, menu or quote from ${name}. You check what it says, then come back here.`}
+                  variant="outline"
+                  size="sm"
+                  confirmDiscard
+                >
+                  <AddFromFileForm
+                    workspaceId={workspaceId}
+                    fixedRecord={{ id: candidateId, name }}
+                    uploadsAvailable={addFromFile.uploadsAvailable}
+                    reviewFrom="included"
+                  />
+                </TrayButton>
+              )}
+              {canManage && hasWebsite && (
+                <div className="min-w-0 sm:max-w-80">
+                  <ReadWebsiteForm workspaceId={workspaceId} candidateId={candidateId} />
+                </div>
+              )}
             </div>
-          )}
+          ) : null}
         </div>
 
         {(quote !== null || extras.count > 0) && (
@@ -341,7 +368,11 @@ export function IncludedTab({
                             {priceText(row.price, currency)}
                           </span>
                         )}
-                        {row.evidence && <WebsiteSource evidence={row.evidence} />}
+                        {row.sourceKind === "file" ? (
+                          <FileSourceNote title={row.fileTitle} evidence={row.evidence} />
+                        ) : (
+                          row.evidence && <WebsiteSource evidence={row.evidence} />
+                        )}
                       </div>
                     </div>
                     {(row.quantity !== null || row.note || row.quoteLines.length > 0) && (
@@ -512,10 +543,18 @@ export function IncludedTab({
         )}
       </Card>
 
+      <GoodToKnowSection
+        workspaceId={workspaceId}
+        candidateId={candidateId}
+        name={name}
+        items={goodToKnow}
+        canManage={canManage}
+      />
+
       {unset.length > 0 && (
         <Card as="section" aria-labelledby="unset-heading" className="min-w-0 space-y-3">
           <div className="space-y-1">
-            <h2 id="unset-heading" className="font-serif text-headline-sm">
+            <h2 id="unset-heading" className="text-title">
               Not set yet
             </h2>
             <p className="text-body-md text-ink-muted">

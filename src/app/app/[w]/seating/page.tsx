@@ -1,5 +1,6 @@
 import { chooseColumns } from "@/server/display/columns";
 import type { Metadata } from "next";
+import { withBack } from "@/domain/tasks/return-path";
 import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { Armchair, CalendarDays } from "lucide-react";
 import { type BadgeTone } from "@/components/ui/badge";
@@ -12,7 +13,8 @@ import type { ListView } from "@/domain/display/view";
 import { eventCountdown } from "@/domain/events/countdown";
 import { formatEventDate, formatEventDateShort } from "@/domain/events/event";
 import { buildSeatingPlan, snapshotState } from "@/domain/seating/plan";
-import { seatingProgress } from "@/domain/seating/progress";
+import { seatShares, seatingProgress } from "@/domain/seating/progress";
+import { SeatBar } from "@/features/seating/seat-bar";
 import { EventSummaryCard } from "@/features/events/event-summary-card";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadSeating, loadSeatingLayouts } from "@/server/seating/queries";
@@ -110,6 +112,9 @@ export default async function SeatingIndexPage({
   const query = await searchParams;
   const wid = access.wedding.id;
   const base = `/app/${wid}`;
+  // Opened from here, an event's pages keep Seating marked and their way back leads here (ADR-080).
+  const toEvent = (id: string, tool = "") =>
+    withBack(`${base}/plan/events/${id}${tool}`, "seating");
   if (!hasCapability(access, "seating.manage")) {
     return (
       <PageTemplate kind="reading" header={<PageHeader title="Seating" />}>
@@ -149,7 +154,9 @@ export default async function SeatingIndexPage({
         toSeat: plan.totals.unassignedAccepted,
         tables: data.tables.length,
       };
-      return { event, progress, counts };
+      // Every chair, counted apart: confirmed, tentative, declined and open (ADR-070).
+      const seats = seatShares(plan.totals, data.tables.length);
+      return { event, progress, counts, seats };
     }),
   );
   const today = todayInZone(access.wedding.timezone);
@@ -162,10 +169,10 @@ export default async function SeatingIndexPage({
             today,
             { tone: chart.progress.tone, label: chart.progress.label },
             {
-              href: `${base}/plan/events/${chart.event.id}/seating`,
+              href: toEvent(chart.event.id, "/seating"),
               label: "Open the seating plan",
             },
-            `${base}/plan/events/${chart.event.id}`,
+            toEvent(chart.event.id),
             chart.progress.summary,
             chart.counts,
           ),
@@ -177,8 +184,8 @@ export default async function SeatingIndexPage({
       event,
       today,
       { tone: "neutral", label: "Not started" },
-      { href: `${base}/plan/events/${event.id}/seating`, label: "Start a seating chart" },
-      `${base}/plan/events/${event.id}`,
+      { href: toEvent(event.id, "/seating"), label: "Start a seating chart" },
+      toEvent(event.id),
       null,
       null,
     ),
@@ -202,7 +209,7 @@ export default async function SeatingIndexPage({
     >
       {events.length > 0 && (
         <div className="flex justify-end">
-          <div className="relative">
+          <div className="relative ml-auto">
             <ViewMenu
               placement="auto"
               label="Seating view"
@@ -259,8 +266,7 @@ export default async function SeatingIndexPage({
         <ul className="grid gap-4 md:grid-cols-2" data-testid="seating-index">
           {charts.map((chart) => {
             if (!chart) return null;
-            const { event, progress } = chart;
-            const eventPath = `${base}/plan/events/${event.id}`;
+            const { event, progress, seats, counts } = chart;
             return (
               <EventSummaryCard
                 key={event.id}
@@ -268,12 +274,15 @@ export default async function SeatingIndexPage({
                 localDate={event.localDate}
                 today={today}
                 status={{ tone: progress.tone, label: progress.label }}
-                primary={{ href: `${eventPath}/seating`, label: "Open the seating plan" }}
-                links={[{ href: eventPath, label: "Event page" }]}
+                primary={{ href: toEvent(event.id, "/seating"), label: "Open the seating plan" }}
+                links={[{ href: toEvent(event.id), label: "Event page" }]}
               >
                 <p className="text-body-md" data-testid="seating-progress">
                   {progress.summary}
                 </p>
+                {seats && (
+                  <SeatBar parts={seats.parts} scale={seats.scale} toSeat={counts.toSeat} />
+                )}
               </EventSummaryCard>
             );
           })}
@@ -305,10 +314,10 @@ export default async function SeatingIndexPage({
                   today={today}
                   status={{ tone: "neutral", label: "Not started" }}
                   primary={{
-                    href: `${base}/plan/events/${event.id}/seating`,
+                    href: toEvent(event.id, "/seating"),
                     label: "Start a seating chart",
                   }}
-                  links={[{ href: `${base}/plan/events/${event.id}`, label: "Event page" }]}
+                  links={[{ href: toEvent(event.id), label: "Event page" }]}
                 />
               ))}
             </ul>

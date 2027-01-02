@@ -147,7 +147,8 @@ test("owner builds a plan: tables, capacity, queue, meals, finalize, stale after
     page
       .getByTestId("events-without-seating")
       .getByRole("link", { name: "Start a seating chart for Reception" }),
-  ).toHaveAttribute("href", chartPath);
+    // The way back leads to Seating (ADR-080).
+  ).toHaveAttribute("href", `${chartPath}?back=seating`);
   // The event's Seating tab offers to start one.
   await page.goto(chartPath);
   await expect(page.getByTestId("seating-empty")).toContainText("No seating chart for");
@@ -157,12 +158,19 @@ test("owner builds a plan: tables, capacity, queue, meals, finalize, stale after
   // A new chart has no tables yet, so the card asks for them first.
   await expect(page.getByTestId("seating-index")).toContainText("Add tables");
   await expect(page.getByTestId("seating-progress")).toContainText("No tables yet");
+  // No tables, no chairs to draw (ADR-080 amendment).
+  await expect(page.getByTestId("seat-bar")).toHaveCount(0);
 
   const chart = page.getByRole("link", { name: "Open the seating plan for Reception" });
-  await expect(chart).toHaveAttribute("href", chartPath);
+  await expect(chart).toHaveAttribute("href", `${chartPath}?back=seating`);
   await chart.click();
-  await expect(page).toHaveURL(chartPath);
+  await expect(page).toHaveURL(`${chartPath}?back=seating`);
   const breadcrumbs = page.getByRole("navigation", { name: "Breadcrumb" });
+  // Opened from Seating, the trail starts there and still names the event (ADR-080).
+  await expect(breadcrumbs.getByRole("link", { name: "Seating", exact: true })).toHaveAttribute(
+    "href",
+    `/app/${w}/seating`,
+  );
   await expect(breadcrumbs.getByRole("link", { name: "Reception", exact: true })).toHaveAttribute(
     "href",
     eventPath,
@@ -523,6 +531,22 @@ test("seating pages pass axe and do not overflow at 320 and 1280", async ({ page
         path: `test-results/screenshots/${width}/${name}.png`,
         fullPage: true,
       });
+      if (name === "seating-index") {
+        // Every chair counted apart (ADR-080 amendment): the one two-seat table's confirmed,
+        // tentative, declined and open chairs add up to its capacity.
+        const bar = page.getByTestId("seat-bar");
+        await expect(bar).toBeVisible();
+        const count = async (part: string) => {
+          const el = bar.getByTestId(`seats-${part}`);
+          return (await el.count()) === 0 ? 0 : Number((await el.innerText()).match(/\d+/)![0]);
+        };
+        const total =
+          (await count("confirmed")) +
+          (await count("tentative")) +
+          (await count("declined")) +
+          (await count("open"));
+        expect(total).toBe(2);
+      }
     }
 
     // The table, guest and room-item trays, open, at this width.

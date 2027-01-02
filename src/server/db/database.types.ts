@@ -5,7 +5,27 @@ export type Database = {
   
   "public": {
           Tables: {
-            "attention_dismissals": {
+            "ai_usage": {
+                  Row: {
+                    "estimated_cost_micros": number,"files": number,"usage_date": string,"wedding_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "estimated_cost_micros"?: number,"files"?: number,"usage_date": string,"wedding_id": string
+                  }
+                  Update: {
+                    "estimated_cost_micros"?: number,"files"?: number,"usage_date"?: string,"wedding_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_usage_wedding_id_fkey"
+      columns: ["wedding_id"]
+isOneToOne: false
+      referencedRelation: "weddings"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"attention_dismissals": {
                   Row: {
                     "dismissed_at": string,"dismissed_by": string | null,"fingerprint": string,"guest_data": boolean | null,"id": string,"kind": string,"subject_id": string,"wedding_id": string
                   }
@@ -137,6 +157,26 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"candidate_answers": {
+                  Row: {
+                    "answer": string | null,"candidate_id": string,"created_at": string,"id": string,"question": string,"status": string,"updated_at": string,"updated_by": string | null,"version": number,"wedding_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answer"?: string | null,"candidate_id": string,"created_at"?: string,"id"?: string,"question": string,"status": string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"wedding_id": string
+                  }
+                  Update: {
+                    "answer"?: string | null,"candidate_id"?: string,"created_at"?: string,"id"?: string,"question"?: string,"status"?: string,"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"wedding_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "candidate_answers_wedding_id_candidate_id_fkey"
+      columns: ["wedding_id","candidate_id"]
+isOneToOne: false
+      referencedRelation: "candidates"
+      referencedColumns: ["wedding_id","id"]
+    }
+                  ]
                 },"candidate_available_dates": {
                   Row: {
                     "available_on": string,"candidate_id": string,"created_at": string,"created_by": string | null,"wedding_id": string
@@ -154,6 +194,32 @@ isOneToOne: true
       columns: ["wedding_id","candidate_id"]
 isOneToOne: false
       referencedRelation: "candidates"
+      referencedColumns: ["wedding_id","id"]
+    }
+                  ]
+                },"candidate_good_to_know": {
+                  Row: {
+                    "body": string,"candidate_id": string,"created_at": string,"created_by": string | null,"document_id": string | null,"evidence": string | null,"id": string,"position": number,"source": string,"updated_at": string,"version": number,"wedding_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"candidate_id": string,"created_at"?: string,"created_by"?: string | null,"document_id"?: string | null,"evidence"?: string | null,"id"?: string,"position": number,"source"?: string,"updated_at"?: string,"version"?: number,"wedding_id": string
+                  }
+                  Update: {
+                    "body"?: string,"candidate_id"?: string,"created_at"?: string,"created_by"?: string | null,"document_id"?: string | null,"evidence"?: string | null,"id"?: string,"position"?: number,"source"?: string,"updated_at"?: string,"version"?: number,"wedding_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "candidate_good_to_know_wedding_id_candidate_id_fkey"
+      columns: ["wedding_id","candidate_id"]
+isOneToOne: false
+      referencedRelation: "candidates"
+      referencedColumns: ["wedding_id","id"]
+    },{
+      foreignKeyName: "candidate_good_to_know_wedding_id_document_id_fkey"
+      columns: ["wedding_id","document_id"]
+isOneToOne: false
+      referencedRelation: "documents"
       referencedColumns: ["wedding_id","id"]
     }
                   ]
@@ -179,17 +245,23 @@ isOneToOne: false
                   ]
                 },"candidate_inclusions": {
                   Row: {
-                    "candidate_id": string,"confirmed": boolean,"created_at": string,"created_by": string | null,"evidence": string | null,"id": string,"need": string,"note": string | null,"quantity": number | null,"source": string,"status": string,"updated_at": string,"version": number,"wedding_id": string
+                    "candidate_id": string,"confirmed": boolean,"created_at": string,"created_by": string | null,"document_id": string | null,"evidence": string | null,"id": string,"need": string,"note": string | null,"quantity": number | null,"source": string,"status": string,"updated_at": string,"version": number,"wedding_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "candidate_id": string,"confirmed"?: boolean,"created_at"?: string,"created_by"?: string | null,"evidence"?: string | null,"id"?: string,"need": string,"note"?: string | null,"quantity"?: number | null,"source"?: string,"status": string,"updated_at"?: string,"version"?: number,"wedding_id": string
+                    "candidate_id": string,"confirmed"?: boolean,"created_at"?: string,"created_by"?: string | null,"document_id"?: string | null,"evidence"?: string | null,"id"?: string,"need": string,"note"?: string | null,"quantity"?: number | null,"source"?: string,"status": string,"updated_at"?: string,"version"?: number,"wedding_id": string
                   }
                   Update: {
-                    "candidate_id"?: string,"confirmed"?: boolean,"created_at"?: string,"created_by"?: string | null,"evidence"?: string | null,"id"?: string,"need"?: string,"note"?: string | null,"quantity"?: number | null,"source"?: string,"status"?: string,"updated_at"?: string,"version"?: number,"wedding_id"?: string
+                    "candidate_id"?: string,"confirmed"?: boolean,"created_at"?: string,"created_by"?: string | null,"document_id"?: string | null,"evidence"?: string | null,"id"?: string,"need"?: string,"note"?: string | null,"quantity"?: number | null,"source"?: string,"status"?: string,"updated_at"?: string,"version"?: number,"wedding_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "candidate_inclusions_document_fk"
+      columns: ["wedding_id","document_id"]
+isOneToOne: false
+      referencedRelation: "documents"
+      referencedColumns: ["wedding_id","id"]
+    },{
       foreignKeyName: "candidate_inclusions_wedding_id_candidate_id_fkey"
       columns: ["wedding_id","candidate_id"]
 isOneToOne: false
@@ -539,6 +611,26 @@ isOneToOne: false
       referencedColumns: ["wedding_id","id"]
     }
                   ]
+                },"document_texts": {
+                  Row: {
+                    "body": string,"cells": Json | null,"created_at": string,"document_id": string,"id": string,"image_only": boolean,"kind": string,"label": string,"position": number,"reader": string,"reader_version": string,"source_checksum": string,"truncated": boolean,"wedding_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"cells"?: Json | null,"created_at"?: string,"document_id": string,"id"?: string,"image_only"?: boolean,"kind": string,"label": string,"position": number,"reader": string,"reader_version": string,"source_checksum": string,"truncated"?: boolean,"wedding_id": string
+                  }
+                  Update: {
+                    "body"?: string,"cells"?: Json | null,"created_at"?: string,"document_id"?: string,"id"?: string,"image_only"?: boolean,"kind"?: string,"label"?: string,"position"?: number,"reader"?: string,"reader_version"?: string,"source_checksum"?: string,"truncated"?: boolean,"wedding_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "document_texts_wedding_id_document_id_fkey"
+      columns: ["wedding_id","document_id"]
+isOneToOne: false
+      referencedRelation: "documents"
+      referencedColumns: ["wedding_id","id"]
+    }
+                  ]
                 },"documents": {
                   Row: {
                     "archived_at": string | null,"bytes": number,"checksum": string | null,"created_at": string,"id": string,"kind": string,"mime": string,"original_name": string | null,"reject_reason": string | null,"scan_status": string,"storage_key": string,"title": string,"updated_at": string,"uploaded_by": string | null,"version": number,"wedding_id": string
@@ -661,6 +753,32 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "weddings"
       referencedColumns: ["id"]
+    }
+                  ]
+                },"extraction_runs": {
+                  Row: {
+                    "answer": Json | null,"cache_read_tokens": number,"cache_write_tokens": number,"checksum": string,"created_by": string | null,"cut": boolean,"document_id": string,"effort": string,"estimated_cost_micros": number | null,"evidence": Json | null,"fallback_used": boolean,"finished_at": string | null,"id": string,"input_tokens": number,"intake_item_id": string,"message": string | null,"model": string,"ms": number | null,"outcome": string | null,"output_tokens": number,"parts_sent": number | null,"prompt_version": string,"provider": string,"reader": string | null,"reader_version": string | null,"reason": string | null,"record_ids": (string)[],"schema_version": string,"started_at": string,"status": string,"validation_errors": Json | null,"wedding_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answer"?: Json | null,"cache_read_tokens"?: number,"cache_write_tokens"?: number,"checksum": string,"created_by"?: string | null,"cut"?: boolean,"document_id": string,"effort": string,"estimated_cost_micros"?: number | null,"evidence"?: Json | null,"fallback_used"?: boolean,"finished_at"?: string | null,"id"?: string,"input_tokens"?: number,"intake_item_id": string,"message"?: string | null,"model": string,"ms"?: number | null,"outcome"?: string | null,"output_tokens"?: number,"parts_sent"?: number | null,"prompt_version": string,"provider": string,"reader"?: string | null,"reader_version"?: string | null,"reason"?: string | null,"record_ids"?: (string)[],"schema_version": string,"started_at"?: string,"status"?: string,"validation_errors"?: Json | null,"wedding_id": string
+                  }
+                  Update: {
+                    "answer"?: Json | null,"cache_read_tokens"?: number,"cache_write_tokens"?: number,"checksum"?: string,"created_by"?: string | null,"cut"?: boolean,"document_id"?: string,"effort"?: string,"estimated_cost_micros"?: number | null,"evidence"?: Json | null,"fallback_used"?: boolean,"finished_at"?: string | null,"id"?: string,"input_tokens"?: number,"intake_item_id"?: string,"message"?: string | null,"model"?: string,"ms"?: number | null,"outcome"?: string | null,"output_tokens"?: number,"parts_sent"?: number | null,"prompt_version"?: string,"provider"?: string,"reader"?: string | null,"reader_version"?: string | null,"reason"?: string | null,"record_ids"?: (string)[],"schema_version"?: string,"started_at"?: string,"status"?: string,"validation_errors"?: Json | null,"wedding_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "extraction_runs_wedding_id_document_id_fkey"
+      columns: ["wedding_id","document_id"]
+isOneToOne: false
+      referencedRelation: "documents"
+      referencedColumns: ["wedding_id","id"]
+    },{
+      foreignKeyName: "extraction_runs_wedding_id_intake_item_id_fkey"
+      columns: ["wedding_id","intake_item_id"]
+isOneToOne: false
+      referencedRelation: "intake_items"
+      referencedColumns: ["wedding_id","id"]
     }
                   ]
                 },"guest_checkins": {
@@ -852,6 +970,110 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"inbound_mail_addresses": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"id": string,"local_part": string,"replaced_at": string | null,"wedding_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"local_part": string,"replaced_at"?: string | null,"wedding_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"local_part"?: string,"replaced_at"?: string | null,"wedding_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "inbound_mail_addresses_wedding_id_fkey"
+      columns: ["wedding_id"]
+isOneToOne: false
+      referencedRelation: "weddings"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"inbound_mail_messages": {
+                  Row: {
+                    "actor_id": string | null,"address_id": string,"created_at": string,"finished_at": string | null,"id": string,"items": number,"message_key": string,"skipped": NonNullable<Json>,"status": string,"wedding_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id"?: string | null,"address_id": string,"created_at"?: string,"finished_at"?: string | null,"id"?: string,"items"?: number,"message_key": string,"skipped"?: NonNullable<Json>,"status"?: string,"wedding_id": string
+                  }
+                  Update: {
+                    "actor_id"?: string | null,"address_id"?: string,"created_at"?: string,"finished_at"?: string | null,"id"?: string,"items"?: number,"message_key"?: string,"skipped"?: NonNullable<Json>,"status"?: string,"wedding_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "inbound_mail_messages_wedding_id_address_id_fkey"
+      columns: ["wedding_id","address_id"]
+isOneToOne: false
+      referencedRelation: "inbound_mail_addresses"
+      referencedColumns: ["wedding_id","id"]
+    },{
+      foreignKeyName: "inbound_mail_messages_wedding_id_fkey"
+      columns: ["wedding_id"]
+isOneToOne: false
+      referencedRelation: "weddings"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"inbound_mail_refusals": {
+                  Row: {
+                    "count": number,"day": string,"reason": string,"wedding_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "count"?: number,"day": string,"reason": string,"wedding_id"?: string | null
+                  }
+                  Update: {
+                    "count"?: number,"day"?: string,"reason"?: string,"wedding_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "inbound_mail_refusals_wedding_id_fkey"
+      columns: ["wedding_id"]
+isOneToOne: false
+      referencedRelation: "weddings"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"intake_items": {
+                  Row: {
+                    "applied": Json | null,"candidate_id": string | null,"created_at": string,"created_by": string | null,"document_id": string,"document_type": string | null,"id": string,"inbound_message_id": string | null,"new_record_kind": string | null,"sender": string | null,"source": string,"status": string,"status_changed_at": string | null,"subject": string | null,"updated_at": string,"version": number,"wedding_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "applied"?: Json | null,"candidate_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"document_id": string,"document_type"?: string | null,"id"?: string,"inbound_message_id"?: string | null,"new_record_kind"?: string | null,"sender"?: string | null,"source": string,"status"?: string,"status_changed_at"?: string | null,"subject"?: string | null,"updated_at"?: string,"version"?: number,"wedding_id": string
+                  }
+                  Update: {
+                    "applied"?: Json | null,"candidate_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"document_id"?: string,"document_type"?: string | null,"id"?: string,"inbound_message_id"?: string | null,"new_record_kind"?: string | null,"sender"?: string | null,"source"?: string,"status"?: string,"status_changed_at"?: string | null,"subject"?: string | null,"updated_at"?: string,"version"?: number,"wedding_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "intake_items_inbound_message_fk"
+      columns: ["wedding_id","inbound_message_id"]
+isOneToOne: false
+      referencedRelation: "inbound_mail_messages"
+      referencedColumns: ["wedding_id","id"]
+    },{
+      foreignKeyName: "intake_items_wedding_id_candidate_id_fkey"
+      columns: ["wedding_id","candidate_id"]
+isOneToOne: false
+      referencedRelation: "candidates"
+      referencedColumns: ["wedding_id","id"]
+    },{
+      foreignKeyName: "intake_items_wedding_id_document_id_fkey"
+      columns: ["wedding_id","document_id"]
+isOneToOne: false
+      referencedRelation: "documents"
+      referencedColumns: ["wedding_id","id"]
+    },{
+      foreignKeyName: "intake_items_wedding_id_fkey"
+      columns: ["wedding_id"]
+isOneToOne: false
+      referencedRelation: "weddings"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"invitation_members": {
                   Row: {
@@ -1607,6 +1829,26 @@ isOneToOne: false
       referencedColumns: ["wedding_id","id"]
     }
                   ]
+                },"share_holds": {
+                  Row: {
+                    "body": string | null,"claimed_at": string | null,"created_at": string,"expires_at": string,"files": NonNullable<Json>,"files_removed_at": string | null,"finished_at": string | null,"id": string,"items": number | null,"skipped": NonNullable<Json>,"title": string | null,"user_id": string,"wedding_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"expires_at"?: string,"files"?: NonNullable<Json>,"files_removed_at"?: string | null,"finished_at"?: string | null,"id": string,"items"?: number | null,"skipped"?: NonNullable<Json>,"title"?: string | null,"user_id": string,"wedding_id"?: string | null
+                  }
+                  Update: {
+                    "body"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"expires_at"?: string,"files"?: NonNullable<Json>,"files_removed_at"?: string | null,"finished_at"?: string | null,"id"?: string,"items"?: number | null,"skipped"?: NonNullable<Json>,"title"?: string | null,"user_id"?: string,"wedding_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "share_holds_wedding_id_fkey"
+      columns: ["wedding_id"]
+isOneToOne: false
+      referencedRelation: "weddings"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"shuttle_assignments": {
                   Row: {
                     "assigned_at": string,"direction": string,"event_id": string,"guest_id": string,"id": string,"run_id": string,"wedding_id": string
@@ -1855,6 +2097,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"wedding_reading": {
+                  Row: {
+                    "changed_at": string,"changed_by": string | null,"enabled": boolean,"version": number,"wedding_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "changed_at"?: string,"changed_by"?: string | null,"enabled"?: boolean,"version"?: number,"wedding_id": string
+                  }
+                  Update: {
+                    "changed_at"?: string,"changed_by"?: string | null,"enabled"?: boolean,"version"?: number,"wedding_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "wedding_reading_wedding_id_fkey"
+      columns: ["wedding_id"]
+isOneToOne: true
+      referencedRelation: "weddings"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"wedding_sites": {
                   Row: {
                     "created_at": string,"created_by": string | null,"draft": NonNullable<Json>,"draft_rev": number,"id": string,"photos": NonNullable<Json>,"published": Json | null,"published_at": string | null,"published_draft_rev": number | null,"slug": string | null,"updated_at": string,"version": number,"wedding_id": string
@@ -1907,6 +2169,9 @@ isOneToOne: true
 "add_event_guests":
 { Args: { "p_events": (string)[],"p_guests": (string)[],"p_wedding": string }; Returns: Json
                            },
+"add_good_to_know":
+{ Args: { "p_body": string,"p_candidate": string,"p_wedding": string }; Returns: string
+                           },
 "add_guest_side":
 { Args: { "p_name": string,"p_wedding": string }; Returns: string
                            },
@@ -1942,6 +2207,9 @@ isOneToOne: true
                            },
 "amend_commitment":
 { Args: { "p_allocations": Json,"p_amount_minor": number,"p_commitment": string,"p_confirmed": boolean,"p_expected_version": number,"p_idempotency_key"?: string,"p_installments": Json,"p_signed_on"?: string,"p_title": string,"p_wedding": string }; Returns: string
+                           },
+"apply_intake_review":
+{ Args: { "p_expected_item_version": number,"p_expected_record_version"?: number,"p_idempotency_key": string,"p_item": string,"p_review": Json,"p_wedding": string }; Returns: Json
                            },
 "apply_seating_suggestion":
 { Args: { "p_expected_revision": number,"p_layout": string,"p_placements": Json,"p_wedding": string }; Returns: number
@@ -1982,8 +2250,14 @@ isOneToOne: true
 "assign_shuttle_guests":
 { Args: { "p_guests": (string)[],"p_run": string,"p_wedding": string }; Returns: number
                            },
+"begin_extraction_run":
+{ Args: { "p_daily_limit_micros": number,"p_effort": string,"p_files_per_wedding_day": number,"p_item": string,"p_model": string,"p_prompt_version": string,"p_provider": string,"p_record_ids": (string)[],"p_schema_version": string,"p_user": string,"p_wedding": string }; Returns: Json
+                           },
 "begin_guest_message_send":
 { Args: { "p_expected_version": number,"p_link_hash"?: string,"p_message": string,"p_wedding": string }; Returns: Json
+                           },
+"begin_inbound_mail":
+{ Args: { "p_local_part": string,"p_message_key": string,"p_sender_email": string }; Returns: Json
                            },
 "begin_invitation_sends":
 { Args: { "p_idempotency_key": string,"p_items": Json,"p_wedding": string }; Returns: Json
@@ -2014,6 +2288,9 @@ isOneToOne: true
 "choose_candidate":
 { Args: { "p_add_task"?: boolean,"p_candidate": string,"p_events"?: (string)[],"p_expected_version": number,"p_pass"?: (string)[],"p_replace"?: boolean,"p_wedding": string }; Returns: Json
                            },
+"claim_share_hold":
+{ Args: { "p_hold": string,"p_wedding": string }; Returns: string
+                           },
 "commit_guest_import":
 { Args: { "p_idempotency_key": string,"p_rows": Json,"p_wedding": string }; Returns: string
                            },
@@ -2025,6 +2302,9 @@ isOneToOne: true
                            },
 "complete_document":
 { Args: { "p_bytes": number,"p_checksum": string,"p_document": string }; Returns: undefined
+                           },
+"count_inbound_refusal":
+{ Args: { "p_local_part": string,"p_reason": string }; Returns: undefined
                            },
 "create_budget_category":
 { Args: { "p_allocation_minor"?: number,"p_idempotency_key"?: string,"p_name": string,"p_wedding": string }; Returns: string
@@ -2072,6 +2352,15 @@ isOneToOne: true
                            },
 "create_household_with_guests":
 { Args: { "p_address": string,"p_guests": Json,"p_idempotency_key": string,"p_name": string,"p_notes": string,"p_wedding": string }; Returns: string
+                           },
+"create_intake_file_intent":
+{ Args: { "p_bytes": number,"p_idempotency_key": string,"p_mime": string,"p_original_name"?: string,"p_title": string,"p_wedding": string }; Returns: string
+                           },
+"create_intake_item":
+{ Args: { "p_candidate"?: string,"p_document": string,"p_idempotency_key": string,"p_new_record_kind"?: string,"p_sender"?: string,"p_source": string,"p_subject"?: string,"p_wedding": string }; Returns: string
+                           },
+"create_intake_text_intent":
+{ Args: { "p_bytes": number,"p_idempotency_key": string,"p_title": string,"p_wedding": string }; Returns: string
                            },
 "create_invitations":
 { Args: { "p_deadline"?: string,"p_event_id": string,"p_expires_at": string,"p_groups": Json,"p_idempotency_key": string,"p_plus_one_quota": number,"p_token_hashes": (string)[],"p_wedding": string }; Returns: {
@@ -2148,8 +2437,14 @@ isOneToOne: true
 "finalize_seating_layout":
 { Args: { "p_expected_revision": number,"p_layout": string,"p_wedding": string }; Returns: undefined
                            },
+"finish_extraction_run":
+{ Args: { "p_result": Json,"p_run": string }; Returns: boolean
+                           },
 "finish_guest_message_send":
 { Args: { "p_error"?: string,"p_message": string,"p_outcome": string,"p_provider"?: string,"p_receipt"?: string,"p_version": number,"p_wedding": string }; Returns: number
+                           },
+"finish_inbound_mail":
+{ Args: { "p_candidate"?: string,"p_documents": (string)[],"p_message": string,"p_sender"?: string,"p_skipped"?: Json,"p_subject"?: string }; Returns: Json
                            },
 "generate_checklist":
 { Args: { "p_items": Json,"p_wedding": string }; Returns: number
@@ -2157,8 +2452,14 @@ isOneToOne: true
 "handle_attention_item":
 { Args: { "p_item": string,"p_wedding": string }; Returns: undefined
                            },
+"hold_share":
+{ Args: { "p_body": string,"p_files": Json,"p_id": string,"p_skipped": Json,"p_title": string,"p_user": string }; Returns: string
+                           },
 "import_candidates":
 { Args: { "p_idempotency_key": string,"p_request_hash": string,"p_rows": Json,"p_wedding": string }; Returns: Json
+                           },
+"inbound_document_intent":
+{ Args: { "p_bytes": number,"p_idempotency_key": string,"p_message": string,"p_mime": string,"p_original_name"?: string,"p_title": string }; Returns: string
                            },
 "link_document":
 { Args: { "p_document": string,"p_target": string,"p_target_type": string,"p_wedding": string }; Returns: undefined
@@ -2273,6 +2574,9 @@ isOneToOne: true
 "remove_event_guest":
 { Args: { "p_event": string,"p_invitation_version": number,"p_member": string,"p_wedding": string }; Returns: undefined
                            },
+"remove_good_to_know":
+{ Args: { "p_expected_version": number,"p_item": string,"p_wedding": string }; Returns: undefined
+                           },
 "remove_guest_side":
 { Args: { "p_expected_guests": number,"p_side": string,"p_version": number,"p_wedding": string }; Returns: number
                            },
@@ -2305,6 +2609,9 @@ isOneToOne: true
                            },
 "rename_region":
 { Args: { "p_expected_version": number,"p_id": string,"p_name": string,"p_wedding": string }; Returns: number
+                           },
+"replace_inbound_address":
+{ Args: { "p_current"?: string,"p_wedding": string }; Returns: string
                            },
 "reprice_comparison":
 { Args: { "p_comparison": string,"p_guest_count": number,"p_idempotency_key": string,"p_wedding": string }; Returns: string
@@ -2345,11 +2652,20 @@ isOneToOne: true
 "rsvp_view":
 { Args: { "p_client": string,"p_token_hash": string }; Returns: Json
                            },
+"save_candidate_answers":
+{ Args: { "p_answers": Json,"p_candidate": string,"p_wedding": string }; Returns: Json
+                           },
 "save_candidate_details":
 { Args: { "p_address_original"?: string,"p_address_review_reason"?: string,"p_address_source"?: string,"p_address_source_url"?: string,"p_admin2_name"?: string,"p_airport_minutes"?: number,"p_availability"?: string,"p_candidate": string,"p_category": string,"p_ceremony_capacity"?: number,"p_contact_email"?: string,"p_contact_name"?: string,"p_contact_website"?: string,"p_country_code"?: string,"p_expected_version": number,"p_general_email"?: string,"p_locality_name"?: string,"p_locality_place_id"?: string,"p_location"?: string,"p_max_guests"?: number,"p_name": string,"p_notes"?: string,"p_postal_code"?: string,"p_price_basis"?: string,"p_price_minor"?: number,"p_pricing_display"?: string,"p_region_id"?: string,"p_seated_capacity"?: number,"p_set_venue_category"?: boolean,"p_source_checked_on"?: string,"p_source_url"?: string,"p_street_address"?: string,"p_subdivision_code"?: string,"p_venue_category"?: string,"p_wedding": string }; Returns: number
                            },
 "save_candidate_inclusion":
 { Args: { "p_candidate": string,"p_expected_version": number,"p_line_description"?: string,"p_need": string,"p_note"?: string,"p_price_minor"?: number,"p_price_mode"?: string,"p_price_quantity"?: number,"p_quantity"?: number,"p_quote_version"?: number,"p_set_price"?: boolean,"p_status": string,"p_wedding": string }; Returns: Json
+                           },
+"save_document_texts":
+{ Args: { "p_checksum": string,"p_document": string,"p_parts": Json,"p_reader": string,"p_reader_version": string }; Returns: number
+                           },
+"save_intake_review":
+{ Args: { "p_expected_item_version": number,"p_expected_record_version"?: number,"p_idempotency_key": string,"p_item": string,"p_review": Json,"p_wedding": string }; Returns: Json
                            },
 "save_rsvp_form_draft":
 { Args: { "p_draft": Json,"p_event_id": string,"p_expected_version": number,"p_wedding": string }; Returns: number
@@ -2405,6 +2721,9 @@ isOneToOne: true
 "set_guest_title":
 { Args: { "p_title": string,"p_wedding": string }; Returns: string
                            },
+"set_intake_status":
+{ Args: { "p_expected_version": number,"p_item": string,"p_status": string,"p_wedding": string }; Returns: number
+                           },
 "set_invitation_delivery":
 { Args: { "p_expected_version": number,"p_invitation_id": string,"p_shared": boolean,"p_wedding": string }; Returns: undefined
                            },
@@ -2422,6 +2741,9 @@ isOneToOne: true
                            },
 "set_proposal_status":
 { Args: { "p_expected_version": number,"p_proposal": string,"p_status": string,"p_wedding": string }; Returns: number
+                           },
+"set_reading_enabled":
+{ Args: { "p_enabled": boolean,"p_wedding": string }; Returns: boolean
                            },
 "set_share_guest_totals":
 { Args: { "p_enabled": boolean,"p_wedding": string }; Returns: boolean
@@ -2503,6 +2825,9 @@ isOneToOne: true
                            },
 "update_event":
 { Args: { "p_event": Json,"p_event_id": string,"p_expected_version": number,"p_wedding": string }; Returns: undefined
+                           },
+"update_good_to_know":
+{ Args: { "p_body": string,"p_expected_version": number,"p_item": string,"p_wedding": string }; Returns: number
                            },
 "update_guest":
 { Args: { "p_expected_version": number,"p_guest": Json,"p_guest_id": string,"p_household"?: string,"p_wedding": string }; Returns: undefined

@@ -136,7 +136,7 @@ function ShareGroup({
   const all = ticked === units.length;
   return (
     <fieldset className="min-w-0 space-y-2" aria-describedby={`${id}-hint`}>
-      <legend className="font-serif text-headline-sm text-ink">
+      <legend className="text-title text-ink">
         {title} <span className="text-body-md text-ink-muted">({units.length})</span>
       </legend>
       <p id={`${id}-hint`} className="text-body-md text-ink-muted">

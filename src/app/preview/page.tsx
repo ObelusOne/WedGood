@@ -97,7 +97,7 @@ export default function PreviewHomePage() {
                   key={label}
                   className="flex flex-wrap items-baseline justify-between gap-x-4 py-2"
                 >
-                  <dt className="text-label-md font-semibold text-ink-muted uppercase">{label}</dt>
+                  <dt className="text-label-md font-semibold text-ink-muted">{label}</dt>
                   <dd className="text-body-lg font-semibold text-ink tabular-nums">
                     {money(value)}
                   </dd>
@@ -133,7 +133,7 @@ export default function PreviewHomePage() {
             </li>
           </ul>
           <div className="space-y-2">
-            <h3 className="text-label-md font-semibold text-ink-muted uppercase">
+            <h3 className="text-label-md font-semibold text-ink-muted">
               Meals for accepted guests
             </h3>
             <ul className="divide-y divide-border-hairline">

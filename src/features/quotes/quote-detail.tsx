@@ -138,10 +138,7 @@ export function QuoteDetail({
       <header className="space-y-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3
-              id="quote-title"
-              className="min-w-0 font-serif text-headline-sm wrap-anywhere md:text-headline-md"
-            >
+            <h3 id="quote-title" className="min-w-0 text-title wrap-anywhere">
               {quote.title}
             </h3>
             {quote.status === "declined" && <Badge tone="neutral">Passed</Badge>}
@@ -224,10 +221,10 @@ export function QuoteDetail({
         aria-labelledby="quote-total-label"
         role="group"
       >
-        <p id="quote-total-label" className="text-label-md font-semibold text-ink-muted uppercase">
+        <p id="quote-total-label" className="text-label-md font-semibold text-ink-muted">
           {norm.complete && hasLines ? "Known total" : "Known so far"}
         </p>
-        <p className="font-serif text-headline-md leading-none" data-testid="known-total">
+        <p className="text-figure leading-none tabular-nums" data-testid="known-total">
           {formatMinor(norm.requiredKnownMinor, currency)}
           {!norm.complete && <span className="font-sans text-body-md text-ink-muted"> so far</span>}
         </p>

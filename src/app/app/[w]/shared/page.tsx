@@ -45,7 +45,7 @@ export default async function SharedPage({ params }: { params: Promise<{ w: stri
       }
     >
       <section aria-labelledby="recent-heading" className="space-y-3">
-        <h2 id="recent-heading" className="font-serif text-headline-sm">
+        <h2 id="recent-heading" className="text-title">
           Recent comments
         </h2>
         {recent.length === 0 ? (
@@ -84,7 +84,7 @@ export default async function SharedPage({ params }: { params: Promise<{ w: stri
       </section>
 
       <nav aria-labelledby="areas-heading" className="space-y-1">
-        <h2 id="areas-heading" className="font-serif text-headline-sm">
+        <h2 id="areas-heading" className="text-title">
           What you can see
         </h2>
         <ul className="text-body-md">

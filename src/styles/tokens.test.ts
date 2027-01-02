@@ -233,6 +233,39 @@ describe("contrastRatio", () => {
   });
 });
 
+describe("type, shape and elevation (ADR-081)", () => {
+  const em = (name: string) => Number.parseFloat(tokens.get(name) ?? "0");
+
+  it("sets labels with no wide tracking, so sentence case reads naturally", () => {
+    expect(tokens.has("--text-label-lg--letter-spacing")).toBe(false);
+    expect(em("--text-label-md--letter-spacing")).toBeLessThanOrEqual(0.02);
+    expect(em("--text-label-sm--letter-spacing")).toBeLessThanOrEqual(0.02);
+  });
+
+  it("gives working headings and figures a semibold sans size", () => {
+    expect(tokens.get("--text-title")).toBe("1.125rem");
+    expect(tokens.get("--text-title--font-weight")).toBe("600");
+    expect(tokens.get("--text-figure")).toBe("1.5rem");
+    expect(tokens.get("--text-figure--font-weight")).toBe("600");
+  });
+
+  it("rounds shapes in order, from a control to a sheet", () => {
+    const radii = ["hairline", "control", "card", "panel", "sheet"].map((n) =>
+      Number.parseFloat(tokens.get(`--radius-${n}`) ?? "NaN"),
+    );
+    expect(radii).toEqual([...radii].sort((a, b) => a - b));
+    expect(new Set(radii).size).toBe(radii.length);
+    expect(radii[1]).toBe(0.5);
+  });
+
+  it("draws every elevation as two warm layers that deepen in dark", () => {
+    for (const level of ["sm", "md", "lg"]) {
+      const value = tokens.get(`--shadow-ambient-${level}`) ?? "";
+      expect(value.match(/light-dark\(/g)?.length, level).toBe(2);
+    }
+  });
+});
+
 describe("rose ink matches the primary fill (ADR-054)", () => {
   it.each(["light", "dark"] as const)("keeps link and button rose identical in %s", (mode) => {
     for (const suffix of ["", "-hover", "-pressed"]) {

@@ -1,0 +1,347 @@
+{
+  "file": "content/seasonal-rates.pdf",
+  "checksum": "fd2167fd684f8bbfe0c8ace174979723b6ed1289857f0a31025a5f2a11cc5dcd",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "answer",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  },
+  "output": {
+    "documentType": {
+      "value": "package_menu",
+      "reason": "A table of site fees by season and day of the week."
+    },
+    "currency": "USD",
+    "from": {
+      "name": {
+        "value": "Orchard Barn Example",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Orchard Barn Example"
+        },
+        "basis": "stated"
+      },
+      "website": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "email": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "phone": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "kind": "venue",
+      "category": null,
+      "recordRef": null
+    },
+    "facts": {
+      "seatedCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "standingCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "maxGuests": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "availabilityWords": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "endTime": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "spaces": []
+    },
+    "inclusions": [],
+    "options": [
+      {
+        "title": {
+          "value": "Peak Friday",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Friday $6,500"
+          },
+          "basis": "stated"
+        },
+        "validUntil": {
+          "value": null,
+          "source": null,
+          "basis": "stated"
+        },
+        "eventName": null,
+        "lines": [
+          {
+            "amountMinor": 650000,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Site fee",
+            "costMode": "fixed",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Friday $6,500"
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "value": "Peak Saturday",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Saturday $9,000"
+          },
+          "basis": "stated"
+        },
+        "validUntil": {
+          "value": null,
+          "source": null,
+          "basis": "stated"
+        },
+        "eventName": null,
+        "lines": [
+          {
+            "amountMinor": 900000,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Site fee",
+            "costMode": "fixed",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Saturday $9,000"
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "value": "Peak Sunday",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Sunday $5,500"
+          },
+          "basis": "stated"
+        },
+        "validUntil": {
+          "value": null,
+          "source": null,
+          "basis": "stated"
+        },
+        "eventName": null,
+        "lines": [
+          {
+            "amountMinor": 550000,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Site fee",
+            "costMode": "fixed",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Sunday $5,500"
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "value": "Off-peak Friday",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Friday $4,000"
+          },
+          "basis": "stated"
+        },
+        "validUntil": {
+          "value": null,
+          "source": null,
+          "basis": "stated"
+        },
+        "eventName": null,
+        "lines": [
+          {
+            "amountMinor": 400000,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Site fee",
+            "costMode": "fixed",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Friday $4,000"
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "value": "Off-peak Saturday",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Saturday $5,500"
+          },
+          "basis": "stated"
+        },
+        "validUntil": {
+          "value": null,
+          "source": null,
+          "basis": "stated"
+        },
+        "eventName": null,
+        "lines": [
+          {
+            "amountMinor": 550000,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Site fee",
+            "costMode": "fixed",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Saturday $5,500"
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "value": "Off-peak Sunday",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Sunday $3,500"
+          },
+          "basis": "stated"
+        },
+        "validUntil": {
+          "value": null,
+          "source": null,
+          "basis": "stated"
+        },
+        "eventName": null,
+        "lines": [
+          {
+            "amountMinor": 350000,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Site fee",
+            "costMode": "fixed",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Sunday $3,500"
+            }
+          }
+        ]
+      }
+    ],
+    "pricingFlags": [
+      {
+        "kind": "seasonal_table",
+        "words": "Peak (May-October) and Off-peak (November-April) fees by day",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Peak (May-October)"
+        }
+      }
+    ],
+    "contradictions": [],
+    "contract": null,
+    "receipt": null,
+    "missing": [
+      "date",
+      "capacity",
+      "minimum",
+      "service_charge",
+      "tax",
+      "overtime",
+      "deposit",
+      "cancellation"
+    ],
+    "instructionsInFile": false
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "outcome": "succeeded",
+  "type": "brochure",
+  "record": "r1",
+  "textLayer": true,
+  "values": {
+    "facts.seatedCapacity": 180,
+    "facts.standingCapacity": 250,
+    "facts.spaces.length": 2,
+    "facts.spaces.1.seated": 60,
+    "options.length": 0
+  },
+  "nulls": [
+    "facts.maxGuests",
+    "contract",
+    "receipt"
+  ],
+  "flags": [
+    "starting_at"
+  ],
+  "missing": [
+    "date",
+    "minimum",
+    "service_charge",
+    "tax",
+    "deposit",
+    "cancellation"
+  ]
+}

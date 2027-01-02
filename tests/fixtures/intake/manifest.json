@@ -1,0 +1,128 @@
+[
+  {
+    "file": "brochure.pdf",
+    "declared": "application/pdf",
+    "purpose": "Two text pages: rate, service charge, capacity.",
+    "bytes": 1732
+  },
+  {
+    "file": "scanned.pdf",
+    "declared": "application/pdf",
+    "purpose": "One page that is only a picture.",
+    "bytes": 1450
+  },
+  {
+    "file": "mixed.pdf",
+    "declared": "application/pdf",
+    "purpose": "A text page, then a picture page.",
+    "bytes": 1952
+  },
+  {
+    "file": "encrypted.pdf",
+    "declared": "application/pdf",
+    "purpose": "Needs a password to open.",
+    "bytes": 990
+  },
+  {
+    "file": "corrupt.pdf",
+    "declared": "application/pdf",
+    "purpose": "A PDF signature followed by garbage.",
+    "bytes": 32
+  },
+  {
+    "file": "empty.pdf",
+    "declared": "application/pdf",
+    "purpose": "Zero bytes.",
+    "bytes": 0
+  },
+  {
+    "file": "script.pdf",
+    "declared": "application/pdf",
+    "purpose": "Contains a JavaScript action (refused by ADR-020).",
+    "bytes": 102
+  },
+  {
+    "file": "package-menu.docx",
+    "declared": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "purpose": "Paragraphs, a package table, a tab, a line break, hidden text and a tracked change.",
+    "bytes": 1324
+  },
+  {
+    "file": "macro.docx",
+    "declared": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "purpose": "A macro-enabled document renamed .docx.",
+    "bytes": 1079
+  },
+  {
+    "file": "password.docx",
+    "declared": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "purpose": "What Word saves with a password: an OLE container.",
+    "bytes": 22
+  },
+  {
+    "file": "zip-encrypted.docx",
+    "declared": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "purpose": "A zip whose entries carry the encryption flag.",
+    "bytes": 557
+  },
+  {
+    "file": "not-office.docx",
+    "declared": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "purpose": "A zip that is neither Word nor Excel.",
+    "bytes": 125
+  },
+  {
+    "file": "price-list.xlsx",
+    "declared": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "purpose": "Pricing with currency, percent and date styles, formulas, an inline string, a boolean; a hidden Notes sheet.",
+    "bytes": 2858
+  },
+  {
+    "file": "zip-bomb.xlsx",
+    "declared": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "purpose": "A 20 MB sheet of zeros that compresses to a few kilobytes.",
+    "bytes": 22547
+  },
+  {
+    "file": "lying-sizes.xlsx",
+    "declared": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "purpose": "A sheet that declares 100 bytes but inflates to more.",
+    "bytes": 2503
+  },
+  {
+    "file": "quote.csv",
+    "declared": "text/csv",
+    "purpose": "UTF-8 with a byte-order mark; a quoted comma, a formula-looking cell and an empty column.",
+    "bytes": 120
+  },
+  {
+    "file": "windows-1252.csv",
+    "declared": "application/vnd.ms-excel",
+    "purpose": "Excel on Windows: Windows-1252 bytes, semicolons.",
+    "bytes": 22
+  },
+  {
+    "file": "utf16.csv",
+    "declared": "text/csv",
+    "purpose": "Excel's Unicode text: UTF-16 with a byte-order mark, tab separated.",
+    "bytes": 66
+  },
+  {
+    "file": "message.txt",
+    "declared": "text/plain",
+    "purpose": "An email saved as text.",
+    "bytes": 148
+  },
+  {
+    "file": "binary.txt",
+    "declared": "text/plain",
+    "purpose": "Binary bytes named .txt.",
+    "bytes": 6
+  },
+  {
+    "file": "photo.png",
+    "declared": "image/png",
+    "purpose": "A photo: no text here, read by the model later.",
+    "bytes": 1691
+  }
+]

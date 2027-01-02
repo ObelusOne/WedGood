@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 import { execFileSync } from "node:child_process";
+import { E2E_INBOUND_DOMAIN, E2E_INBOUND_SECRET } from "./tests/e2e/inbound-mail";
 
 const PORT = 3200;
 
@@ -98,6 +99,17 @@ export default defineConfig({
       // UX-16 is off by default; the suite turns the guest email outbox on with the labelled
       // local sink, which reaches no one (production builds need the explicit allow).
       GUEST_EMAIL: "on",
+      // ADR-082: reading files uses the fixture provider (recorded answers for the committed
+      // samples; nothing is sent anywhere), never a real key, and a small per-wedding cap so the
+      // paused state can be reached. Each reading spec uses its own wedding.
+      AI_PROVIDER: "fixture",
+      AI_FILES_PER_WEDDING_DAY: "3",
+      AI_DEBUG: "",
+      ANTHROPIC_API_KEY: "",
+      // INTAKE-8: forwarding by email through the relay format, signed with a test-only value.
+      INBOUND_MAIL_PROVIDER: "relay",
+      INBOUND_MAIL_DOMAIN: E2E_INBOUND_DOMAIN,
+      INBOUND_MAIL_WEBHOOK_SECRET: E2E_INBOUND_SECRET,
       MAIL_PROVIDER: "dev-sink",
       MAIL_ALLOW_DEV_SINK: "true",
       // UX-17 is off by default; the suite turns guest shuttles on.

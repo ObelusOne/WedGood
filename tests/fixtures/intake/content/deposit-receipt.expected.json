@@ -1,0 +1,14 @@
+{
+  "outcome": "succeeded",
+  "type": "receipt",
+  "record": "r1",
+  "textLayer": true,
+  "values": {
+    "receipt.amountMinor": 250000,
+    "receipt.date": "2027-02-03",
+    "receipt.last4": "4242"
+  },
+  "nulls": [
+    "contract"
+  ]
+}

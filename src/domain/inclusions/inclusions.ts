@@ -18,9 +18,11 @@ export type InclusionRecord = {
   status: InclusionStatus;
   quantity: number | null;
   note: string | null;
-  /** The words a website finding rests on; never the couple's own note. */
+  /** The words a website finding, or a file's reading, rests on; never the couple's own note. */
   evidence: string | null;
-  source: "manual" | "website";
+  source: "manual" | "website" | "file";
+  /** The file a need was saved from, for members who may open documents; null otherwise. */
+  fileTitle?: string | null;
   confirmed: boolean;
   version: number;
 };
@@ -90,8 +92,12 @@ export type IncludedRow = {
   version: number;
   quantity: number | null;
   note: string | null;
-  /** What their website said, when the need was read from it. Kept after it is confirmed. */
+  /** What their website or a file said, when the need came from it. Kept after it is confirmed. */
   evidence: string | null;
+  /** Where the saved need came from: their website, a file's review, or typed (null). */
+  sourceKind: "website" | "file" | null;
+  /** The file's title, for a need saved from a file, when the member may open documents. */
+  fileTitle: string | null;
   /** Read from their website and not checked by the couple yet. */
   unconfirmed: boolean;
   /** Offered (not booked yet) or confirmed (booked). Null when the need isn't covered here. */
@@ -186,6 +192,8 @@ export function buildIncludedRows(input: {
       quantity: row?.quantity ?? null,
       note: row?.note ?? null,
       evidence: row?.evidence ?? null,
+      sourceKind: row?.source === "website" || row?.source === "file" ? row.source : null,
+      fileTitle: row?.source === "file" ? (row.fileTitle ?? null) : null,
       unconfirmed: row ? row.source === "website" && !row.confirmed : false,
       coverage: isCovering(status) ? coverage : null,
       price: needsPrice(status) ? priceOf(taggedNormalized) : null,

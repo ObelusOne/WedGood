@@ -1,0 +1,8 @@
+{
+  "outcome": "succeeded",
+  "type": "brochure",
+  "imageOnly": true,
+  "values": {
+    "facts.seatedCapacity": 140
+  }
+}

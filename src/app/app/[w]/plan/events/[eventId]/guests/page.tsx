@@ -65,7 +65,7 @@ export default async function EventGuestListPage({
 
   const responses = (
     <section aria-labelledby="who-heading" className="space-y-3">
-      <h2 id="who-heading" className="font-serif text-headline-sm">
+      <h2 id="who-heading" className="text-title">
         Responses
       </h2>
       {counts ? (
@@ -90,7 +90,7 @@ export default async function EventGuestListPage({
       {responses}
       <section aria-labelledby="roster-heading" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="roster-heading" className="font-serif text-headline-sm">
+          <h2 id="roster-heading" className="text-title">
             {event.name} guest list
           </h2>
           {masterCount > 0 && (

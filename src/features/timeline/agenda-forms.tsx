@@ -240,7 +240,7 @@ const quickIdle: QuickAddState = { status: "idle" };
 /** The same look as `TextField`'s input, for the inline quick-add row. */
 const inputClass = (invalid: boolean) =>
   cn(
-    "block min-h-12 w-full rounded-control border bg-surface-sunken px-4 py-2 text-body-md text-ink placeholder:text-ink-muted placeholder:italic",
+    "block min-h-12 w-full rounded-control border bg-surface-sunken px-4 py-2 text-body-md text-ink placeholder:text-ink-muted",
     "focus-visible:border-focus",
     invalid ? "border-danger" : "border-border-control",
   );

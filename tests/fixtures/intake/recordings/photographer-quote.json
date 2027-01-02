@@ -1,0 +1,226 @@
+{
+  "file": "content/photographer-quote.docx",
+  "checksum": "3922846386dd4c8498d5258dd33c95964a3bc7371123f49e1ba9a5c84d0c9ebc",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "answer",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  },
+  "output": {
+    "documentType": {
+      "value": "quote",
+      "reason": "A photographer's priced coverage with extras."
+    },
+    "currency": "USD",
+    "from": {
+      "name": {
+        "value": "Lens & Light Example",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Lens & Light Example"
+        },
+        "basis": "stated"
+      },
+      "website": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "email": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "phone": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "kind": "vendor",
+      "category": "photographer",
+      "recordRef": "r2"
+    },
+    "facts": {
+      "seatedCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "standingCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "maxGuests": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "availabilityWords": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "endTime": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "spaces": []
+    },
+    "inclusions": [],
+    "options": [
+      {
+        "title": {
+          "value": "Wedding photography quote",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Wedding photography quote"
+          },
+          "basis": "stated"
+        },
+        "validUntil": {
+          "value": null,
+          "source": null,
+          "basis": "stated"
+        },
+        "eventName": null,
+        "lines": [
+          {
+            "amountMinor": 420000,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": "photography",
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Full-day coverage (8 hours)",
+            "costMode": "fixed",
+            "source": {
+              "part": 2,
+              "cell": null,
+              "quote": "Full-day coverage (8 hours): $4,200"
+            }
+          },
+          {
+            "amountMinor": 60000,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": false,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Second photographer",
+            "costMode": "fixed",
+            "source": {
+              "part": 3,
+              "cell": null,
+              "quote": "Second photographer: $600"
+            }
+          },
+          {
+            "amountMinor": 35000,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": false,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Overtime, per extra hour",
+            "costMode": "quantity",
+            "source": {
+              "part": 4,
+              "cell": null,
+              "quote": "Overtime: $350 per extra hour"
+            }
+          },
+          {
+            "amountMinor": 70,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": false,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Travel, per mile beyond 30 miles",
+            "costMode": "quantity",
+            "source": {
+              "part": 5,
+              "cell": null,
+              "quote": "Travel: $0.70 per mile beyond 30 miles"
+            }
+          },
+          {
+            "amountMinor": null,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": 0,
+            "required": true,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Online gallery",
+            "costMode": "included",
+            "source": {
+              "part": 6,
+              "cell": null,
+              "quote": "Online gallery included"
+            }
+          }
+        ]
+      }
+    ],
+    "pricingFlags": [
+      {
+        "kind": "conditional",
+        "words": "Travel: $0.70 per mile beyond 30 miles",
+        "source": {
+          "part": 5,
+          "cell": null,
+          "quote": "Travel: $0.70 per mile beyond 30 miles"
+        }
+      }
+    ],
+    "contradictions": [],
+    "contract": null,
+    "receipt": null,
+    "missing": [
+      "date",
+      "tax",
+      "cancellation"
+    ],
+    "instructionsInFile": false
+  }
+}

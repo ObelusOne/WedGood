@@ -240,7 +240,8 @@ function AnchoredMenu({
             ? { top: place.top, left: place.left, maxHeight: place.maxHeight }
             : { top: 0, left: 0, visibility: "hidden" }
         }
-        className="fixed z-50 w-max max-w-[min(18rem,calc(100vw-1rem))] min-w-48 overflow-y-auto rounded-card border border-border-hairline bg-surface py-1 text-ink shadow-ambient-sm"
+        data-pop=""
+        className="fixed z-50 w-max max-w-[min(18rem,calc(100vw-1rem))] min-w-48 overflow-y-auto rounded-card border border-border-hairline bg-surface py-1 text-ink shadow-ambient-md"
       >
         {groups.map((group, i) => (
           <Fragment key={group[0]?.key ?? i}>
@@ -321,12 +322,12 @@ function ActionSheet({
         if (event.target === event.currentTarget) dismiss();
       }}
       className={cn(
-        "fixed inset-x-0 top-auto bottom-0 m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-card border border-border-hairline bg-surface p-0 pb-[env(safe-area-inset-bottom)] text-ink shadow-ambient-sm backdrop:bg-scrim",
-        "translate-y-full transition-transform duration-200 ease-out motion-reduce:transition-none data-[state=open]:translate-y-0",
+        "fixed inset-x-0 top-auto bottom-0 m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-sheet border border-border-hairline bg-surface p-0 pb-[env(safe-area-inset-bottom)] text-ink shadow-ambient-lg backdrop:bg-scrim",
+        "translate-y-full transition-transform duration-200 ease-standard motion-reduce:transition-none data-[state=open]:translate-y-0",
       )}
     >
       <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-2">
-        <h2 id={titleId} className="min-w-0 font-serif text-headline-sm wrap-anywhere">
+        <h2 id={titleId} className="min-w-0 text-title wrap-anywhere">
           {name}
         </h2>
         <button

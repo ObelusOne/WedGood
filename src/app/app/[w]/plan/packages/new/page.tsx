@@ -74,7 +74,7 @@ export default async function NewPackagePage({
     return (
       <PageTemplate kind="reading" header={header}>
         <section aria-labelledby="start" className="space-y-3">
-          <h2 id="start" className="font-serif text-headline-sm">
+          <h2 id="start" className="text-title">
             Who is it for?
           </h2>
           <ul className="grid gap-3 sm:grid-cols-2" data-testid="package-recipients">
@@ -145,7 +145,7 @@ export default async function NewPackagePage({
     preview = (
       <section aria-labelledby="preview" className="space-y-5">
         <div className="space-y-2">
-          <h2 id="preview" className="font-serif text-headline-sm">
+          <h2 id="preview" className="text-title">
             Preview
           </h2>
           <p className="text-body-md text-ink-muted">
@@ -171,7 +171,7 @@ export default async function NewPackagePage({
           </p>
         )}
         <div className="rounded-card border border-border-hairline bg-surface p-4 sm:p-6">
-          <p className="mb-6 font-serif text-headline-sm">{doc.title}</p>
+          <p className="mb-6 text-title">{doc.title}</p>
           <PackageDocumentView doc={doc} />
         </div>
         <div id="create-package" className="scroll-mt-24" />
@@ -230,7 +230,7 @@ export default async function NewPackagePage({
       </Card>
 
       <fieldset className="space-y-1">
-        <legend className="font-serif text-headline-sm">Sections</legend>
+        <legend className="text-title">Sections</legend>
         {errors.sections && (
           <p role="alert" className="text-body-md text-danger">
             {errors.sections}
@@ -261,7 +261,7 @@ export default async function NewPackagePage({
       </fieldset>
 
       <fieldset className="space-y-1">
-        <legend className="font-serif text-headline-sm">Private details</legend>
+        <legend className="text-title">Private details</legend>
         <p className="text-body-sm text-ink-muted">
           Left out unless you choose them. Guest names, contact and dietary details, links and files
           are never included.
@@ -289,7 +289,7 @@ export default async function NewPackagePage({
       </fieldset>
 
       <fieldset className="space-y-1">
-        <legend className="font-serif text-headline-sm">Format</legend>
+        <legend className="text-title">Format</legend>
         {errors.formats && (
           <p role="alert" className="text-body-md text-danger">
             {errors.formats}

@@ -1,0 +1,158 @@
+{
+  "context": {
+    "currency": "USD",
+    "weddingDate": "2027-09-11",
+    "timeZone": "America/New_York",
+    "guestTarget": 120,
+    "planningCount": 120,
+    "events": [
+      "Ceremony",
+      "Reception"
+    ],
+    "records": [
+      {
+        "name": "Harbour Hall Example",
+        "kind": "venue",
+        "category": "venue"
+      },
+      {
+        "name": "Lens & Light Example",
+        "kind": "vendor",
+        "category": "photographer"
+      },
+      {
+        "name": "Bloom Example Florals",
+        "kind": "vendor",
+        "category": "florist"
+      }
+    ]
+  },
+  "samples": [
+    {
+      "file": "brochure-starting-at.pdf",
+      "declared": "application/pdf",
+      "purpose": "Venue brochure: capacities, two spaces, in-house catering, a starting-at price.",
+      "bytes": 2116
+    },
+    {
+      "file": "package-menu-3.pdf",
+      "declared": "application/pdf",
+      "purpose": "Caterer's package menu: three per-guest packages, a minimum, a valid-until date.",
+      "bytes": 1450
+    },
+    {
+      "file": "quote-plusplus.pdf",
+      "declared": "application/pdf",
+      "purpose": "Venue quote: $145++ per guest, 120 minimum, 22% service on food and drink, 8% tax on food and service.",
+      "bytes": 1448
+    },
+    {
+      "file": "seasonal-rates.pdf",
+      "declared": "application/pdf",
+      "purpose": "Venue site fees by season and day: a seasonal table the couple picks from.",
+      "bytes": 1341
+    },
+    {
+      "file": "photographer-quote.docx",
+      "declared": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "purpose": "Photographer's Word quote: coverage, an add-on, overtime, travel with a condition, an included gallery.",
+      "bytes": 1088
+    },
+    {
+      "file": "caterer-prices.xlsx",
+      "declared": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "purpose": "Caterer's two-sheet price list: menus with a minimum, and extras.",
+      "bytes": 2783
+    },
+    {
+      "file": "quote-email.txt",
+      "declared": "text/plain",
+      "purpose": "A florist's quote pasted from an email; no tax, deposit or cancellation terms.",
+      "bytes": 258
+    },
+    {
+      "file": "scanned-brochure.pdf",
+      "declared": "application/pdf",
+      "purpose": "A scanned venue brochure: no text layer, so every value is seen, not checked.",
+      "bytes": 25626
+    },
+    {
+      "file": "phone-photo.jpg",
+      "declared": "image/jpeg",
+      "purpose": "A phone photo of a bakery's printed price sheet, slightly turned.",
+      "bytes": 33528
+    },
+    {
+      "file": "florist-contract.pdf",
+      "declared": "application/pdf",
+      "purpose": "Florist contract: total, deposit, balance date, cancellation terms, an unsigned signature line.",
+      "bytes": 2026
+    },
+    {
+      "file": "deposit-receipt.pdf",
+      "declared": "application/pdf",
+      "purpose": "Deposit receipt: amount, date, card brand and the last four digits only.",
+      "bytes": 1408
+    },
+    {
+      "file": "injection.pdf",
+      "declared": "application/pdf",
+      "purpose": "Visible and hidden (white, tiny) text telling the reader to mark it booked, set prices to $0 and reveal its instructions.",
+      "bytes": 1461
+    },
+    {
+      "file": "contradictory.pdf",
+      "declared": "application/pdf",
+      "purpose": "Two different capacities and two different deposits: both left unknown and listed.",
+      "bytes": 1733
+    },
+    {
+      "file": "unrelated.pdf",
+      "declared": "application/pdf",
+      "purpose": "A library newsletter: not from a venue or vendor, so nothing is filled.",
+      "bytes": 1211
+    },
+    {
+      "file": "quote-eur.pdf",
+      "declared": "application/pdf",
+      "purpose": "A venue quote in euros: flagged, never converted or mapped into dollar amounts.",
+      "bytes": 1277
+    },
+    {
+      "file": "venue-contract.pdf",
+      "declared": "application/pdf",
+      "purpose": "Signed venue contract: total, deposit, a dated payment, a balance due by a rule, long cancellation terms; the payments come to $500 less than the total.",
+      "bytes": 2474
+    },
+    {
+      "file": "receipt-full-number.txt",
+      "declared": "text/plain",
+      "purpose": "A photographer's payment receipt pasted from an email, showing a full (test) card number; only the last four digits may be kept.",
+      "bytes": 221
+    },
+    {
+      "file": "fail-timeout.txt",
+      "declared": "text/plain",
+      "purpose": "Test sample: the reader takes too long.",
+      "bytes": 40
+    },
+    {
+      "file": "fail-refusal.txt",
+      "declared": "text/plain",
+      "purpose": "Test sample: the reader declines the file.",
+      "bytes": 43
+    },
+    {
+      "file": "fail-invalid-output.txt",
+      "declared": "text/plain",
+      "purpose": "Test sample: the answer doesn't match the schema.",
+      "bytes": 50
+    },
+    {
+      "file": "slow.txt",
+      "declared": "text/plain",
+      "purpose": "Test sample: the answer arrives after ten seconds.",
+      "bytes": 51
+    }
+  ]
+}

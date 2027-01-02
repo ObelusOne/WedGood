@@ -35,7 +35,7 @@ export function SidesSection({
   return (
     <section aria-labelledby="sides-heading" className="space-y-3" data-testid="guest-sides">
       <div className="space-y-1">
-        <h2 id="sides-heading" className="font-serif text-headline-sm text-ink">
+        <h2 id="sides-heading" className="text-title text-ink">
           Sides
         </h2>
         <p className="text-body-sm text-ink-muted">

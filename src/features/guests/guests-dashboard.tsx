@@ -1,14 +1,20 @@
-import { ChevronRight } from "lucide-react";
+import { Armchair, CalendarClock, ChevronRight, CircleAlert, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { ButtonLink } from "@/components/ui/button";
 import { CollectionEmpty } from "@/components/ui/collection-empty";
 import type { DashboardRow } from "@/domain/guests/dashboard";
+import { withBack } from "@/domain/tasks/return-path";
 import { listFitSentence } from "@/domain/venues/headcount";
 import { ZonedDate } from "@/features/events/zoned-date";
 import { cn } from "@/lib/cn";
 import type { GuestsDashboard as Dashboard } from "@/server/guests/dashboard-read";
-import type { ReplySplit, ReplyTrend } from "@/domain/guests/dashboard-charts";
-import { BarList, ReplyBar, ReplyLegend, StatTiles, type Tile } from "./dashboard-charts";
+import {
+  REPLY_PARTS,
+  type ReplyPart,
+  type ReplySplit,
+  type ReplyTrend,
+} from "@/domain/guests/dashboard-charts";
+import { BarList, GlanceCard, ReplyBar, ReplySwatch, type Tile } from "./dashboard-charts";
 import { ReplyTrendChart } from "./reply-trend-chart";
 import { TierSummary } from "./tier-summary";
 
@@ -19,6 +25,8 @@ type Figure = {
   label: string;
   value: React.ReactNode;
   path: string | null;
+  /** The reply bar part this figure counts: its swatch is the bar's key. */
+  part?: ReplyPart;
 };
 
 /**
@@ -28,13 +36,18 @@ type Figure = {
 function FigureCell({ base, figure }: { base: string; figure: Figure }) {
   const body = (
     <>
-      <span className="text-body-sm text-ink-muted">{figure.label}</span>
+      <span className="flex items-center gap-1.5 text-body-sm text-ink-muted">
+        {figure.part && <ReplySwatch part={figure.part} />}
+        {figure.label}
+      </span>
       <span className="sr-only">: </span>
       {/* A linked number is underlined, so it reads as something that opens those guests. */}
       <span
         className={cn(
-          "font-serif text-headline-sm text-ink tabular-nums",
-          figure.path && "underline decoration-1 underline-offset-4",
+          "text-title text-ink tabular-nums",
+          figure.part && "pl-[1.125rem]",
+          figure.path &&
+            "underline decoration-border-control decoration-1 underline-offset-4 group-hover:decoration-action-emphasis",
         )}
       >
         {figure.value}
@@ -46,7 +59,7 @@ function FigureCell({ base, figure }: { base: string; figure: Figure }) {
       {figure.path ? (
         <Link
           href={`${base}/${figure.path}`}
-          className="flex min-h-11 flex-col rounded-control px-2 py-1 hover:bg-surface-sunken"
+          className="group flex min-h-11 flex-col rounded-control px-2 py-1 hover:bg-surface-sunken"
           data-testid={`figure-${figure.key}`}
         >
           {body}
@@ -60,16 +73,56 @@ function FigureCell({ base, figure }: { base: string; figure: Figure }) {
   );
 }
 
+/** A small figure for the line above the bar: who is on the list, has a link, was reminded. */
+function MetaFigure({ base, figure }: { base: string; figure: Figure }) {
+  const body = (
+    <>
+      <span className="text-ink-muted">{figure.label}</span>
+      <span className="sr-only">: </span>
+      <span
+        className={cn(
+          "font-semibold text-ink tabular-nums",
+          figure.path &&
+            "underline decoration-border-control decoration-1 underline-offset-4 group-hover:decoration-action-emphasis",
+        )}
+      >
+        {figure.value}
+      </span>
+    </>
+  );
+  return (
+    <li className="min-w-0">
+      {figure.path ? (
+        <Link
+          href={`${base}/${figure.path}`}
+          className="group inline-flex min-h-11 items-center gap-1 rounded-control px-2 text-body-sm hover:bg-surface-sunken"
+          data-testid={`figure-${figure.key}`}
+        >
+          {body}
+        </Link>
+      ) : (
+        <p
+          className="inline-flex min-h-11 items-center gap-1 px-2 text-body-sm"
+          data-testid={`figure-${figure.key}`}
+        >
+          {body}
+        </p>
+      )}
+    </li>
+  );
+}
+
 function figuresFor(
   row: DashboardRow,
   canManage: boolean,
   split: ReplySplit | undefined,
-): Figure[] {
+): { meta: Figure[]; replies: Figure[] } {
   const noLink = split?.parts.find((p) => p.key === "noLink");
   const id = row.eventId;
   const link = (path: string) => (canManage ? path : null);
+  // An event's guest list opened from here keeps the Dashboard marked and returns to it (ADR-080).
   const c = row.counts;
-  return [
+  const meta: Figure[] = [
     ...(row.onList !== null
       ? [{ key: "on-list", label: "On the list", value: row.onList, path: `guests?on=${id}` }]
       : []),
@@ -79,7 +132,7 @@ function figuresFor(
             key: "with-link",
             label: "Have a link",
             value: c.withLink,
-            path: link(`plan/events/${id}/guests`),
+            path: link(withBack(`plan/events/${id}/guests`, "dashboard")),
           },
         ]
       : []),
@@ -93,22 +146,27 @@ function figuresFor(
           },
         ]
       : []),
+  ];
+  const replies: Figure[] = [
     ...(c
       ? [
           {
             key: "attending",
+            part: "attending" as const,
             label: "Attending",
             value: c.attending,
             path: link(`guests?event=${id}&reply=yes`),
           },
           {
             key: "declined",
+            part: "declined" as const,
             label: "Declined",
             value: c.declined,
             path: link(`guests?event=${id}&reply=no`),
           },
           {
             key: "waiting",
+            part: "waiting" as const,
             label: "Waiting",
             value: c.waiting,
             path: link(`guests?event=${id}&reply=waiting`),
@@ -117,6 +175,7 @@ function figuresFor(
             ? [
                 {
                   key: "not-sent",
+                  part: "notSent" as const,
                   label: "Not sent yet",
                   value: c.notSent,
                   path: link(`guests?event=${id}&reply=not_sent`),
@@ -130,13 +189,18 @@ function figuresFor(
       ? [
           {
             key: "no-link",
+            part: "noLink" as const,
             label: "No link yet",
             value: noLink.count,
-            path: link(`plan/events/${id}/guests`),
+            path: link(withBack(`plan/events/${id}/guests`, "dashboard")),
           },
         ]
       : []),
   ];
+  // Figures in the bar's order (attending, waiting, not sent, declined, no link), so the key reads
+  // left to right like the marks.
+  const order = (f: Figure) => (f.part ? REPLY_PARTS.indexOf(f.part) : 0);
+  return { meta, replies: replies.toSorted((a, b) => order(a) - order(b)) };
 }
 
 function EventCard({
@@ -152,44 +216,73 @@ function EventCard({
   split: ReplySplit | undefined;
   trend: ReplyTrend | undefined;
 }) {
-  const figures = figuresFor(row, canManage, split);
+  const { meta, replies } = figuresFor(row, canManage, split);
   return (
     <li
-      className="min-w-0 space-y-3 rounded-card border border-border-hairline bg-surface p-4"
+      className="flex min-w-0 flex-col gap-3 rounded-card border border-border-hairline bg-surface p-4 shadow-ambient-sm sm:p-5"
       data-testid="dashboard-event"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 className="font-serif text-headline-sm wrap-anywhere">{row.name}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <h3 className="text-title wrap-anywhere">{row.name}</h3>
         {row.nextReplyBy && (
-          <p className="text-body-sm text-ink-muted">
+          <p className="inline-flex items-center gap-1.5 rounded-full bg-surface-sunken px-3 py-1 text-body-sm text-ink-muted">
+            <CalendarClock aria-hidden="true" className="size-4 shrink-0" />
             {row.severalReplyDates ? "Next reply date " : "Reply by "}
             <ZonedDate iso={row.nextReplyBy} timeZone={row.timeZone} month="short" />
           </p>
         )}
       </div>
-      {figures.length > 0 && (
-        <ul
-          aria-label={`${row.name} figures`}
-          className="-mx-2 grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-7"
-        >
-          {figures.map((f) => (
-            <FigureCell key={f.key} base={base} figure={f} />
+      {meta.length > 0 && (
+        <ul aria-label={`${row.name} guest list`} className="-mx-2 -mt-2 flex flex-wrap gap-x-1">
+          {meta.map((f) => (
+            <MetaFigure key={f.key} base={base} figure={f} />
           ))}
         </ul>
       )}
       {split && <ReplyBar split={split} eventName={row.name} />}
+      {replies.length > 0 && (
+        <ul
+          aria-label={`${row.name} replies`}
+          className="-mx-2 grid grid-cols-2 gap-1 sm:grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]"
+        >
+          {replies.map((f) => (
+            <FigureCell key={f.key} base={base} figure={f} />
+          ))}
+        </ul>
+      )}
       {row.room && (
-        <p className="text-body-sm" data-testid="dashboard-room">
-          <span className="text-ink-muted">Room against the list: </span>
-          <span className={cn(row.room.state === "short" && "font-semibold text-danger")}>
-            {listFitSentence(row.room)}
+        <p
+          className={cn(
+            "flex items-start gap-1.5 text-body-sm",
+            row.room.state === "short" ? "text-danger" : "text-ink-muted",
+          )}
+          data-testid="dashboard-room"
+        >
+          {row.room.state === "short" ? (
+            <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          ) : (
+            <Armchair aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          )}
+          <span>
+            <span>Room against the list: </span>
+            <span className={cn(row.room.state === "short" ? "font-semibold" : "text-ink")}>
+              {listFitSentence(row.room)}
+            </span>
           </span>
         </p>
       )}
-      {trend && <ReplyTrendChart trend={trend} eventName={row.name} />}
+      {trend && (
+        <div className="border-t border-border-hairline pt-3">
+          <ReplyTrendChart trend={trend} eventName={row.name} />
+        </div>
+      )}
     </li>
   );
 }
+
+const sectionHeading = "text-title";
+const panel =
+  "min-w-0 space-y-4 rounded-card border border-border-hairline bg-surface p-4 shadow-ambient-sm sm:p-5";
 
 /**
  * The Guests dashboard (ADR-076, GC-3): what needs attention, where each event's guests stand, and
@@ -258,26 +351,38 @@ export function GuestsDashboard({
       ]
     : [];
   const mealEvents = data.rows.filter((r) => charts.meals.has(r.eventId));
+  // A chart of zeros says nothing: until someone has a priority, a prompt replaces the bars and
+  // the headcount by level (which would only repeat "Not set").
+  const prioritiesSet = charts.priority?.some((b) => b.key !== "none" && b.count > 0) ?? false;
+  const showList = data.guests !== null;
+  const pairLower = mealEvents.length > 0 && showList;
   return (
     <div className="space-y-8" data-testid="guests-dashboard">
       {data.attention.length > 0 && (
         <section aria-labelledby="attention-heading" className="space-y-2">
-          <h2 id="attention-heading" className="font-serif text-headline-sm">
+          <h2 id="attention-heading" className={cn(sectionHeading, "flex items-center gap-2")}>
             Needs attention
+            <span className="rounded-full bg-danger-bg px-2 font-sans text-label-md font-semibold text-on-danger-bg tabular-nums">
+              {data.attention.length}
+            </span>
           </h2>
-          <ul className="divide-y divide-border-hairline rounded-card border border-border-hairline bg-surface">
+          <ul className="divide-y divide-border-hairline overflow-hidden rounded-card border border-border-hairline bg-surface shadow-ambient-sm">
             {data.attention.map((item) => (
               <li key={item.key} data-testid="dashboard-attention">
                 {item.path ? (
                   <Link
                     href={`${base}/${item.path}`}
-                    className="flex min-h-12 items-center justify-between gap-3 px-4 py-2 font-semibold text-action-emphasis hover:bg-surface-sunken"
+                    className="flex min-h-12 items-center gap-3 px-4 py-2 font-semibold text-ink transition-colors hover:bg-surface-sunken"
                   >
-                    <span className="min-w-0 wrap-anywhere">{item.text}</span>
+                    <CircleAlert aria-hidden="true" className="size-5 shrink-0 text-danger" />
+                    <span className="min-w-0 flex-1 wrap-anywhere">{item.text}</span>
                     <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-ink-muted" />
                   </Link>
                 ) : (
-                  <p className="flex min-h-12 items-center px-4 py-2">{item.text}</p>
+                  <p className="flex min-h-12 items-center gap-3 px-4 py-2">
+                    <CircleAlert aria-hidden="true" className="size-5 shrink-0 text-danger" />
+                    <span className="min-w-0 flex-1 wrap-anywhere">{item.text}</span>
+                  </p>
                 )}
               </li>
             ))}
@@ -287,15 +392,15 @@ export function GuestsDashboard({
 
       {tiles.length > 0 && !noGuests && (
         <section aria-labelledby="glance-heading" className="space-y-2">
-          <h2 id="glance-heading" className="font-serif text-headline-sm">
+          <h2 id="glance-heading" className={sectionHeading}>
             At a glance
           </h2>
-          <StatTiles base={base} label="Guest totals" tiles={tiles} />
+          <GlanceCard base={base} label="Guest totals" tiles={tiles} />
         </section>
       )}
 
       <section aria-labelledby="events-heading" className="space-y-2">
-        <h2 id="events-heading" className="font-serif text-headline-sm">
+        <h2 id="events-heading" className={sectionHeading}>
           Your events
         </h2>
         {!data.totalsVisible && (
@@ -303,15 +408,12 @@ export function GuestsDashboard({
             Guest numbers are private until the couple shares totals with everyone helping.
           </p>
         )}
-        {charts.replies.size > 0 && (
-          <ReplyLegend
-            withNoLink={data.canManageGuests}
-            withNotSent={[...charts.replies.values()].some((s) =>
-              s.parts.some((p) => p.key === "notSent"),
-            )}
-          />
-        )}
-        <ul className="space-y-3">
+        <ul
+          className={cn(
+            "grid items-start gap-3 sm:gap-4",
+            data.rows.length > 1 && "xl:grid-cols-2",
+          )}
+        >
           {data.rows.map((row) => (
             <EventCard
               key={row.eventId}
@@ -325,83 +427,108 @@ export function GuestsDashboard({
         </ul>
       </section>
 
-      {mealEvents.length > 0 && (
-        <section
-          aria-labelledby="meals-heading"
-          className="space-y-3"
-          data-testid="dashboard-meals"
-        >
-          <h2 id="meals-heading" className="font-serif text-headline-sm">
-            Meals
-          </h2>
-          {mealEvents.map((row) => (
-            <div key={row.eventId} className="space-y-1">
-              <h3 className="text-body-md font-semibold text-ink">{row.name}</h3>
-              <BarList
-                base={base}
-                label={`Meal choices for ${row.name}`}
-                bars={charts.meals.get(row.eventId) ?? []}
-              />
-            </div>
-          ))}
-        </section>
-      )}
-
-      {data.guests && (
-        <section aria-labelledby="list-heading" className="space-y-2">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-            <h2 id="list-heading" className="font-serif text-headline-sm">
-              Your guest list
-            </h2>
-            {!noGuests && (
-              <Link
-                href={`${base}/guests`}
-                className="inline-flex min-h-11 items-center font-semibold text-action-emphasis underline underline-offset-4"
-              >
-                {plural(data.guests.active, "guest", "guests")}
-              </Link>
-            )}
-          </div>
-          {noGuests ? (
-            <CollectionEmpty
-              kind="none"
-              title="No guests yet"
-              testId="dashboard-no-guests"
-              help="Add people one at a time, or bring in a whole list at once."
-              action={
-                <ButtonLink href={`${base}/guests`} variant="outline">
-                  Start your guest list
-                </ButtonLink>
-              }
-            />
-          ) : (
-            <div className="space-y-6">
-              {charts.sides && charts.sides.length > 0 && (
-                <div className="space-y-1">
-                  <h3 className="text-body-md font-semibold text-ink">By side</h3>
-                  <BarList
-                    base={base}
-                    label="Guests by side"
-                    bars={charts.sides}
-                    testId="dashboard-sides"
-                  />
-                </div>
-              )}
-              {charts.priority && (
-                <div className="space-y-1">
-                  <h3 className="text-body-md font-semibold text-ink">By priority</h3>
-                  <BarList
-                    base={base}
-                    label="Guests by priority"
-                    bars={charts.priority}
-                    testId="dashboard-priority"
-                  />
-                </div>
-              )}
-              {tiers && <TierSummary placement="alone" levels={data.guests.levels} {...tiers} />}
-            </div>
+      {(mealEvents.length > 0 || showList) && (
+        <div className={cn("grid items-start gap-8 lg:gap-4", pairLower && "lg:grid-cols-2")}>
+          {mealEvents.length > 0 && (
+            <section
+              aria-labelledby="meals-heading"
+              className="space-y-2"
+              data-testid="dashboard-meals"
+            >
+              <div className="flex min-h-11 items-center">
+                <h2 id="meals-heading" className={sectionHeading}>
+                  Meals
+                </h2>
+              </div>
+              <div className={panel}>
+                {mealEvents.map((row) => (
+                  <div key={row.eventId} className="space-y-1">
+                    <h3 className="text-body-md font-semibold text-ink">{row.name}</h3>
+                    <BarList
+                      base={base}
+                      label={`Meal choices for ${row.name}`}
+                      bars={charts.meals.get(row.eventId) ?? []}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
-        </section>
+
+          {data.guests && (
+            <section aria-labelledby="list-heading" className="space-y-2">
+              <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4">
+                <h2 id="list-heading" className={sectionHeading}>
+                  Your guest list
+                </h2>
+                {!noGuests && (
+                  <Link
+                    href={`${base}/guests`}
+                    className="inline-flex min-h-11 items-center font-semibold text-action-emphasis underline underline-offset-4"
+                  >
+                    {plural(data.guests.active, "guest", "guests")}
+                  </Link>
+                )}
+              </div>
+              {noGuests ? (
+                <CollectionEmpty
+                  kind="none"
+                  title="No guests yet"
+                  testId="dashboard-no-guests"
+                  help="Add people one at a time, or bring in a whole list at once."
+                  action={
+                    <ButtonLink href={`${base}/guests`} variant="outline">
+                      Start your guest list
+                    </ButtonLink>
+                  }
+                />
+              ) : (
+                <div className={panel}>
+                  {charts.sides && charts.sides.length > 0 && (
+                    <div className="space-y-1">
+                      <h3 className="text-body-md font-semibold text-ink">By side</h3>
+                      <BarList
+                        base={base}
+                        label="Guests by side"
+                        bars={charts.sides}
+                        testId="dashboard-sides"
+                      />
+                    </div>
+                  )}
+                  {charts.priority && (
+                    <div className="space-y-1">
+                      <h3 className="text-body-md font-semibold text-ink">By priority</h3>
+                      {prioritiesSet ? (
+                        <BarList
+                          base={base}
+                          label="Guests by priority"
+                          bars={charts.priority}
+                          testId="dashboard-priority"
+                        />
+                      ) : (
+                        <div data-testid="dashboard-no-priority">
+                          <p className="text-body-sm text-ink-muted">
+                            No priorities set yet. Mark who you must invite and who comes if
+                            there&rsquo;s room, and this shows your headcount at each level.
+                          </p>
+                          <Link
+                            href={`${base}/guests`}
+                            className="inline-flex min-h-11 items-center text-body-sm font-semibold text-action-emphasis underline underline-offset-4"
+                          >
+                            Set priorities
+                          </Link>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {tiers && prioritiesSet && (
+                    <TierSummary placement="alone" levels={data.guests.levels} {...tiers} />
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+        </div>
       )}
     </div>
   );

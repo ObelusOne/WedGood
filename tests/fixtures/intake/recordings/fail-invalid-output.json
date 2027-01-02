@@ -1,0 +1,21 @@
+{
+  "file": "content/fail-invalid-output.txt",
+  "checksum": "2c9fe0f6649537766d0c43e775d3eae1b23c3d97c68cc02cb8827689d2fcfec4",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "invalid_output",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  },
+  "output": {
+    "documentType": {
+      "value": "quote",
+      "reason": "Incomplete answer"
+    }
+  }
+}

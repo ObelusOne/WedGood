@@ -17,6 +17,7 @@ import {
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { AnchoredCard } from "@/components/ui/anchored-card";
+import { iconButtonClasses } from "@/components/ui/button";
 import { TrayButton } from "@/components/ui/tray";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
@@ -359,7 +360,7 @@ export function FloorPlan({
               onClick={() => setZoomIndex((i) => Math.max(0, i - 1))}
               disabled={zoomIndex === 0}
               aria-label="Zoom out"
-              className="inline-flex size-11 items-center justify-center rounded-full border border-border-control disabled:opacity-40"
+              className={iconButtonClasses}
             >
               <Minus aria-hidden="true" className="size-4" />
             </button>
@@ -371,7 +372,7 @@ export function FloorPlan({
               onClick={() => setZoomIndex((i) => Math.min(ZOOMS.length - 1, i + 1))}
               disabled={zoomIndex === ZOOMS.length - 1}
               aria-label="Zoom in"
-              className="inline-flex size-11 items-center justify-center rounded-full border border-border-control disabled:opacity-40"
+              className={iconButtonClasses}
             >
               <Plus aria-hidden="true" className="size-4" />
             </button>

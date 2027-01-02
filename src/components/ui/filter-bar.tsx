@@ -191,7 +191,7 @@ export function FilterBar({
                     "js-only inline-flex min-h-12 shrink-0 items-center gap-2 rounded-control border px-3.5 text-label-lg font-semibold transition-colors sm:px-4",
                     open || count > 0
                       ? "border-action-primary bg-selected-subtle text-ink"
-                      : "border-border-control bg-surface text-ink hover:border-action-primary",
+                      : "border-border-control bg-surface text-ink hover:bg-surface-sunken",
                   )}
                 >
                   <SlidersHorizontal aria-hidden="true" className="size-4" />
@@ -250,7 +250,7 @@ export function FilterBar({
                     replace
                     scroll={false}
                     aria-label={`Remove ${chip.label}`}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border-hairline bg-surface-muted py-1 pr-2.5 pl-3.5 text-body-sm text-ink hover:border-action-primary"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border-hairline bg-surface-muted py-1 pr-2.5 pl-3.5 text-body-sm text-ink hover:border-border-control"
                   >
                     {chip.label}
                     <X aria-hidden="true" className="size-3.5 text-ink-muted" />

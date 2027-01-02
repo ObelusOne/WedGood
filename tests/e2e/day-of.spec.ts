@@ -128,6 +128,15 @@ test("build an agenda in the wedding's time zone, in order, with a resource-conf
     toasts.getByRole("heading", { name: "Toasts" }).boundingBox(),
   ]);
   expect(timeBox!.x + timeBox!.width, "the time sits left of the title").toBeLessThan(titleBox!.x);
+  // The day's shape (ADR-080 amendment): Toasts as a stretch, Cake cutting a moment inside it, so
+  // they sit in two lanes; both have someone in charge, so neither is an outline. Toasts says how
+  // long it runs, and no entry says nobody is in charge.
+  const strip = page.getByTestId("day-strip");
+  await expect(strip.locator("span[style*='top']")).toHaveCount(2);
+  await expect(strip.locator("[data-unassigned]")).toHaveCount(0);
+  await expect(toasts).toContainText("1 hr");
+  await expect(page.getByTestId("agenda-unassigned")).toHaveCount(0);
+  await page.screenshot({ path: "test-results/screenshots/agenda-day-strip.png", fullPage: true });
   // Same named person at the same time: a note, not a block.
   await expect(page.getByRole("note").first()).toContainText("overlaps");
 

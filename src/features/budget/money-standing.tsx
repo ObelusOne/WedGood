@@ -49,7 +49,7 @@ export function NextPayment({
       </div>
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div className="min-w-0 space-y-1">
-          <p className="font-serif text-headline-md tabular-nums" data-testid="next-payment-amount">
+          <p className="text-figure tabular-nums" data-testid="next-payment-amount">
             {money(next.outstandingMinor)}
           </p>
           <p className="text-body-md wrap-anywhere">
@@ -127,7 +127,7 @@ export function StandingFigures({
         {figures.map((f) => (
           <div key={f.key} className="space-y-1" data-figure={f.key}>
             <dt className="text-label-lg text-ink-muted">{f.label}</dt>
-            <dd className="font-serif text-headline-sm wrap-anywhere tabular-nums">{f.value}</dd>
+            <dd className="text-title wrap-anywhere tabular-nums">{f.value}</dd>
             <dd className="text-body-sm text-ink-muted">{f.note}</dd>
           </div>
         ))}

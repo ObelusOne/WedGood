@@ -24,6 +24,11 @@ import { AttachExistingDocumentForm, UploadForm } from "@/features/documents/doc
 import { formatDateOnly, isDateOnly, todayInZone } from "@/domain/dates/date-only";
 import { invoiceWarning } from "@/domain/ledger/invoices";
 import { scheduleWarning } from "@/domain/ledger/schedule";
+import {
+  receiptDetails,
+  receiptFlagText,
+  receiptPaymentPrefill,
+} from "@/domain/intake/contract-receipt";
 import { formatMinor } from "@/domain/money/money";
 import {
   InvoiceForm,
@@ -42,6 +47,8 @@ import { loadCandidate, loadCandidates } from "@/server/candidates/queries";
 import { loadEventLocations } from "@/server/events/location";
 import { loadCoverage } from "@/server/inclusions/queries";
 import { loadDocuments } from "@/server/documents/queries";
+import { HandoverNotes } from "@/features/intake/handover-notes";
+import { loadReadingHandover } from "@/server/intake/queries";
 import { loadEventVendorData } from "@/server/events/vendors";
 import { loadEventLabels } from "@/server/timeline/queries";
 import { WorksAt } from "@/features/events/works-at";
@@ -72,10 +79,13 @@ const STATUS_LABEL = {
 
 export default async function BookingPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ w: string; commitmentId: string }>;
+  searchParams: Promise<{ document?: string; reading?: string }>;
 }) {
   const { w, commitmentId } = await params;
+  const { document: documentParam, reading } = await searchParams;
   const access = await requireWorkspace(w);
   if (!UUID.test(commitmentId)) notFound();
   const wid = access.wedding.id;
@@ -110,6 +120,36 @@ export default async function BookingPage({
   const candidate = commitment.candidateId
     ? await loadCandidate(wid, commitment.candidateId)
     : null;
+  // A receipt's reading, handed over by its review (INTAKE-7): only for a file kept with this
+  // booking or its vendor, only a ready reading of that file, and only while the booking is active.
+  const receiptFile =
+    canEdit &&
+    commitment.status === "active" &&
+    documentParam &&
+    UUID.test(documentParam) &&
+    reading &&
+    UUID.test(reading)
+      ? docData.documents.find(
+          (d) =>
+            d.id === documentParam &&
+            !d.archived &&
+            docData.links.some(
+              (l) =>
+                l.documentId === d.id &&
+                ((l.targetType === "commitment" && l.targetId === commitment.id) ||
+                  (l.targetType === "candidate" && l.targetId === commitment.candidateId)),
+            ),
+        )
+      : undefined;
+  const receiptHandover =
+    receiptFile && reading ? await loadReadingHandover(wid, reading, receiptFile.id) : null;
+  const receipt = receiptHandover
+    ? receiptDetails(receiptHandover.answer, receiptHandover.evidence, cur, {
+        today,
+        owedMinor: v.outstandingMinor,
+      })
+    : null;
+  const fromReceipt = receipt ? receiptPaymentPrefill(receipt, cur) : null;
   // Which events this vendor works at. The link is on the vendor, so an amendment keeps it.
   const isActive = commitment.status === "active";
   const isCancelled = commitment.status === "cancelled";
@@ -229,6 +269,22 @@ export default async function BookingPage({
       currency={cur}
       today={today}
       idPrefix={`pay-${commitment.id}`}
+      defaults={fromReceipt?.defaults}
+      lead={
+        receiptFile &&
+        receiptHandover &&
+        receipt && (
+          <HandoverNotes
+            testId="receipt-handover"
+            heading="From your receipt"
+            fileTitle={receiptFile.title}
+            fileHref={`${base}/plan/documents/${receiptFile.id}/download`}
+            filled={fromReceipt?.filled ?? []}
+            flags={receipt.flags.map((f) => receiptFlagText(f, cur))}
+            partLabels={receiptHandover.partLabels}
+          />
+        )
+      }
     />
   );
   const uploadForm = (
@@ -382,7 +438,12 @@ export default async function BookingPage({
         return {
           key: cmd,
           label: "Record a payment",
-          tray: { title: "Record a payment or refund", content: paymentForm },
+          // A receipt's review opens this on arrival (INTAKE-3).
+          tray: {
+            title: "Record a payment or refund",
+            content: paymentForm,
+            openOnParam: "recordPayment",
+          },
         };
       case "refund":
         return {
@@ -738,7 +799,7 @@ export default async function BookingPage({
 
       {steps.length > 0 && (
         <section aria-labelledby="whats-next" className="space-y-2" data-testid="whats-next">
-          <h2 id="whats-next" className="font-serif text-headline-sm">
+          <h2 id="whats-next" className="text-title">
             What&apos;s next
           </h2>
           <ul className="divide-y divide-border-hairline">
@@ -1093,7 +1154,7 @@ function Section({
   return (
     <section aria-labelledby={id} className="scroll-mt-20 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={id} className="font-serif text-headline-sm">
+        <h2 id={id} className="text-title">
           {title}
           {count !== undefined && count > 0 && (
             <span className="ml-2 font-sans text-body-md text-ink-muted tabular-nums">
@@ -1124,9 +1185,7 @@ function Figure({ label, value, note }: { label: string; value: string; note?: s
   return (
     <div className="min-w-0 space-y-1">
       <dt className="text-label-lg text-ink-muted">{label}</dt>
-      <dd className="text-body-md font-semibold tabular-nums sm:font-serif sm:text-headline-sm sm:font-normal">
-        {value}
-      </dd>
+      <dd className="text-body-md font-semibold tabular-nums sm:text-title">{value}</dd>
       {note && <dd className="text-body-sm text-ink-muted">{note}</dd>}
     </div>
   );

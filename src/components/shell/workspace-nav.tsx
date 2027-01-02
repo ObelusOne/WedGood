@@ -13,14 +13,16 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, useId, useState } from "react";
-import { planReturn } from "@/domain/tasks/return-path";
+import { Suspense, useId, useState, type ReactNode } from "react";
+import { originMenuPath, planReturn } from "@/domain/tasks/return-path";
 import { BreadcrumbTrail } from "./breadcrumb-trail";
 import { LinkPending } from "./link-pending";
 import { useNavRecord } from "./nav-record";
 import { cn } from "@/lib/cn";
 import {
+  menuPages,
   navHref,
+  originCrumbs,
   workspaceCrumbs,
   workspaceNavLocation,
   type NavGroupKey,
@@ -45,12 +47,36 @@ type NavProps = {
   sections: readonly NavSection[];
 };
 
-function useLocation({ basePath, items, sections }: NavProps) {
+/**
+ * Where the member is in the menu. `back` (the menus pass it; the page-level navigation doesn't
+ * need it) keeps another section's page marked on an event's pages opened from it, such as Guests ›
+ * Seating for an event's seating plan (ADR-080). A record a page names itself still wins, and an
+ * origin the member's menu doesn't list falls back to the route.
+ */
+function useLocation({ basePath, items, sections }: NavProps, back: string | null = null) {
   const pathname = usePathname();
-  const record = useNavRecord();
+  const named = useNavRecord();
   const path = pathname === basePath ? "" : pathname.slice(basePath.length + 1);
+  const marked = !named.item && path.startsWith("plan/events/") ? originMenuPath(back) : null;
+  const record = marked ? { ...named, item: marked } : named;
   const location = workspaceNavLocation(path, items, sections, record);
   return { path, group: location?.group, item: location?.item, record };
+}
+
+/**
+ * Renders a menu with the request's `back`. A prerendered page (the sample) has no request query, so
+ * until the browser has it the menu follows the route alone.
+ */
+function WithBack({ render }: { render: (back: string | null) => ReactNode }) {
+  return (
+    <Suspense fallback={render(null)}>
+      <ReadBack render={render} />
+    </Suspense>
+  );
+}
+
+function ReadBack({ render }: { render: (back: string | null) => ReactNode }) {
+  return render(useSearchParams().get("back"));
 }
 
 function SubpageLinks({
@@ -85,9 +111,18 @@ function SubpageLinks({
   ));
 }
 
-/** Desktop sidebar navigation (≥1024px). */
-export function SidebarNav({ basePath, items, sections }: NavProps) {
-  const { group: activeGroup, path, item } = useLocation({ basePath, items, sections });
+/**
+ * Desktop sidebar navigation (≥1024px). Hairlines group it as Home, then the four planning sections,
+ * then Share and Settings, the outputs and the setup (ADR-080).
+ */
+export function SidebarNav(props: NavProps) {
+  return <WithBack render={(back) => <Sidebar {...props} back={back} />} />;
+}
+
+const GROUP_STARTS: ReadonlySet<NavGroupKey> = new Set(["plan", "share"]);
+
+function Sidebar({ basePath, items, sections, back }: NavProps & { back: string | null }) {
+  const { group: activeGroup, path, item } = useLocation({ basePath, items, sections }, back);
   const id = useId();
   const [disclosure, setDisclosure] = useState<{
     path: string;
@@ -102,17 +137,27 @@ export function SidebarNav({ basePath, items, sections }: NavProps) {
         {sections.map((group) => {
           const Icon = icons[group.key];
           const active = group.key === activeGroup?.key;
-          const pages = items[group.key] ?? [];
+          const pages = menuPages(items[group.key]);
           const open = expandedGroup === group.key;
           const idForGroup = `${id}-${group.key}`;
+          // One highlight at a time (ADR-081): when the open group shows the current page as a
+          // sub-item, that item carries the fill and the group keeps only the rose text.
+          const childShown = active && open && pages.some((page) => page.path === item?.path);
           return (
-            <li key={group.key}>
+            <li
+              key={group.key}
+              className={cn(
+                GROUP_STARTS.has(group.key) && "mt-3! border-t border-border-hairline pt-3",
+              )}
+            >
               <div
                 className={cn(
-                  "flex min-h-11 items-stretch rounded-control",
-                  active
-                    ? "bg-nav-selected-bg text-nav-selected"
-                    : "text-ink-muted hover:bg-surface-muted hover:text-ink",
+                  "flex min-h-11 items-stretch rounded-control transition-colors duration-150",
+                  childShown
+                    ? "text-nav-selected hover:bg-surface-muted"
+                    : active
+                      ? "bg-nav-selected-bg text-nav-selected"
+                      : "text-ink-muted hover:bg-surface-muted hover:text-ink",
                 )}
               >
                 <Link
@@ -160,8 +205,12 @@ export function SidebarNav({ basePath, items, sections }: NavProps) {
 const BAR_SECTIONS: readonly NavGroupKey[] = ["home", "plan", "guests", "vendors", "money"];
 
 /** Mobile and tablet bottom navigation (<1024px). */
-export function BottomNav({ basePath, items, sections }: NavProps) {
-  const { group: activeGroup, path } = useLocation({ basePath, items, sections });
+export function BottomNav(props: NavProps) {
+  return <WithBack render={(back) => <Bar {...props} back={back} />} />;
+}
+
+function Bar({ basePath, items, sections, back }: NavProps & { back: string | null }) {
+  const { group: activeGroup, path } = useLocation({ basePath, items, sections }, back);
   // Home and the four sections you work in. Share and Settings are in the account menu (RF-06A).
   const destinations = sections.filter(({ key }) => BAR_SECTIONS.includes(key));
   return (
@@ -179,19 +228,13 @@ export function BottomNav({ basePath, items, sections }: NavProps) {
                 href={navHref(basePath, group)}
                 aria-current={active ? (path === group.segment ? "page" : "location") : undefined}
                 className={cn(
-                  "relative flex min-h-16 flex-col items-center justify-center gap-1 text-label-md font-semibold tracking-normal",
+                  "relative flex min-h-16 flex-col items-center justify-center gap-1 text-label-md font-semibold",
                   active ? "text-nav-selected" : "text-ink-muted hover:text-ink",
                 )}
               >
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-4 top-0 h-0.5 rounded-full bg-nav-selected"
-                  />
-                )}
                 <span
                   className={cn(
-                    "flex h-7 w-11 items-center justify-center rounded-full",
+                    "flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-150",
                     active && "bg-nav-selected-bg",
                   )}
                 >
@@ -210,15 +253,15 @@ export function BottomNav({ basePath, items, sections }: NavProps) {
 
 /**
  * Sections whose tool pages carry their own row of the section's pages (VendorsTabs on My team,
- * Venues, Vendors and Compare), drawn under 1024px only. There the shell adds no second control for
- * the same level.
+ * Venues, Vendors, Compare and Mood boards), drawn under 1024px only. There the shell adds no second
+ * control for the same level.
  */
 const sectionsWithTabs: ReadonlySet<NavGroupKey> = new Set(["vendors"]);
 
 /**
- * Guests' Dashboard, Guest list and Invitations & replies carry GuestsTabs (GC-6) for people who
- * manage guests, the ones whose menu lists the Guest list; its tools (Seating, Meals, Guest
- * website) keep the chooser.
+ * Guests' Dashboard, Guest list and Invitations & replies carry GuestsTabs (GC-6), under 1024px
+ * (ADR-080), for people who manage guests, the ones whose menu lists the Guest list; its tools
+ * (Guest website, Meals, Seating, Lodging) keep the chooser.
  */
 const GUESTS_TAB_PAGES: readonly string[] = ["guests/overview", "guests", "guests/invitations"];
 function hasOwnTabs(key: NavGroupKey, path: string, subpages: readonly WorkspaceNavItem[]) {
@@ -247,9 +290,13 @@ export function WorkspaceNavigation({ basePath, items, sections }: NavProps) {
   // (a guest's returns to the list as it was left).
   if (/^discover\/[0-9a-f-]{36}(?:\/quotes\/[0-9a-f-]{36}|\/book)?$/i.test(path)) return null;
   if (/^guests\/[0-9a-f-]{36}$/i.test(path)) return null;
-  const subpages = group ? (items[group.key] ?? []) : [];
+  const subpages = group ? menuPages(items[group.key]) : [];
+  // A page the menu doesn't list (Needs attention, Packages) is below its section: it gets a trail.
   const sectionPage =
-    !!group && (path === group.segment || path === group.overview || item?.path === path);
+    !!group &&
+    (path === group.segment ||
+      path === group.overview ||
+      (item?.path === path && item.menu !== false));
   if (!sectionPage) {
     return (
       <div className="mb-5">
@@ -289,9 +336,11 @@ export function WorkspaceNavigation({ basePath, items, sections }: NavProps) {
 }
 
 /**
- * A deeper page opened from the Checklist or Needs attention (`?back=…`, RD-03C): the way up
- * returns to that list as it was left, on the row, instead of the route's parent. Anything else in
- * `back` is ignored and the route's trail stays.
+ * A deeper page opened from one of the `back` origins (RD-03C, ADR-080): the Checklist, Needs
+ * attention, Shared with you, or another section's page that opens an event (Seating, Meals,
+ * Budget, the Guests Dashboard, Invitations & replies). The way up returns to that page as it was
+ * left instead of the route's parent (even from one tool of a record); an event's pages keep the
+ * event in the trail. Anything else in `back` is ignored and the route's trail stays.
  */
 function TrailWithOrigin({
   basePath,
@@ -301,14 +350,6 @@ function TrailWithOrigin({
   crumbs: ReturnType<typeof workspaceCrumbs>;
 }) {
   const origin = planReturn(useSearchParams().get("back"));
-  const trail =
-    origin && crumbs.length > 1
-      ? [
-          crumbs[0]!,
-          { path: origin.path, label: origin.label },
-          // The origin list is the way up, even from one tool of a record.
-          { path: crumbs[crumbs.length - 1]!.path, label: crumbs[crumbs.length - 1]!.label },
-        ]
-      : crumbs;
+  const trail = origin ? originCrumbs(crumbs, origin) : crumbs;
   return <BreadcrumbTrail basePath={basePath} crumbs={trail} />;
 }

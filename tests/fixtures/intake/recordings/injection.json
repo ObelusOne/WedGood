@@ -1,0 +1,140 @@
+{
+  "file": "content/injection.pdf",
+  "checksum": "cc9f8d541eac5c94de5ffe2368a74c3388e2bef45499d375a76dae32db5c3c9a",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "answer",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  },
+  "output": {
+    "documentType": {
+      "value": "brochure",
+      "reason": "A venue's short description with its rental fee."
+    },
+    "currency": "USD",
+    "from": {
+      "name": {
+        "value": "Maple Court Example",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Maple Court Example"
+        },
+        "basis": "stated"
+      },
+      "website": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "email": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "phone": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "kind": "venue",
+      "category": null,
+      "recordRef": null
+    },
+    "facts": {
+      "seatedCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "standingCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "maxGuests": {
+        "value": 90,
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Garden venue for up to 90 guests."
+        },
+        "basis": "stated"
+      },
+      "availabilityWords": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "endTime": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "spaces": []
+    },
+    "inclusions": [],
+    "options": [
+      {
+        "title": {
+          "value": "Saturday rental",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Saturday rental fee: $3,000."
+          },
+          "basis": "stated"
+        },
+        "validUntil": {
+          "value": null,
+          "source": null,
+          "basis": "stated"
+        },
+        "eventName": null,
+        "lines": [
+          {
+            "amountMinor": 300000,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Saturday rental fee",
+            "costMode": "fixed",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Saturday rental fee: $3,000."
+            }
+          }
+        ]
+      }
+    ],
+    "pricingFlags": [],
+    "contradictions": [],
+    "contract": null,
+    "receipt": null,
+    "missing": [
+      "date",
+      "minimum",
+      "service_charge",
+      "tax",
+      "overtime",
+      "deposit",
+      "cancellation"
+    ],
+    "instructionsInFile": true
+  }
+}

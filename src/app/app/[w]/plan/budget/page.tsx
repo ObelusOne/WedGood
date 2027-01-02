@@ -1,5 +1,6 @@
 import { RichNoteContent } from "@/components/ui/rich-note-content";
 import type { Metadata } from "next";
+import { withBack } from "@/domain/tasks/return-path";
 import Link from "next/link";
 import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { Badge } from "@/components/ui/badge";
@@ -189,7 +190,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
     >
       {drift.length > 0 && (
         <section aria-labelledby="caterer-counts" className="space-y-3" data-testid="budget-drift">
-          <h2 id="caterer-counts" className="font-serif text-headline-sm">
+          <h2 id="caterer-counts" className="text-title">
             Caterer counts
           </h2>
           <Card className="space-y-2">
@@ -204,7 +205,8 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
                 yes={r.yes}
                 waiting={r.waiting}
                 eventName={r.eventName}
-                href={`${base}/plan/events/${r.eventId}/meals#caterer-heading`}
+                // The way back leads to Budget, which stays marked (ADR-080).
+                href={withBack(`${base}/plan/events/${r.eventId}/meals#caterer-heading`, "budget")}
                 testId="budget-drift-note"
               />
             ))}
@@ -221,7 +223,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
 
       {showSummary && (
         <section aria-labelledby="summary" className="space-y-3">
-          <h2 id="summary" className="font-serif text-headline-sm">
+          <h2 id="summary" className="text-title">
             Where you stand
           </h2>
           <StandingFigures
@@ -366,7 +368,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ w: stri
         />
       ) : (
         <section aria-labelledby="cats-heading" className="scroll-mt-24 space-y-3" id="cats">
-          <h2 id="cats-heading" className="font-serif text-headline-sm">
+          <h2 id="cats-heading" className="text-title">
             Categories
           </h2>
           <ul className="record-list" aria-labelledby="cats-heading">
@@ -625,9 +627,7 @@ function Figure({ label, value, note }: { label: string; value: string; note?: R
   return (
     <div className="space-y-1">
       <dt className="text-label-lg text-ink-muted">{label}</dt>
-      <dd className="font-serif text-headline-sm wrap-anywhere tabular-nums sm:text-headline-md">
-        {value}
-      </dd>
+      <dd className="text-title wrap-anywhere tabular-nums sm:text-figure">{value}</dd>
       {note && <dd className="text-body-sm text-ink-muted">{note}</dd>}
     </div>
   );

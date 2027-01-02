@@ -11,10 +11,10 @@ export const GUESTS_TAB_PATHS: Readonly<Record<GuestsTab, string>> = {
 
 /**
  * The tab row across Guests (ADR-076, GC-6): the Dashboard, the Guest list and Invitations &
- * replies. Each tab is its own page, so links and Back keep working; Seating, Meals and the Guest
- * website stay tools. Drawn only for people who manage guests (everyone else has the Dashboard
- * alone), at every width (ADR-077, GC-7): on desktop the sidebar lists the same pages too, an
- * accepted exception to RF-06B so the tools stay findable.
+ * replies. Each tab is its own page, so links and Back keep working; the Guest website, Meals,
+ * Seating and Lodging stay tools. Drawn only for people who manage guests (everyone else has the
+ * Dashboard alone), and under 1024px only (ADR-080, like the Vendors row): on desktop the sidebar
+ * lists the same pages, so one control owns each level (RF-06B).
  */
 export function GuestsTabs({ base, active }: { base: string; active: GuestsTab }) {
   return (
@@ -22,6 +22,7 @@ export function GuestsTabs({ base, active }: { base: string; active: GuestsTab }
       label="Guests"
       basePath={`${base}/${GUESTS_TAB_PATHS.dashboard}`}
       active={active}
+      className="lg:hidden"
       // One row: two rows at 320px would push the Guest list's first row below the bar (RD-05A).
       scroll
       tabs={[

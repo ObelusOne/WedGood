@@ -71,7 +71,7 @@ export default async function CheckInPage({
     >
       {canGuests ? (
         <section aria-labelledby="guests-heading" className="space-y-4">
-          <h2 id="guests-heading" className="font-serif text-headline-sm">
+          <h2 id="guests-heading" className="text-title">
             Guests
           </h2>
           <GuestCheckInList
@@ -103,7 +103,7 @@ export default async function CheckInPage({
       )}
 
       <section aria-labelledby="vendors-heading" className="space-y-4">
-        <h2 id="vendors-heading" className="font-serif text-headline-sm">
+        <h2 id="vendors-heading" className="text-title">
           Vendors
         </h2>
         <p className="text-body-lg font-semibold" data-testid="checkin-vendor-summary">

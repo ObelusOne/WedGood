@@ -12,17 +12,25 @@ import {
   budgetCategoryFor,
   defaultBookingCategory,
 } from "@/domain/ledger/booking-cost";
+import {
+  contractBookingPrefill,
+  contractFlagText,
+  contractTerms,
+} from "@/domain/intake/contract-receipt";
 import { formatMinor } from "@/domain/money/money";
 import { normalizeProposal } from "@/domain/proposals/normalize";
 import { minorToMajorInput } from "@/domain/wedding/settings";
 import { BookingForm } from "@/features/ledger/booking-form";
+import { HandoverNotes } from "@/features/intake/handover-notes";
 import { freeCosts } from "@/features/ledger/view";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadBudget } from "@/server/budget/queries";
 import { loadCandidate } from "@/server/candidates/queries";
+import { loadReadingHandover } from "@/server/intake/queries";
 import { bookCommitment } from "@/server/ledger/actions";
 import { loadLedger } from "@/server/ledger/queries";
 import { loadProposalsForCandidate } from "@/server/proposals/queries";
+import { createUserClient } from "@/server/supabase/server";
 import { loadWeddingSettings } from "@/server/workspace/queries";
 
 export const metadata: Metadata = { title: "Record a booking" };
@@ -35,22 +43,28 @@ export default async function BookPage({
   searchParams,
 }: {
   params: Promise<{ w: string; candidateId: string }>;
-  searchParams: Promise<{ proposal?: string }>;
+  searchParams: Promise<{ proposal?: string; document?: string; reading?: string }>;
 }) {
   const { w, candidateId } = await params;
-  const { proposal } = await searchParams;
+  const { proposal, document, reading } = await searchParams;
   const access = await requireWorkspace(w);
   if (!UUID.test(candidateId)) notFound();
   const wid = access.wedding.id;
   const base = `/app/${wid}`;
-  const [candidate, settings, quotes, budget, ledger] = await Promise.all([
+  const [candidate, settings, quotes, budget, ledger, file] = await Promise.all([
     loadCandidate(wid, candidateId),
     loadWeddingSettings(wid),
     loadProposalsForCandidate(wid, candidateId),
     loadBudget(wid),
     loadLedger(wid),
+    document && UUID.test(document) && hasCapability(access, "budget.manage")
+      ? loadLinkedFile(wid, document, candidateId)
+      : Promise.resolve(null),
   ]);
   if (!candidate) notFound();
+  // A contract's reading, handed over by its review (INTAKE-7): only a ready reading of this file.
+  const handover =
+    file && reading && UUID.test(reading) ? await loadReadingHandover(wid, reading, file.id) : null;
   const back = `${base}/discover/${candidate.id}`;
   const currency = settings.baseCurrency;
   const crumbs = (
@@ -145,8 +159,13 @@ export default async function BookPage({
   // Without a quote, a whole-event price saved on the record starts the total, so it isn't typed
   // twice. It is what they told you, not the contract, so the note asks for a check. A per-guest
   // price or one in another currency is not a contract total and never fills the field.
+  const terms = handover ? contractTerms(handover.answer, handover.evidence, currency) : null;
+  // The contract fills the total and the schedule while no quote is chosen. It never fills money
+  // paid, the date signed or the confirmation.
+  const fromContract = terms && !selected ? contractBookingPrefill(terms, currency) : null;
   const savedPrice =
     !selected &&
+    fromContract?.defaults.amount === undefined &&
     candidate.priceMinor !== null &&
     candidate.priceBasis === "total" &&
     candidate.priceCurrency === currency
@@ -174,6 +193,8 @@ export default async function BookPage({
   const quotePicker = openQuotes.length > 0 && (
     <div className="space-y-3 rounded-card border border-border-hairline bg-surface p-4">
       <form method="get" className="flex items-end gap-3">
+        {file && <input type="hidden" name="document" value={file.id} />}
+        {handover && <input type="hidden" name="reading" value={handover.runId} />}
         <div className="min-w-0 grow sm:max-w-md">
           <SelectField
             key={selected?.id ?? "none"}
@@ -208,6 +229,45 @@ export default async function BookPage({
     </div>
   );
 
+  // From a contract's review (INTAKE-3): the file is already kept with this record.
+  const fileNote = file && !handover && (
+    <p className="text-body-md" data-testid="booking-file-note">
+      Your file “{file.title}” is kept with {candidate.name}.{" "}
+      <a href={`${base}/plan/documents/${file.id}/download`} download className={link}>
+        Open it
+      </a>{" "}
+      to copy the total and payment dates. Nothing is booked until you confirm below.
+    </p>
+  );
+
+  const contractNote = file && handover && terms && (
+    <HandoverNotes
+      testId="contract-handover"
+      heading="From your contract"
+      fileTitle={file.title}
+      fileHref={`${base}/plan/documents/${file.id}/download`}
+      filled={selected ? [] : (fromContract?.filled ?? [])}
+      flags={[
+        ...(selected
+          ? ["A quote is chosen, so its figures are used. Check them against the contract."]
+          : []),
+        ...terms.flags.map((f) => contractFlagText(f, currency)),
+        ...(terms.deposit
+          ? [
+              "The deposit is in the schedule as money due. Enter the date it was due, usually the day you signed. If you've paid it, record it under “Paid anything already?” too.",
+            ]
+          : []),
+      ]}
+      signature={terms.signature}
+      cancellation={
+        terms.cancellationTerms
+          ? { text: terms.cancellationTerms.value, source: terms.cancellationTerms.source }
+          : null
+      }
+      partLabels={handover.partLabels}
+    />
+  );
+
   return (
     <PageTemplate
       kind="list"
@@ -223,7 +283,7 @@ export default async function BookPage({
     >
       <BookingForm
         // A different quote starts a fresh form with its own figures.
-        key={selected?.id ?? "none"}
+        key={`${selected?.id ?? "none"}:${handover?.runId ?? ""}`}
         action={bookCommitment}
         workspaceId={wid}
         currency={currency}
@@ -237,6 +297,7 @@ export default async function BookPage({
                 ? minorToMajorInput(savedPrice, currency)
                 : "",
           allocItem0: matching?.id ?? "",
+          ...fromContract?.defaults,
         }}
         hidden={{
           candidateId: candidate.id,
@@ -258,8 +319,10 @@ export default async function BookPage({
           today,
           quoteMinor: prefillAmount,
           lead:
-            quotePicker || priceNote ? (
+            quotePicker || priceNote || fileNote || contractNote ? (
               <>
+                {contractNote}
+                {fileNote}
                 {quotePicker}
                 {priceNote}
               </>
@@ -268,4 +331,23 @@ export default async function BookPage({
       />
     </PageTemplate>
   );
+}
+
+/** A file the booking page mentions: only one already linked to this record (RLS checks access). */
+async function loadLinkedFile(
+  workspaceId: string,
+  documentId: string,
+  candidateId: string,
+): Promise<{ id: string; title: string } | null> {
+  const supabase = await createUserClient();
+  const { data } = await supabase
+    .from("document_links")
+    .select("documents(id, title, archived_at)")
+    .eq("wedding_id", workspaceId)
+    .eq("document_id", documentId)
+    .eq("candidate_id", candidateId)
+    .limit(1)
+    .maybeSingle();
+  const doc = Array.isArray(data?.documents) ? data.documents[0] : data?.documents;
+  return doc && doc.archived_at === null ? { id: doc.id, title: doc.title } : null;
 }

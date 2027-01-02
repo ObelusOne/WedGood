@@ -170,7 +170,10 @@ const TOOLS = [
   ["shuttles", "Shuttles"],
 ] as const;
 
-const chooser = (page: Page, id: "event-chooser" | "section-chooser") => page.getByTestId(id);
+// A canvas tool from 768px draws its one-line header beside the full one, so only the visible
+// "Switch event" counts.
+const chooser = (page: Page, id: "event-chooser" | "section-chooser") =>
+  page.getByTestId(id).filter({ visible: true });
 const summary = (page: Page, id: "event-chooser" | "section-chooser") =>
   chooser(page, id).locator("summary");
 
@@ -218,7 +221,8 @@ test("at 390×844 every tool opens with the event, the tool, time, replies and t
   for (const [segment, label] of TOOLS) {
     await page.goto(segment ? `${eventPath}/${segment}` : eventPath);
     await expect(page.getByRole("heading", { name: "Reception", level: 1 })).toBeInViewport();
-    await expect(summary(page, "event-chooser")).toHaveText(/Event:\s*Reception/);
+    // "Switch event" is in the title row, beside the event it changes (ADR-080).
+    await expect(summary(page, "event-chooser")).toHaveText("Switch event");
     await expect(summary(page, "section-chooser")).toHaveText(new RegExp(`Section:\\s*${label}`));
     await expect(page.getByTestId("fact-time")).toContainText("5:00 PM EDT");
     await expect(page.getByTestId("fact-rsvps")).toContainText(
@@ -334,7 +338,7 @@ test("changing the event keeps the tool and the way back to the Checklist", asyn
     new RegExp(`/plan/events/${f.ceremony}/meals\\?back=checklist%3Flayout%3Dtable$`),
   );
   await expect(page.getByRole("heading", { name: "Ceremony", level: 1 })).toBeVisible();
-  await expect(summary(page, "event-chooser")).toHaveText(/Event:\s*Ceremony/);
+  await expect(summary(page, "event-chooser")).toHaveText("Switch event");
   await expect(summary(page, "section-chooser")).toHaveText(/Section:\s*Meals/);
   await expect(crumbs.getByRole("link", { name: "Back to Checklist" })).toBeVisible();
 
@@ -348,7 +352,7 @@ test("changing the event keeps the tool and the way back to the Checklist", asyn
     new RegExp(`/plan/events/${f.ceremony}/agenda\\?back=checklist%3Flayout%3Dtable$`),
   );
 
-  // On desktop: the event chooser above a row of tabs, both carrying it.
+  // On desktop: "Switch event" in the title row and a row of tabs, both carrying it.
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.getByTestId("section-chooser")).toBeHidden();
   const tabs = page.getByRole("navigation", { name: "Ceremony sections" });
@@ -358,6 +362,15 @@ test("changing the event keeps the tool and the way back to the Checklist", asyn
     new RegExp(`/plan/events/${f.ceremony}/seating\\?back=checklist%3Flayout%3Dtable$`),
   );
   await expect(tabs.getByRole("link", { name: "Seating" })).toHaveAttribute("aria-current", "page");
+  // After a tool change the list still closes with Escape (focus back on it) or a click elsewhere.
+  await summary(page, "event-chooser").click();
+  await expect(chooser(page, "event-chooser")).toHaveAttribute("open", "");
+  await page.keyboard.press("Escape");
+  await expect(chooser(page, "event-chooser")).not.toHaveAttribute("open", "");
+  await expect(summary(page, "event-chooser")).toBeFocused();
+  await summary(page, "event-chooser").click();
+  await page.getByTestId("event-panel").click({ position: { x: 5, y: 5 } });
+  await expect(chooser(page, "event-chooser")).not.toHaveAttribute("open", "");
   await summary(page, "event-chooser").click();
   await page
     .getByRole("navigation", { name: "Events" })

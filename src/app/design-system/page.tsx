@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Hallmark } from "@/components/shell/hallmark";
 import { Badge } from "@/components/ui/badge";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink, iconButtonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Ornament } from "@/components/ui/ornament";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { TextField } from "@/components/ui/text-field";
+import { Plus } from "lucide-react";
+import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Design reference",
@@ -42,6 +44,12 @@ const swatches: ReadonlyArray<{ name: string; bg: string; fg: string; use: strin
   { name: "surface", bg: "bg-surface", fg: "text-ink", use: "Cards" },
   { name: "surface-sunken", bg: "bg-surface-sunken", fg: "text-ink", use: "Inputs, quiet panels" },
   {
+    name: "border-control",
+    bg: "bg-surface border-border-control!",
+    fg: "text-ink",
+    use: "Edges of fields, checkboxes and outline buttons",
+  },
+  {
     name: "status-confirmed",
     bg: "bg-status-confirmed-bg",
     fg: "text-status-confirmed-fg",
@@ -65,7 +73,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = `section-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
     <section aria-labelledby={id} className="space-y-5">
-      <h2 id={id} className="font-serif text-headline-md">
+      <h2 id={id} className="text-title">
         {title}
       </h2>
       {children}
@@ -84,10 +92,10 @@ export default function DesignSystemPage() {
         <Hallmark />
         <h1 className="font-serif text-headline-mobile md:text-headline-lg">Design reference</h1>
         <p className="max-w-2xl text-body-lg text-ink-muted">
-          Internal reference for the Vow &amp; Bloom tokens and components. Colours come from the
-          semantic aliases in <code className="font-mono text-body-sm">src/styles/tokens.css</code>.
+          Internal reference for the Vow &amp; Bloom tokens and components (docs/03-DESIGN.md,
+          ADR-081). Colours come from the semantic aliases in{" "}
+          <code className="font-mono text-body-sm">src/styles/tokens.css</code>.
         </p>
-        <Ornament />
       </header>
 
       <Section title="Colour roles">
@@ -109,14 +117,22 @@ export default function DesignSystemPage() {
       </Section>
 
       <Section title="Typography">
-        <div className="space-y-3">
-          <p className="font-serif text-display-mobile md:text-display-lg">Display serif</p>
-          <p className="font-serif text-headline-lg">Headline large</p>
-          <p className="font-serif text-headline-sm">Headline small</p>
-          <p className="text-body-lg">Body large in Manrope, for introductions.</p>
-          <p className="text-body-md">Body medium, the default interface text.</p>
-          <p className="text-label-md font-semibold text-ink-muted uppercase">Label · micro-copy</p>
-        </div>
+        <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-[10rem_minmax(0,1fr)] sm:items-baseline">
+          <dt className="text-body-sm text-ink-muted">Display, serif</dt>
+          <dd className="font-serif text-display-mobile md:text-display-lg">Editorial moments</dd>
+          <dt className="text-body-sm text-ink-muted">Page title, serif</dt>
+          <dd className="font-serif text-headline-mobile md:text-headline-lg">Guest list</dd>
+          <dt className="text-body-sm text-ink-muted">Title, sans</dt>
+          <dd className="text-title">Sections, cards and record names</dd>
+          <dt className="text-body-sm text-ink-muted">Figure, sans</dt>
+          <dd className="text-figure tabular-nums">$31,550</dd>
+          <dt className="text-body-sm text-ink-muted">Body</dt>
+          <dd className="text-body-md">The default interface text, 15px.</dd>
+          <dt className="text-body-sm text-ink-muted">Small</dt>
+          <dd className="text-body-sm text-ink-muted">Supporting lines and counts, 13px.</dd>
+          <dt className="text-body-sm text-ink-muted">Label</dt>
+          <dd className="text-label-lg font-semibold">Labels and buttons, in sentence case</dd>
+        </dl>
       </Section>
 
       <Section title="Buttons">
@@ -130,6 +146,9 @@ export default function DesignSystemPage() {
             Unselected toggle
           </Button>
           <Button variant="quiet">Quiet action</Button>
+          <button type="button" aria-label="Add something" className={iconButtonClasses}>
+            <Plus aria-hidden="true" className="size-5" strokeWidth={1.75} />
+          </button>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Button size="sm">Small primary</Button>
@@ -167,11 +186,51 @@ export default function DesignSystemPage() {
       </Section>
 
       <Section title="Cards and progress">
-        <Card className="max-w-md space-y-4">
-          <h3 className="font-serif text-headline-sm">Master card</h3>
-          <p className="text-body-md text-ink-muted">White over ivory with a hairline border.</p>
-          <ProgressBar label="Example" value={3} max={8} valueText="3 of 8 complete" />
-        </Card>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Card className="space-y-4">
+            <h3 className="text-title">A card that groups</h3>
+            <p className="text-body-md text-ink-muted">
+              White over ivory with a hairline edge and a resting shadow. It stays still.
+            </p>
+            <ProgressBar label="Example" value={3} max={8} valueText="3 of 8 complete" />
+          </Card>
+          <Card interactive className="relative space-y-2">
+            <h3 className="text-title">
+              <Link href="/design-system" className="after:absolute after:inset-0">
+                A card that opens
+              </Link>
+            </h3>
+            <p className="text-body-md text-ink-muted">
+              Under the pointer it lifts a step and its edge firms, so movement means it opens.
+            </p>
+          </Card>
+        </div>
+      </Section>
+
+      <Section title="Shape and elevation">
+        <ul className="grid gap-4 sm:grid-cols-3">
+          {(
+            [
+              ["Resting card", "rounded-card shadow-ambient-sm"],
+              ["Menu or popover", "rounded-card shadow-ambient-md"],
+              ["Sheet or tray", "rounded-sheet shadow-ambient-lg"],
+            ] as const
+          ).map(([label, cls]) => (
+            <li key={label} className={`border border-border-hairline bg-surface p-5 ${cls}`}>
+              <p className="text-label-lg font-semibold">{label}</p>
+              <p className="text-body-sm text-ink-muted">{cls}</p>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section title="Decoration">
+        <div className="space-y-2">
+          <Ornament />
+          <p className="text-body-sm text-ink-muted">
+            The ornament and gold belong to guest pages and printed sheets, not working screens.
+          </p>
+        </div>
       </Section>
     </main>
   );

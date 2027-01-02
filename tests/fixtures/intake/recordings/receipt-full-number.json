@@ -1,0 +1,124 @@
+{
+  "file": "content/receipt-full-number.txt",
+  "checksum": "fbcabb4f44c031bd840bd5fe68ddce81e5d6eb906d9870218ae77eb63d23e7ab",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "answer",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  },
+  "output": {
+    "documentType": {
+      "value": "receipt",
+      "reason": "A receipt for a payment to the photographer."
+    },
+    "currency": "USD",
+    "from": {
+      "name": {
+        "value": "Lens & Light Example",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "From: Lens & Light Example"
+        },
+        "basis": "stated"
+      },
+      "website": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "email": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "phone": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "kind": "vendor",
+      "category": "photographer",
+      "recordRef": "r2"
+    },
+    "facts": {
+      "seatedCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "standingCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "maxGuests": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "availabilityWords": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "endTime": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "spaces": []
+    },
+    "inclusions": [],
+    "options": [],
+    "pricingFlags": [],
+    "contradictions": [],
+    "contract": null,
+    "receipt": {
+      "amountMinor": {
+        "value": 120000,
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Amount paid: $1,200.00"
+        },
+        "basis": "stated"
+      },
+      "date": {
+        "value": "2027-03-15",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Payment date: March 15, 2027"
+        },
+        "basis": "stated"
+      },
+      "method": {
+        "value": "Mastercard",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Paid with Mastercard"
+        },
+        "basis": "stated"
+      },
+      "last4": {
+        "value": "4444",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "4444"
+        },
+        "basis": "stated"
+      }
+    },
+    "missing": [],
+    "instructionsInFile": false
+  }
+}

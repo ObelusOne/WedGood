@@ -1,0 +1,143 @@
+{
+  "file": "content/florist-contract.pdf",
+  "checksum": "6c46f215845901a0d213cb66385d1e35dd097efdaf5acf2318aa54d087bddc55",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "answer",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  },
+  "output": {
+    "documentType": {
+      "value": "contract",
+      "reason": "An agreement for floral services with payment and cancellation terms."
+    },
+    "currency": "USD",
+    "from": {
+      "name": {
+        "value": "Bloom Example Florals",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Between Bloom Example Florals"
+        },
+        "basis": "stated"
+      },
+      "website": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "email": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "phone": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "kind": "vendor",
+      "category": "florist",
+      "recordRef": "r3"
+    },
+    "facts": {
+      "seatedCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "standingCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "maxGuests": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "availabilityWords": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "endTime": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "spaces": []
+    },
+    "inclusions": [],
+    "options": [],
+    "pricingFlags": [],
+    "contradictions": [],
+    "contract": {
+      "totalMinor": {
+        "value": 340000,
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Total: $3,400"
+        },
+        "basis": "stated"
+      },
+      "depositMinor": {
+        "value": 100000,
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Deposit: $1,000 due on signing"
+        },
+        "basis": "stated"
+      },
+      "installments": [
+        {
+          "amountMinor": {
+            "value": 240000,
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Balance of $2,400 due August 28, 2027"
+            },
+            "basis": "stated"
+          },
+          "dueDate": {
+            "value": "2027-08-28",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Balance of $2,400 due August 28, 2027"
+            },
+            "basis": "stated"
+          },
+          "rule": null
+        }
+      ],
+      "cancellationTerms": {
+        "value": "The deposit is non-refundable. Cancelling within 30 days of the event forfeits the full total.",
+        "source": {
+          "part": 2,
+          "cell": null,
+          "quote": "Cancellation: the deposit is non-refundable. Cancelling within 30 days of the event forfeits the full total."
+        },
+        "basis": "stated"
+      },
+      "signatureSeen": false
+    },
+    "receipt": null,
+    "missing": [
+      "minimum",
+      "travel",
+      "tax"
+    ],
+    "instructionsInFile": false
+  }
+}

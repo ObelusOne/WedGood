@@ -14,12 +14,15 @@ export function workspaceNavigation(access: WorkspaceAccess): WorkspaceNavItems 
   const plan = hasCapability(access, "plan.edit");
 
   return {
+    // Home is a plain link (ADR-080): Home links Needs attention and the account menu links Shared
+    // with you, so the menu doesn't list them; they still mark Home and name it in the trail.
     home: [
-      { path: "plan/attention", label: "Needs attention" },
+      { path: "plan/attention", label: "Needs attention", menu: false },
       {
         path: "shared",
         label: "Shared with you",
         description: "Review choices and comments your collaborators shared.",
+        menu: false,
       },
     ],
     vendors: [
@@ -47,6 +50,12 @@ export function workspaceNavigation(access: WorkspaceAccess): WorkspaceNavItems 
         label: "Compare",
         description: "Compare quotes against the same planning scenario.",
       },
+      // Inspiration for the florist, décor and the rest of the team (ADR-080; was under Plan).
+      {
+        path: "design",
+        label: "Mood boards",
+        description: "Collect images, palettes and ideas.",
+      },
     ],
     plan: [
       {
@@ -62,20 +71,6 @@ export function workspaceNavigation(access: WorkspaceAccess): WorkspaceNavItems 
         label: "Wedding day",
         description: "Schedule activities, assign owners and check guests in.",
       },
-      {
-        path: "design",
-        label: "Mood boards",
-        description: "Collect images, palettes and ideas.",
-      },
-      ...(guests && lodgingEnabled()
-        ? [
-            {
-              path: "plan/lodging",
-              label: "Lodging",
-              description: "Manage hotels and room blocks.",
-            },
-          ]
-        : []),
     ],
     // Guests opens on its Dashboard (ADR-076, GC-6), which every member may read: counts only for
     // anyone who can't manage guests. Guest list holds private contact details (guests.manage); its
@@ -110,6 +105,12 @@ export function workspaceNavigation(access: WorkspaceAccess): WorkspaceNavItems 
             },
           ]
         : []),
+      // Meals before Seating: meal counts come from the replies, and seating comes last (ADR-080).
+      {
+        path: "plan/meals",
+        label: "Meals",
+        description: "Browse meal choices and totals from your events.",
+      },
       ...(hasCapability(access, "seating.manage")
         ? [
             {
@@ -119,13 +120,26 @@ export function workspaceNavigation(access: WorkspaceAccess): WorkspaceNavItems 
             },
           ]
         : []),
-      {
-        path: "plan/meals",
-        label: "Meals",
-        description: "Browse meal choices and totals from your events.",
-      },
+      // Room blocks for guests, so it needs the guest list (ADR-080; was under Plan, URL unchanged
+      // until VEN-3).
+      ...(guests && lodgingEnabled()
+        ? [
+            {
+              path: "plan/lodging",
+              label: "Lodging",
+              description: "Manage hotels and room blocks.",
+            },
+          ]
+        : []),
     ],
     money: [
+      // Money's landing is listed like the Guests Dashboard, so it is marked when open (ADR-080).
+      {
+        path: "money",
+        label: "Overview",
+        description: "Where you stand: the forecast, what's paid and what's due.",
+        exact: true,
+      },
       {
         path: "plan/budget",
         label: "Budget",
@@ -139,10 +153,12 @@ export function workspaceNavigation(access: WorkspaceAccess): WorkspaceNavItems 
     ],
     share: hasCapability(access, "exports.create")
       ? [
+          // Share opens onto its packages, so the menu doesn't list them again (ADR-080).
           {
             path: "plan/packages",
             label: "Packages",
             description: "Create recipient-specific PDFs and CSVs from the plan.",
+            menu: false,
           },
         ]
       : [],
@@ -161,6 +177,16 @@ export function workspaceNavigation(access: WorkspaceAccess): WorkspaceNavItems 
         path: "settings/regions",
         label: "Regions",
         description: "Your own groupings for venues and vendors, like “Wine country”.",
+      },
+      {
+        path: "settings/reading",
+        label: "Reading files",
+        description: "Let the app read vendor files and fill in what it finds.",
+      },
+      {
+        path: "settings/forwarding",
+        label: "Forwarding email",
+        description: "Your wedding's own address for forwarding vendor emails into To check.",
       },
       {
         path: "settings/display",

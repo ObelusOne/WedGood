@@ -34,6 +34,7 @@ import {
   groupTasks,
   pastDateCount,
   progress,
+  progressShares,
   type SummaryTask,
   type TaskBucket,
 } from "@/domain/tasks/summary";
@@ -168,6 +169,9 @@ export default async function PlanPage({
   ].filter((section) => section.tasks.length > 0);
 
   const columnMenu = await chooseColumns(access.wedding.id, "tasks", TASK_COLUMNS);
+  const shares = progressShares(done, looksDoneList.length, total);
+  const showFilters = filterOptions.length > 0 || !!about || total > 0;
+  const showInlineAdd = canEdit && total > 0;
   return (
     // Tighter on phones so the first tasks reach the first screen (RD-03C).
     <PageTemplate
@@ -180,19 +184,42 @@ export default async function PlanPage({
             inline
             title="Checklist"
             detail={
-              total > 0 ? (
-                <span data-testid="checklist-progress">
-                  {done} of {total} done
-                  {pastDate > 0 && ` · ${pastDate} past their date`}
-                  {looksDoneList.length > 0 &&
-                    ` · ${looksDoneList.length} ${looksDoneList.length === 1 ? "looks" : "look"} done`}
-                  {catchUp.length > 0 && ` · ${catchUp.length} to catch up`}
-                </span>
-              ) : settings.date ? (
-                "Suggested task dates follow your wedding date."
-              ) : (
-                "Set a wedding date to schedule your suggested tasks."
-              )
+              <div className="space-y-1.5">
+                {total > 0 ? (
+                  <span data-testid="checklist-progress">
+                    {done} of {total} done
+                    {pastDate > 0 && ` · ${pastDate} past their date`}
+                    {looksDoneList.length > 0 &&
+                      ` · ${looksDoneList.length} ${looksDoneList.length === 1 ? "looks" : "look"} done`}
+                    {catchUp.length > 0 && ` · ${catchUp.length} to catch up`}
+                  </span>
+                ) : settings.date ? (
+                  "Suggested task dates follow your wedding date."
+                ) : (
+                  "Set a wedding date to schedule your suggested tasks."
+                )}
+                {shares && <ChecklistMeter shares={shares} />}
+                {events.length > 0 && (
+                  // The next event sits with the progress (it used to take its own row), so the
+                  // first tasks rise on the first screen.
+                  <p data-testid="checklist-events" className="wrap-anywhere">
+                    {upcoming?.localDate && (
+                      <>
+                        Next event:{" "}
+                        <Link href={`${base}/plan/events/${upcoming.id}`} className={link}>
+                          {upcoming.name}
+                        </Link>
+                        , {formatDateOnly(parseDateOnly(upcoming.localDate))}
+                        {countdown && ` · ${countdown}`}
+                        <span aria-hidden="true"> · </span>
+                      </>
+                    )}
+                    <Link href={`${base}/plan/events`} className={link}>
+                      {upcoming ? "All events" : "Your events"}
+                    </Link>
+                  </p>
+                )}
+              </div>
             }
             action={
               canEdit && (
@@ -263,35 +290,6 @@ export default async function PlanPage({
         </>
       }
     >
-      {canEdit && total > 0 && (
-        <InlineTaskAdd workspaceId={access.wedding.id} link={about ? linkValue(about) : ""} />
-      )}
-
-      {events.length > 0 && (
-        <div
-          data-testid="checklist-events"
-          className="flex flex-wrap items-center gap-x-4 text-body-md text-ink-muted"
-        >
-          {upcoming?.localDate && (
-            // One sentence that wraps as text at 320px; the event link is inline in it.
-            <p className="min-w-0 py-2.5 wrap-anywhere">
-              Next event:{" "}
-              <Link href={`${base}/plan/events/${upcoming.id}`} className={link}>
-                {upcoming.name}
-              </Link>
-              , {formatDateOnly(parseDateOnly(upcoming.localDate))}
-              {countdown && ` · ${countdown}`}
-            </p>
-          )}
-          <Link
-            href={`${base}/plan/events`}
-            className={`${link} inline-flex min-h-11 items-center`}
-          >
-            {upcoming ? "All events" : "Your events"}
-          </Link>
-        </div>
-      )}
-
       {drift > 0 && (
         <div
           data-testid="checklist-drift"
@@ -311,50 +309,61 @@ export default async function PlanPage({
         </div>
       )}
 
-      {(filterOptions.length > 0 || about || total > 0) && (
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
-            {(filterOptions.length > 0 || about) && (
-              <TaskLinkFilter
-                path={`${base}/plan`}
-                query={query}
-                options={filterOptions}
-                value={aboutRaw}
-              />
-            )}
-            {about && aboutName && (
-              <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-md">
-                {aboutName.known && !aboutName.archived && (
-                  <Link
-                    href={withBack(
-                      linkPath(access.wedding.id, about),
-                      planBack("checklist", listQuery),
-                    )}
-                    className={`${link} inline-flex min-h-11 items-center`}
-                  >
-                    Open {aboutName.name}
-                  </Link>
+      {(showInlineAdd || showFilters) && (
+        // One toolbar on wide screens: quick add, then the filter and the view (they stack on
+        // phones and tablets, quick add first).
+        <div className="space-y-3 lg:flex lg:items-start lg:gap-6 lg:space-y-0">
+          {showInlineAdd && (
+            <div className="min-w-0 lg:flex-1">
+              <InlineTaskAdd workspaceId={access.wedding.id} link={about ? linkValue(about) : ""} />
+            </div>
+          )}
+          {showFilters && (
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 lg:shrink-0 lg:justify-end">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+                {(filterOptions.length > 0 || about) && (
+                  <TaskLinkFilter
+                    path={`${base}/plan`}
+                    query={query}
+                    options={filterOptions}
+                    value={aboutRaw}
+                  />
                 )}
-                <Link
-                  href={withoutAbout(`${base}/plan`, query)}
-                  className={`${link} inline-flex min-h-11 items-center`}
-                >
-                  Show all tasks
-                </Link>
-              </p>
-            )}
-          </div>
-          {total > 0 && (
-            <div className="relative">
-              <ViewMenu
-                placement="auto"
-                label="Checklist view"
-                path={`${base}/plan`}
-                query={query}
-                view={view}
-                columns={columnMenu}
-                titleLabel="Task"
-              />
+                {about && aboutName && (
+                  <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-md">
+                    {aboutName.known && !aboutName.archived && (
+                      <Link
+                        href={withBack(
+                          linkPath(access.wedding.id, about),
+                          planBack("checklist", listQuery),
+                        )}
+                        className={`${link} inline-flex min-h-11 items-center`}
+                      >
+                        Open {aboutName.name}
+                      </Link>
+                    )}
+                    <Link
+                      href={withoutAbout(`${base}/plan`, query)}
+                      className={`${link} inline-flex min-h-11 items-center`}
+                    >
+                      Show all tasks
+                    </Link>
+                  </p>
+                )}
+              </div>
+              {total > 0 && (
+                <div className="relative">
+                  <ViewMenu
+                    placement="auto"
+                    label="Checklist view"
+                    path={`${base}/plan`}
+                    query={query}
+                    view={view}
+                    columns={columnMenu}
+                    titleLabel="Task"
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -445,8 +454,10 @@ export default async function PlanPage({
                 {sections.map(({ key, title, note, tasks: list }) => (
                   <section key={key} aria-labelledby={`h-${key}`} className="space-y-3">
                     <div>
-                      <h2 id={`h-${key}`} className="font-serif text-headline-sm">
-                        {title} <span className="text-body-md text-ink-muted">({list.length})</span>
+                      {/* Overdue's tint is on its count only: a row's date stays the one red. */}
+                      <h2 id={`h-${key}`} className="flex items-center gap-2 text-title">
+                        {title}{" "}
+                        <CountPill n={list.length} tone={key === "overdue" ? "danger" : "calm"} />
                       </h2>
                       {note && <p className="text-body-sm text-ink-muted">{note}</p>}
                     </div>
@@ -491,8 +502,8 @@ export default async function PlanPage({
                 ))}
                 {groups.done.length > 0 && (
                   <details className="space-y-3">
-                    <summary className="min-h-11 cursor-pointer py-2 font-serif text-headline-sm">
-                      Done ({groups.done.length})
+                    <summary className="min-h-11 cursor-pointer py-2 text-title">
+                      Done <CountPill n={groups.done.length} tone="calm" />
                     </summary>
                     <div className="mt-2">
                       <TaskCollection
@@ -537,6 +548,49 @@ export default async function PlanPage({
 }
 
 const VISIBLE_PER_GROUP = 5;
+
+/**
+ * A section's count as a small pill. "(n)" stays in the text for screen readers and find-in-page;
+ * only the number shows.
+ */
+function CountPill({ n, tone }: { n: number; tone: "danger" | "calm" }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex min-w-6 items-center justify-center rounded-full px-2 font-sans text-label-md font-semibold tabular-nums",
+        tone === "danger" ? "bg-danger-bg text-on-danger-bg" : "bg-surface-sunken text-ink-muted",
+      )}
+    >
+      <span className="sr-only">(</span>
+      {n}
+      <span className="sr-only">)</span>
+    </span>
+  );
+}
+
+/**
+ * Done, then what looks done (a lighter step: a suggestion, never counted as done), on one thin
+ * bar. Hidden from screen readers: the line above says the same in words.
+ */
+function ChecklistMeter({ shares }: { shares: { donePercent: number; looksDonePercent: number } }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex h-1.5 w-full max-w-xs gap-0.5 overflow-hidden rounded-full bg-chart-track"
+      data-testid="checklist-meter"
+    >
+      {shares.donePercent > 0 && (
+        <span className="block h-full bg-chart-bar" style={{ width: `${shares.donePercent}%` }} />
+      )}
+      {shares.looksDonePercent > 0 && (
+        <span
+          className="block h-full bg-chart-bar/45"
+          style={{ width: `${shares.looksDonePercent}%` }}
+        />
+      )}
+    </span>
+  );
+}
 
 function SwipeEnabled({ enabled, children }: { enabled: boolean; children: ReactNode }) {
   return enabled ? <SwipeToComplete>{children}</SwipeToComplete> : <>{children}</>;
@@ -754,7 +808,7 @@ function TaskCollection({
       view={view}
       label={label}
       titleLabel="Task"
-      titleStyle="sans"
+      titleStyle="body"
       headingLevel={3}
       sorting={sorting}
       // Compact rows (RD-03C): completion, title and menu on one line, the facts on the next.

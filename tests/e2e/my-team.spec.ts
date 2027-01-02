@@ -110,6 +110,7 @@ test("My team shows the booking and what's still to choose, with tabs across the
     "Venues",
     "Vendors",
     "Compare",
+    "Mood boards",
   ]);
   await expect(tabs.getByRole("link", { name: "My team" })).toHaveAttribute("aria-current", "page");
 
@@ -135,13 +136,12 @@ test("My team shows the booking and what's still to choose, with tabs across the
   await tabs.getByRole("link", { name: "Venues" }).click();
   await expect(page).toHaveURL(`/app/${w}/discover/venues`);
 
-  // Mood boards moved from Vendors to Plan.
+  // Mood boards are back in Vendors (ADR-080), listed after Compare; the section is open here.
   await page.setViewportSize({ width: 1280, height: 900 });
   const rail = page.getByRole("navigation", { name: "Workspace" });
-  await rail.getByRole("button", { name: "Plan pages" }).click();
   await rail.getByRole("link", { name: "Mood boards" }).click();
   await expect(page).toHaveURL(`/app/${w}/design`);
-  // A Plan page: the sidebar is the one control, so there is no trail at section level (RF-06B).
+  // A Vendors page: the sidebar is the one control, so there is no trail at section level (RF-06B).
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveCount(0);
   await expect(rail.getByRole("link", { name: "Mood boards" })).toHaveAttribute(
     "aria-current",
@@ -245,6 +245,20 @@ test("My team leads with what's still to choose, then chosen, then booked; a pas
         .getByRole("region", { name: "Booked", exact: true })
         .getByRole("link", { name: "Lens Co" }),
     ).toBeVisible();
+    // Every need as one bar (ADR-080 amendment): booked, chosen and still open each printed with
+    // their count; the booking's paid meter beside its words.
+    const needs = page.getByRole("region", { name: "Every need" });
+    await expect(needs.getByTestId("needs-booked")).toHaveText(/^Booked\s*:?\s*[1-9]\d*$/);
+    await expect(needs.getByTestId("needs-chosen")).toHaveText(
+      /^Chosen, not booked\s*:?\s*[1-9]\d*$/,
+    );
+    await expect(needs.getByTestId("needs-open")).toHaveText(/^Still open\s*:?\s*[1-9]\d*$/);
+    await expect(needs.getByTestId("needs-settled")).toHaveText(/^[1-9]\d* of \d+ settled/);
+    await expect(page.getByTestId("booking-paid-meter")).toHaveCount(1);
+    await page.screenshot({
+      path: `test-results/screenshots/my-team-${width}.png`,
+      fullPage: true,
+    });
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

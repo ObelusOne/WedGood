@@ -238,9 +238,14 @@ test("Share starts with who it is for and the latest copies, with downloads and 
     "href",
     /download\?format=pdf$/,
   );
-  // Handoffs stay on this page, and the tool list still leads to every package.
+  // Handoffs stay on this page, and the recent copies lead to every package (ADR-080: no Packages
+  // card repeating the menu).
   await expect(page.getByRole("heading", { name: "Coordinator handoffs" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Packages/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "See all packages" })).toHaveAttribute(
+    "href",
+    `/app/${wedding}/plan/packages`,
+  );
+  await expect(page.getByRole("list", { name: "Share tools" })).toHaveCount(0);
 
   for (const size of [{ width: 320, height: 640 }, WIDE]) {
     await page.setViewportSize(size);

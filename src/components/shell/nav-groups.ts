@@ -51,14 +51,13 @@ export const navGroups: readonly NavGroup[] = [
         name: "Wedding day",
         description: "Schedule activities, assign owners and check guests in.",
       },
-      { name: "Mood boards", description: "Collect images, palettes and ideas." },
     ],
   },
   {
     key: "guests",
     label: "Guests",
     segment: "guests",
-    summary: "Households, invitations, replies, seating and meals.",
+    summary: "Households, invitations, replies, meals, seating and lodging.",
     tools: [
       {
         name: "Dashboard",
@@ -70,18 +69,20 @@ export const navGroups: readonly NavGroup[] = [
         description: "Event-specific invitations guests answer without an account.",
       },
       { name: "Guest website", description: "Share only the details you choose to publish." },
+      // Meals before Seating: meal counts come from the replies, and seating comes last (ADR-080).
+      { name: "Meals", description: "Meal choices and totals from your events." },
       {
         name: "Seating",
         description: "Tables within capacity, with meal counts that stay current.",
       },
-      { name: "Meals", description: "Meal choices and totals from your events." },
     ],
   },
   {
     key: "vendors",
     label: "Vendors",
     segment: "vendors",
-    summary: "The team you've booked, the venues and vendors you've saved, and fair comparisons.",
+    summary:
+      "The team you've booked, the venues and vendors you've saved, fair comparisons and your mood boards.",
     tools: [
       { name: "My team", description: "Who you’ve booked, what’s due and what’s still to choose." },
       { name: "Venues", description: "Find saved venues by location, capacity and price." },
@@ -90,6 +91,8 @@ export const navGroups: readonly NavGroup[] = [
         name: "Compare",
         description: "Compare quotes on the same guest count, with unknown costs kept visible.",
       },
+      // Inspiration for the florist, décor and other choices (ADR-080).
+      { name: "Mood boards", description: "Collect images, palettes and ideas." },
     ],
   },
   {
@@ -128,6 +131,14 @@ export const navGroups: readonly NavGroup[] = [
       {
         name: "Planning preferences",
         description: "Dates, regions, priorities and how venue ratings are weighted.",
+      },
+      {
+        name: "Reading files",
+        description: "Let the app read vendor files and fill in what it finds.",
+      },
+      {
+        name: "Forwarding email",
+        description: "Forward vendor emails into To check from your own address.",
       },
       { name: "Display", description: "Choose how lists look: table, list or grid." },
       {
@@ -204,7 +215,19 @@ export type WorkspaceNavItem = {
    * Venues or Vendors; without that, only the section is marked.
    */
   sectionPaths?: readonly string[];
+  /**
+   * `false`: the page belongs to this section, so the section is marked and the trail names it, but
+   * the sidebar and the phone chooser don't list it (ADR-080: Home's Needs attention and Shared with
+   * you, which Home and the account menu already link; Share's Packages, which Share opens onto).
+   * The page then gets a trail, like any page below the section.
+   */
+  menu?: false;
 };
+
+/** The pages a section's menu lists: every page except those marked `menu: false`. */
+export function menuPages(pages: readonly WorkspaceNavItem[] | undefined): WorkspaceNavItem[] {
+  return (pages ?? []).filter((page) => page.menu !== false);
+}
 
 /** What a page under a record tells the shell (RF-01B); see `NavRecord`. */
 export type NavRecordInfo = {
@@ -276,8 +299,14 @@ const detailRoutes: readonly { match: RegExp; label: string; section?: true }[] 
   { match: /^discover$/, label: "All saved" },
   { match: /^discover\/new$/, label: "Save a venue or vendor" },
   { match: /^discover\/import$/, label: "Import venues and vendors" },
+  { match: /^discover\/to-check$/, label: "To check" },
+  { match: /^discover\/to-check\/[^/]+$/, label: "Enter from this file" },
+  // The "New look" prototype of To check (sample files; see docs/16-IMPLEMENTATION-STATUS.md).
+  { match: /^discover\/new-look$/, label: "New look (prototype)" },
+  { match: /^discover\/new-look\/[^/]+$/, label: "Look it over" },
   {
-    match: /^discover\/(?!compare$|venues$|vendors$|destinations$|import$)[^/]+$/,
+    match:
+      /^discover\/(?!compare$|venues$|vendors$|destinations$|import$|to-check$|new-look$)[^/]+$/,
     label: "Venue or vendor",
   },
   { match: /^discover\/[^/]+\/book$/, label: "Record a booking" },
@@ -356,4 +385,21 @@ export function workspaceCrumbs(
     if (label) crumbs.push({ path: current, label, ...(detail?.section && { section: true }) });
   }
   return crumbs;
+}
+
+/**
+ * The trail for a page opened from one of the `back` origins (RD-03C, ADR-080): Home, the origin,
+ * then the page. An event's pages keep the event and the open tool after the origin ("Home ›
+ * Seating › Reception › Seating plan"), so a phone's short link still returns to the origin.
+ */
+export function originCrumbs(
+  crumbs: readonly WorkspaceCrumb[],
+  origin: { path: string; label: string },
+): WorkspaceCrumb[] {
+  if (crumbs.length < 2) return [...crumbs];
+  const event = crumbs.findIndex(({ path }) => /^plan\/events\/[^/]+$/.test(path));
+  const last = crumbs[crumbs.length - 1]!;
+  // Without an event, only the page itself: the origin is its way up.
+  const rest = event > 0 ? crumbs.slice(event) : [{ path: last.path, label: last.label }];
+  return [crumbs[0]!, { path: origin.path, label: origin.label }, ...rest];
 }

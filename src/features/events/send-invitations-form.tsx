@@ -107,7 +107,7 @@ function SendInvitationsForm({
 
       {ready.length > 0 && (
         <fieldset className="min-w-0 space-y-2" aria-describedby="send-ready-hint">
-          <legend className="font-serif text-headline-sm text-ink">
+          <legend className="text-title text-ink">
             Who gets an email <span className="text-body-md text-ink-muted">({ready.length})</span>
           </legend>
           <p id="send-ready-hint" className="text-body-md text-ink-muted">
@@ -170,7 +170,7 @@ function SendInvitationsForm({
 
       {noEmail.length > 0 && (
         <section aria-labelledby="send-no-email" className="space-y-2">
-          <h2 id="send-no-email" className="font-serif text-headline-sm text-ink">
+          <h2 id="send-no-email" className="text-title text-ink">
             No email address <span className="text-body-md text-ink-muted">({noEmail.length})</span>
           </h2>
           <p className="text-body-md text-ink-muted">
@@ -268,7 +268,7 @@ function EmailPreview({
   const parts = replyLinkParts(preview.body);
   return (
     <section aria-labelledby={`${id}-title`} className="space-y-3" data-testid="email-preview">
-      <h2 id={`${id}-title`} className="font-serif text-headline-sm text-ink">
+      <h2 id={`${id}-title`} className="text-title text-ink">
         Email preview
       </h2>
       {units.length > 1 && (

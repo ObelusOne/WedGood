@@ -9,7 +9,16 @@ import { cn } from "@/lib/cn";
  * each with where it stands and one permitted action, opens on demand. A list, not a wizard: any
  * step can be opened at any time. Native <details>, so it works without scripts.
  */
-export function JourneyStrip({ steps, base }: { steps: readonly JourneyStep[]; base: string }) {
+export function JourneyStrip({
+  steps,
+  base,
+  summaryInNextUp = false,
+}: {
+  steps: readonly JourneyStep[];
+  base: string;
+  /** Next up leads with the current step and says its sentence, so this line only names it. */
+  summaryInNextUp?: boolean;
+}) {
   const done = steps.filter((s) => s.status === "done").length;
   const now = steps.find((s) => s.status === "now");
   return (
@@ -19,7 +28,7 @@ export function JourneyStrip({ steps, base }: { steps: readonly JourneyStep[]; b
       className="rounded-card border border-border-hairline bg-surface px-4 pt-3 pb-1 shadow-ambient-sm sm:px-6"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <h2 id="home-journey" className="font-serif text-headline-sm text-ink">
+        <h2 id="home-journey" className="text-title text-ink">
           Your planning
         </h2>
         <p className="text-body-sm text-ink-muted" data-testid="journey-count">
@@ -47,7 +56,9 @@ export function JourneyStrip({ steps, base }: { steps: readonly JourneyStep[]; b
             {now ? (
               <>
                 <span className="font-semibold text-ink">Now: {now.label}</span>
-                <span className="text-ink-muted max-sm:sr-only"> · {now.summary}</span>
+                {!summaryInNextUp && (
+                  <span className="text-ink-muted max-sm:sr-only"> · {now.summary}</span>
+                )}
               </>
             ) : (
               <span className="font-semibold text-ink">Every step is done.</span>

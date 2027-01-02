@@ -1,0 +1,22 @@
+{
+  "outcome": "succeeded",
+  "type": "quote",
+  "record": null,
+  "textLayer": true,
+  "values": {
+    "options.length": 1,
+    "options.0.lines.0.amountMinor": 14500,
+    "options.0.lines.0.minQty": 120,
+    "options.0.lines.1.amountMinor": 400000,
+    "options.0.lines.2.rateBp": 2200,
+    "options.0.lines.3.rateBp": 800,
+    "options.0.validUntil": "2027-03-01"
+  },
+  "missing": [
+    "date",
+    "capacity",
+    "overtime",
+    "deposit",
+    "cancellation"
+  ]
+}

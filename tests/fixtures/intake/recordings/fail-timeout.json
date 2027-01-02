@@ -1,0 +1,15 @@
+{
+  "file": "content/fail-timeout.txt",
+  "checksum": "30fe4a1790eb93204346179da676b2caa4448443430246dd5285a128da192288",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "timeout",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  }
+}

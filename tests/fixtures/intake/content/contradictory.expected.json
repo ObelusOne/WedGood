@@ -1,0 +1,15 @@
+{
+  "outcome": "succeeded",
+  "type": "brochure",
+  "textLayer": true,
+  "values": {
+    "contradictions.length": 2
+  },
+  "nulls": [
+    "facts.seatedCapacity"
+  ],
+  "missing": [
+    "capacity",
+    "deposit"
+  ]
+}

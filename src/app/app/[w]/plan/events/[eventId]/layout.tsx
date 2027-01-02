@@ -15,7 +15,7 @@ import { RelatedTasks } from "@/features/plan/related-tasks";
 import { loadTasks } from "@/server/plan/queries";
 import { EventForm } from "@/features/events/event-forms";
 import { CANVAS_TOOLS, EVENT_TABS } from "@/features/events/event-tab-list";
-import { EventTabNav } from "@/features/events/event-tabs";
+import { EventChooser, EventTabNav } from "@/features/events/event-tabs";
 import { ZonedDate } from "@/features/events/zoned-date";
 import { kindLabel, rangeLabel, zoneName } from "@/features/timeline/format";
 import { loadAttention } from "@/server/attention/queries";
@@ -185,6 +185,20 @@ export default async function EventLayout({
       ? [...EVENT_TABS, { segment: "shuttles", label: "Shuttles" }]
       : EVENT_TABS;
 
+  // "Switch event" sits in the title row, beside the event it changes (ADR-080).
+  const eventChooser = (
+    <EventChooser
+      base={base}
+      eventId={eventId}
+      tabs={tabs}
+      events={labels.map((e) => ({
+        id: e.id,
+        name: e.name,
+        date: formatEventDateShort(e.localDate),
+      }))}
+    />
+  );
+
   // The one-line header on a canvas tool from 768px (RF-06C): name, date, time and replies.
   const slimLine = [
     date ?? "Date not set yet",
@@ -201,6 +215,7 @@ export default async function EventLayout({
     >
       <h1 className="font-serif text-headline-sm wrap-anywhere">{label.name}</h1>
       <p className="text-body-sm text-ink-muted">{slimLine}</p>
+      <div className="ml-auto self-center">{eventChooser}</div>
     </header>
   );
 
@@ -215,40 +230,50 @@ export default async function EventLayout({
             title={label.name}
             detail={subtitle || undefined}
             action={
-              record && (
-                <TrayButton
-                  label="Edit event"
-                  variant="outline"
-                  size="sm"
-                  title="Edit event"
-                  description={record.name}
-                >
-                  <EventForm
-                    workspaceId={wid}
-                    event={{ id: record.id, version: record.version }}
-                    initial={{
-                      name: record.name,
-                      kind: record.kind,
-                      localDate: record.localDate ?? "",
-                      targetAttendance:
-                        record.targetAttendance === null ? "" : String(record.targetAttendance),
-                      capacity: record.capacity === null ? "" : String(record.capacity),
-                      planningBasis: record.planningBasis,
-                      planOpenPlusOnes: record.planOpenPlusOnes ? "true" : "",
-                      invitationsFinal: record.invitationsFinal ? "true" : "",
-                      timeZone: record.timeZone ?? "",
-                      startTime: record.startTime ?? "",
-                    }}
-                    submitLabel="Save event"
-                    weddingZone={settings.timezone}
-                    timeZones={listTimeZones()}
-                    agenda={
-                      first
-                        ? { count: scheduled.length, title: first.title, startsAt: first.startsAt }
-                        : null
-                    }
-                  />
-                </TrayButton>
+              // Nothing at all for a member with one event who can't edit it.
+              (labels.length > 1 || record) && (
+                <>
+                  {eventChooser}
+                  {record && (
+                    <TrayButton
+                      label="Edit event"
+                      variant="outline"
+                      size="sm"
+                      title="Edit event"
+                      description={record.name}
+                    >
+                      <EventForm
+                        workspaceId={wid}
+                        event={{ id: record.id, version: record.version }}
+                        initial={{
+                          name: record.name,
+                          kind: record.kind,
+                          localDate: record.localDate ?? "",
+                          targetAttendance:
+                            record.targetAttendance === null ? "" : String(record.targetAttendance),
+                          capacity: record.capacity === null ? "" : String(record.capacity),
+                          planningBasis: record.planningBasis,
+                          planOpenPlusOnes: record.planOpenPlusOnes ? "true" : "",
+                          invitationsFinal: record.invitationsFinal ? "true" : "",
+                          timeZone: record.timeZone ?? "",
+                          startTime: record.startTime ?? "",
+                        }}
+                        submitLabel="Save event"
+                        weddingZone={settings.timezone}
+                        timeZones={listTimeZones()}
+                        agenda={
+                          first
+                            ? {
+                                count: scheduled.length,
+                                title: first.title,
+                                startsAt: first.startsAt,
+                              }
+                            : null
+                        }
+                      />
+                    </TrayButton>
+                  )}
+                </>
               )
             }
           />
@@ -369,9 +394,7 @@ export default async function EventLayout({
               <dl className="grid grid-cols-1 gap-x-6 gap-y-3 min-[400px]:grid-cols-2 lg:grid-cols-3">
                 {details.map((f) => (
                   <div key={f.term} className="min-w-0" data-testid={f.testId}>
-                    <dt className="text-label-lg font-semibold text-ink-muted uppercase">
-                      {f.term}
-                    </dt>
+                    <dt className="text-label-lg font-semibold text-ink-muted">{f.term}</dt>
                     <dd className="text-body-md wrap-anywhere">{f.detail}</dd>
                   </div>
                 ))}
@@ -393,19 +416,7 @@ export default async function EventLayout({
           </details>
         </div>
       }
-      switcher={
-        <EventTabNav
-          base={base}
-          eventId={eventId}
-          eventName={label.name}
-          tabs={tabs}
-          events={labels.map((e) => ({
-            id: e.id,
-            name: e.name,
-            date: formatEventDateShort(e.localDate),
-          }))}
-        />
-      }
+      switcher={<EventTabNav base={base} eventId={eventId} eventName={label.name} tabs={tabs} />}
     >
       {children}
     </EventFrame>

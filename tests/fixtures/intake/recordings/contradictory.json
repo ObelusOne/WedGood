@@ -1,0 +1,127 @@
+{
+  "file": "content/contradictory.pdf",
+  "checksum": "98fceca6d714604ee657bdd1417d637f2ef5058b8763ee435e0487adb8165b5e",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "answer",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  },
+  "output": {
+    "documentType": {
+      "value": "brochure",
+      "reason": "A venue's description that gives two capacities and two deposits."
+    },
+    "currency": null,
+    "from": {
+      "name": {
+        "value": "Stonebridge Example",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Stonebridge Example"
+        },
+        "basis": "stated"
+      },
+      "website": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "email": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "phone": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "kind": "venue",
+      "category": null,
+      "recordRef": null
+    },
+    "facts": {
+      "seatedCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "standingCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "maxGuests": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "availabilityWords": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "endTime": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "spaces": []
+    },
+    "inclusions": [],
+    "options": [],
+    "pricingFlags": [],
+    "contradictions": [
+      {
+        "about": "capacity",
+        "sources": [
+          {
+            "part": 1,
+            "cell": null,
+            "quote": "Our hall seats 150 guests for dinner."
+          },
+          {
+            "part": 2,
+            "cell": null,
+            "quote": "Capacity: 120 seated."
+          }
+        ]
+      },
+      {
+        "about": "deposit",
+        "sources": [
+          {
+            "part": 1,
+            "cell": null,
+            "quote": "Deposit: $2,000 to hold your date."
+          },
+          {
+            "part": 2,
+            "cell": null,
+            "quote": "A deposit of $3,000 is required at booking."
+          }
+        ]
+      }
+    ],
+    "contract": null,
+    "receipt": null,
+    "missing": [
+      "date",
+      "capacity",
+      "minimum",
+      "service_charge",
+      "tax",
+      "overtime",
+      "deposit",
+      "cancellation"
+    ],
+    "instructionsInFile": false
+  }
+}

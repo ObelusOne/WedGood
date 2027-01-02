@@ -139,7 +139,7 @@ export function RatingsForm({
       <HiddenFields {...hidden} />
       {options.map((o) => (
         <fieldset key={o.id} className="space-y-3 rounded-card border border-border-hairline p-4">
-          <legend className="px-1 font-serif text-headline-sm break-words">{o.label}</legend>
+          <legend className="px-1 text-title break-words">{o.label}</legend>
           <div className="grid gap-3 sm:grid-cols-2">
             {criteria.map((c) => {
               const name = `rating:${o.id}:${c.id}`;

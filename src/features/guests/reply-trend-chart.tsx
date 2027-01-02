@@ -36,6 +36,8 @@ export function ReplyTrendChart({ trend, eventName }: { trend: ReplyTrend; event
   const [box, width] = useWidth<HTMLDivElement>(560);
   const [active, setActive] = useState<number | null>(null);
   const readoutId = useId();
+  // Ids from useId may hold characters a url(#…) reference can't carry.
+  const washId = `wash${useId().replace(/[^\w-]/g, "")}`;
   const { points } = trend;
   const first = points[0];
   const last = points[points.length - 1];
@@ -47,15 +49,12 @@ export function ReplyTrendChart({ trend, eventName }: { trend: ReplyTrend; event
   const innerH = HEIGHT - PAD.top - PAD.bottom;
   const x = (d: DateOnly) => PAD.left + (daysBetween(first.date, d) / span) * innerW;
   const y = (n: number) => PAD.top + innerH - (n / max) * innerH;
-  // A running count: a step line, flat until the next day's answers arrive.
-  const line = points
-    .map((p, i) => {
-      const px = x(p.date).toFixed(1);
-      const py = y(p.replied).toFixed(1);
-      return i === 0 ? `M${px},${py}` : `H${px}V${py}`;
-    })
-    .join("");
   const baseline = y(0).toFixed(1);
+  // A running count: a step line from nothing, rising on the first day and flat until the next
+  // day's answers arrive.
+  const line =
+    `M${x(first.date).toFixed(1)},${baseline}` +
+    points.map((p) => `H${x(p.date).toFixed(1)}V${y(p.replied).toFixed(1)}`).join("");
   const area = `${line}V${baseline}H${x(first.date).toFixed(1)}Z`;
   const shown = active === null ? null : (points[active] ?? null);
 
@@ -185,7 +184,14 @@ export function ReplyTrendChart({ trend, eventName }: { trend: ReplyTrend; event
               </text>
             </>
           )}
-          <path d={area} className="fill-chart-bar" fillOpacity={0.1} />
+          {/* A wash that fades to the baseline, so the area reads as volume, not a block. */}
+          <defs>
+            <linearGradient id={washId} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor="var(--color-chart-bar)" stopOpacity={0.18} />
+              <stop offset="100%" stopColor="var(--color-chart-bar)" stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
+          <path d={area} fill={`url(#${washId})`} />
           <path
             d={line}
             className="stroke-chart-bar"
@@ -224,7 +230,7 @@ export function ReplyTrendChart({ trend, eventName }: { trend: ReplyTrend; event
         {shown && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute top-0 z-10 rounded-control border border-border-hairline bg-surface px-2 py-1 text-body-sm shadow-ambient-sm"
+            className="pointer-events-none absolute top-0 z-10 rounded-control border border-border-hairline bg-surface px-2 py-1 text-body-sm shadow-ambient-md"
             style={{
               left: Math.min(Math.max(0, x(shown.date) - 60), width - 128),
               width: 128,

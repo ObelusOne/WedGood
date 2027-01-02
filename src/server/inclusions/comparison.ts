@@ -74,7 +74,7 @@ export async function loadNeedsComparison(
       quantity: r.quantity,
       note: r.note,
       evidence: r.evidence,
-      source: r.source === "website" ? "website" : "manual",
+      source: r.source === "website" || r.source === "file" ? r.source : "manual",
       confirmed: r.confirmed,
       version: r.version,
     });

@@ -4,14 +4,14 @@ import { cn } from "@/lib/cn";
 
 /**
  * One filled `primary` per screen (RF-02A, ADR-054); every other action is `outline` or `quiet`.
- * The older `emphasis` and `secondary` fills are gone: the first is now `primary`, the second was
- * eucalyptus, which no longer fills a button.
+ * `outline` is neutral (ADR-081): ink text on the surface with the control border, so the deep rose
+ * stays reserved for the one main action and for links. A pressed toggle fills with blush.
  */
 export type ButtonVariant = "primary" | "outline" | "quiet";
 export type ButtonSize = "md" | "sm";
 
 const base =
-  "inline-flex items-center justify-center gap-2 rounded-control font-sans text-label-lg font-semibold tracking-[0.02em] transition-colors duration-150 select-none disabled:cursor-not-allowed disabled:opacity-55 aria-disabled:cursor-not-allowed aria-disabled:opacity-55";
+  "inline-flex items-center justify-center gap-2 rounded-control font-sans text-label-lg font-semibold transition-[color,background-color,border-color,box-shadow,text-decoration-color] duration-150 ease-standard select-none disabled:cursor-not-allowed disabled:opacity-55 aria-disabled:cursor-not-allowed aria-disabled:opacity-55";
 
 // Every height is at least 44px (48px default) for comfortable touch targets.
 const sizes: Record<ButtonSize, string> = {
@@ -22,13 +22,20 @@ const sizes: Record<ButtonSize, string> = {
 const variants: Record<ButtonVariant, string> = {
   // Deep rose with white text; a light rose with a dark label in the dark theme.
   primary:
-    "bg-action-primary text-on-action-primary enabled:hover:bg-action-primary-hover enabled:active:bg-action-primary-pressed [a&]:hover:bg-action-primary-hover [a&]:active:bg-action-primary-pressed",
-  // A rose outline for every other action. A toggle (aria-pressed) fills with blush while on.
+    "bg-action-primary text-on-action-primary shadow-control enabled:hover:bg-action-primary-hover enabled:active:bg-action-primary-pressed [a&]:hover:bg-action-primary-hover [a&]:active:bg-action-primary-pressed",
+  // Neutral for every other action (ADR-081). A toggle (aria-pressed) fills with blush while on.
   outline:
-    "border border-action-primary bg-transparent text-action-primary enabled:hover:bg-selected-subtle [a&]:hover:bg-selected-subtle aria-pressed:border-selected aria-pressed:bg-selected aria-pressed:text-on-selected enabled:aria-pressed:hover:bg-selected-hover",
-  quiet:
-    "px-2 text-action-emphasis underline decoration-1 underline-offset-4 enabled:hover:decoration-2 [a&]:hover:decoration-2",
+    "border border-border-control bg-surface text-ink shadow-control enabled:hover:bg-surface-sunken [a&]:hover:bg-surface-sunken enabled:active:bg-surface-muted [a&]:active:bg-surface-muted aria-pressed:border-action-primary aria-pressed:bg-selected aria-pressed:text-on-selected enabled:aria-pressed:hover:bg-selected-hover",
+  // A link-like action: rose ink with a soft underline that firms under the pointer.
+  quiet: "px-2 text-action-emphasis underline underline-offset-4",
 };
+
+/**
+ * A round 44px icon button (search, quick add, scrolling and zoom arrows). The icon names it, so a
+ * soft edge is enough; it lifts a step under the pointer (ADR-081). Give it an accessible name.
+ */
+export const iconButtonClasses =
+  "inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-border-hairline bg-surface text-ink shadow-control transition-[background-color,border-color] duration-150 ease-standard hover:border-border-hover hover:bg-surface-sunken disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-surface";
 
 export function buttonClasses({
   variant = "primary",

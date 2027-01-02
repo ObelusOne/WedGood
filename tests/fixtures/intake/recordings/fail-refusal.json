@@ -1,0 +1,15 @@
+{
+  "file": "content/fail-refusal.txt",
+  "checksum": "e3838c66e56b1bb6690ac75235e86a597123aa075a65561971c1167dc658bdf7",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "refusal",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  }
+}

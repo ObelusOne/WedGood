@@ -44,7 +44,7 @@ export default async function AttentionPage({ params }: { params: Promise<{ w: s
       }
     >
       <section aria-labelledby="attention-open" className="space-y-3">
-        <h2 id="attention-open" className="font-serif text-headline-sm">
+        <h2 id="attention-open" className="text-title">
           To look at
         </h2>
         <AttentionList
@@ -65,7 +65,7 @@ export default async function AttentionPage({ params }: { params: Promise<{ w: s
 
       {actKinds.length > 0 && (
         <section aria-labelledby="attention-hidden" className="space-y-2">
-          <h2 id="attention-hidden" className="font-serif text-headline-sm">
+          <h2 id="attention-hidden" className="text-title">
             Hidden
           </h2>
           <p className="text-body-md text-ink-muted">
@@ -90,7 +90,7 @@ export default async function AttentionPage({ params }: { params: Promise<{ w: s
       <details className="group space-y-2 border-t border-border-hairline pt-4">
         <summary
           id="attention-how"
-          className="flex min-h-11 cursor-pointer items-center font-serif text-headline-sm"
+          className="flex min-h-11 cursor-pointer items-center text-title"
         >
           What we watch
         </summary>

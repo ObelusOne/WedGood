@@ -34,7 +34,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ w: st
             <li key={group.id}>
               <section aria-labelledby={`settings-group-${group.id}`} className="space-y-2">
                 <div>
-                  <h2 id={`settings-group-${group.id}`} className="font-serif text-headline-sm">
+                  <h2 id={`settings-group-${group.id}`} className="text-title">
                     {group.title}
                   </h2>
                   {group.description && (

@@ -135,7 +135,7 @@ export function AnchoredCard({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 space-y-0.5">
-          <h2 id={titleId} className="font-serif text-headline-sm break-words">
+          <h2 id={titleId} className="text-title break-words">
             {title}
           </h2>
           {description && <p className="text-body-sm text-ink-muted">{description}</p>}

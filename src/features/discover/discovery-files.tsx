@@ -53,7 +53,7 @@ export async function DiscoveryFiles({
           className={
             headingLevel > 2
               ? "scroll-mt-20 text-label-lg font-semibold"
-              : "scroll-mt-20 font-serif text-headline-sm"
+              : "scroll-mt-20 text-title"
           }
         >
           {isQuote ? "Quote files" : "Files"}

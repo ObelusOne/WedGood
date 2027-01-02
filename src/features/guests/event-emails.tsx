@@ -88,7 +88,7 @@ export async function EventEmails({
 
   return (
     <section aria-labelledby="emails-heading" id="emails" className="scroll-mt-24 space-y-4">
-      <h3 id="emails-heading" className="font-serif text-headline-sm">
+      <h3 id="emails-heading" className="text-title">
         Emails
       </h3>
       <p className="text-body-md" data-testid="guest-mail-status">
@@ -96,7 +96,7 @@ export async function EventEmails({
       </p>
       <section aria-labelledby="prepare-heading" className="space-y-4">
         <Card className="space-y-3">
-          <h4 id="prepare-heading" className="font-serif text-headline-sm text-ink">
+          <h4 id="prepare-heading" className="text-title text-ink">
             Prepare emails for {event.name}
           </h4>
           {recipients?.invited === 0 && (
@@ -136,7 +136,7 @@ export async function EventEmails({
       </section>
 
       <section aria-labelledby="review-heading" className="space-y-4">
-        <h4 id="review-heading" className="font-serif text-headline-sm">
+        <h4 id="review-heading" className="text-title">
           To review ({open.length})
         </h4>
         {!canSend && open.length > 0 && (
@@ -187,7 +187,7 @@ export async function EventEmails({
 
       {done.length > 0 && (
         <section aria-labelledby="history-heading" className="space-y-4">
-          <h4 id="history-heading" className="font-serif text-headline-sm">
+          <h4 id="history-heading" className="text-title">
             Sent and discarded ({done.length})
           </h4>
           <ul className="space-y-4">

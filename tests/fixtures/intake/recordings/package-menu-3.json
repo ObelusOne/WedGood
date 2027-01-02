@@ -1,0 +1,240 @@
+{
+  "file": "content/package-menu-3.pdf",
+  "checksum": "331102bb3e163fd52c9cbc2251342aaf2fa4651a0627f0a045016852b80f1afc",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "answer",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  },
+  "output": {
+    "documentType": {
+      "value": "package_menu",
+      "reason": "Three catering packages priced per guest."
+    },
+    "currency": "USD",
+    "from": {
+      "name": {
+        "value": "Tideline Catering Example",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Tideline Catering Example"
+        },
+        "basis": "stated"
+      },
+      "website": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "email": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "phone": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "kind": "vendor",
+      "category": "caterer",
+      "recordRef": null
+    },
+    "facts": {
+      "seatedCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "standingCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "maxGuests": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "availabilityWords": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "endTime": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "spaces": []
+    },
+    "inclusions": [],
+    "options": [
+      {
+        "title": {
+          "value": "Silver",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Silver: $95 per guest."
+          },
+          "basis": "stated"
+        },
+        "validUntil": {
+          "value": "2027-12-31",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Prices valid until December 31, 2027."
+          },
+          "basis": "stated"
+        },
+        "eventName": null,
+        "lines": [
+          {
+            "amountMinor": 9500,
+            "quantity": null,
+            "minQty": 80,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": "food",
+            "minQtySource": {
+              "part": 1,
+              "cell": null,
+              "quote": "All packages: minimum 80 guests."
+            },
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Silver package",
+            "costMode": "per_guest",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Silver: $95 per guest."
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "value": "Gold",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Gold: $125 per guest."
+          },
+          "basis": "stated"
+        },
+        "validUntil": {
+          "value": "2027-12-31",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Prices valid until December 31, 2027."
+          },
+          "basis": "stated"
+        },
+        "eventName": null,
+        "lines": [
+          {
+            "amountMinor": 12500,
+            "quantity": null,
+            "minQty": 80,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": "food",
+            "minQtySource": {
+              "part": 1,
+              "cell": null,
+              "quote": "All packages: minimum 80 guests."
+            },
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Gold package",
+            "costMode": "per_guest",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Gold: $125 per guest."
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "value": "Platinum",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Platinum: $160 per guest."
+          },
+          "basis": "stated"
+        },
+        "validUntil": {
+          "value": "2027-12-31",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Prices valid until December 31, 2027."
+          },
+          "basis": "stated"
+        },
+        "eventName": null,
+        "lines": [
+          {
+            "amountMinor": 16000,
+            "quantity": null,
+            "minQty": 80,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": "food",
+            "minQtySource": {
+              "part": 1,
+              "cell": null,
+              "quote": "All packages: minimum 80 guests."
+            },
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Platinum package",
+            "costMode": "per_guest",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Platinum: $160 per guest."
+            }
+          }
+        ]
+      }
+    ],
+    "pricingFlags": [],
+    "contradictions": [],
+    "contract": null,
+    "receipt": null,
+    "missing": [
+      "date",
+      "service_charge",
+      "tax",
+      "overtime",
+      "travel",
+      "deposit",
+      "cancellation"
+    ],
+    "instructionsInFile": false
+  }
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eventCostItems } from "./event-costs";
+import { eventBookings, eventCostItems, eventCostTotal } from "./event-costs";
 import type { BudgetItem } from "./summary";
 
 const item = (over: Partial<BudgetItem> & Pick<BudgetItem, "id">): BudgetItem => ({
@@ -38,5 +38,62 @@ describe("eventCostItems", () => {
     for (const not of ["target", "default-target", "typed", "fixed", "no-event", "other-event"]) {
       expect(ids).not.toContain(not);
     }
+  });
+});
+
+describe("eventCostTotal", () => {
+  const known = (amountMinor: number) => ({
+    state: "known" as const,
+    amountMinor,
+    billedQuantity: null,
+  });
+  it("adds estimates, and a booked cost as booked", () => {
+    expect(
+      eventCostTotal([
+        { figure: { estimate: known(28_500), committedMinor: null }, booked: false },
+        { figure: { estimate: known(10_000), committedMinor: 12_000 }, booked: true },
+      ]),
+    ).toEqual({ totalMinor: 40_500, incomplete: false });
+  });
+
+  it("is a lower bound when a cost has no amount, never counting it as zero", () => {
+    expect(
+      eventCostTotal([
+        { figure: { estimate: known(28_500), committedMinor: null }, booked: false },
+        {
+          figure: {
+            estimate: { state: "unknown", reason: "no_guest_count" },
+            committedMinor: null,
+          },
+          booked: false,
+        },
+      ]),
+    ).toEqual({ totalMinor: 28_500, incomplete: true });
+  });
+
+  it("is zero and complete with no costs", () => {
+    expect(eventCostTotal([])).toEqual({ totalMinor: 0, incomplete: false });
+  });
+});
+
+describe("eventBookings", () => {
+  const c = (id: string, status: string, candidateId: string | null) => ({
+    id,
+    status,
+    candidateId,
+  });
+  it("keeps active bookings with the event's venue or vendors", () => {
+    expect(
+      eventBookings(
+        [
+          c("venue", "active", "v1"),
+          c("photo", "active", "p1"),
+          c("cancelled", "cancelled", "v1"),
+          c("other", "active", "x1"),
+          c("no-record", "active", null),
+        ],
+        new Set(["v1", "p1"]),
+      ).map((b) => b.id),
+    ).toEqual(["venue", "photo"]);
   });
 });

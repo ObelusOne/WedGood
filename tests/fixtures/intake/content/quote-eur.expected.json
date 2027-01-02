@@ -1,0 +1,19 @@
+{
+  "outcome": "succeeded",
+  "type": "quote",
+  "textLayer": true,
+  "values": {
+    "currency": "EUR",
+    "options.0.lines.0.amountMinor": 1800000,
+    "options.0.lines.1.amountMinor": 12000
+  },
+  "flags": [
+    "other_currency"
+  ],
+  "missing": [
+    "date",
+    "capacity",
+    "deposit",
+    "cancellation"
+  ]
+}

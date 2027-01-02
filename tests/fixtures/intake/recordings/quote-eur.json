@@ -1,0 +1,167 @@
+{
+  "file": "content/quote-eur.pdf",
+  "checksum": "0db447170a776a6dca64c93bb59ccc9a8ca58a994cf13d56864f3b5aba95a695",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "answer",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  },
+  "output": {
+    "documentType": {
+      "value": "quote",
+      "reason": "A venue's quote priced in euros."
+    },
+    "currency": "EUR",
+    "from": {
+      "name": {
+        "value": "Villa Example Toscana",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Villa Example Toscana"
+        },
+        "basis": "stated"
+      },
+      "website": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "email": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "phone": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "kind": "venue",
+      "category": null,
+      "recordRef": null
+    },
+    "facts": {
+      "seatedCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "standingCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "maxGuests": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "availabilityWords": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "endTime": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "spaces": []
+    },
+    "inclusions": [],
+    "options": [
+      {
+        "title": {
+          "value": "Quote",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Villa Example Toscana - Quote"
+          },
+          "basis": "stated"
+        },
+        "validUntil": {
+          "value": null,
+          "source": null,
+          "basis": "stated"
+        },
+        "eventName": null,
+        "lines": [
+          {
+            "amountMinor": 1800000,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Exclusive use, Saturday",
+            "costMode": "fixed",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Exclusive use, Saturday: EUR 18.000"
+            }
+          },
+          {
+            "amountMinor": 12000,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": "food",
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Dinner",
+            "costMode": "per_guest",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Dinner: EUR 120 per guest"
+            }
+          }
+        ]
+      }
+    ],
+    "pricingFlags": [
+      {
+        "kind": "other_currency",
+        "words": "Prices in EUR",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Exclusive use, Saturday: EUR 18.000"
+        }
+      }
+    ],
+    "contradictions": [],
+    "contract": null,
+    "receipt": null,
+    "missing": [
+      "date",
+      "capacity",
+      "minimum",
+      "service_charge",
+      "overtime",
+      "deposit",
+      "cancellation"
+    ],
+    "instructionsInFile": false
+  }
+}

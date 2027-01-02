@@ -1,0 +1,15 @@
+{
+  "outcome": "succeeded",
+  "type": "not_vendor",
+  "record": null,
+  "textLayer": true,
+  "values": {
+    "options.length": 0
+  },
+  "nulls": [
+    "currency",
+    "facts.seatedCapacity",
+    "contract",
+    "receipt"
+  ]
+}

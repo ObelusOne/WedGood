@@ -11,7 +11,8 @@ const idle: CandidateActionState = { status: "idle" };
 /**
  * "More actions for [name]" at the head of a venue or vendor record (RD-04A, docs/04-UX-FLOWS.md
  * "Action placement"): Edit venue (website, photo, name and category; every other fact keeps its
- * own Edit beside it), Visit website, Add a to-do, then, set apart last, Remove. Commands this
+ * own Edit beside it), Visit website, Add from a file or message (ADR-082, for members who manage
+ * documents), Add a to-do, then, set apart last, Remove. Commands this
  * member may not use are left out; with none, no menu renders. The server re-checks each one.
  */
 export function RecordMenu({
@@ -20,6 +21,7 @@ export function RecordMenu({
   editForm,
   website,
   todoHref,
+  intakeForm = null,
   remove,
 }: {
   name: string;
@@ -29,15 +31,21 @@ export function RecordMenu({
   website: string | null;
   /** Opens To-dos with its Add tray; null without plan.edit. */
   todoHref: string | null;
+  /** "Add from a file or message" for this record, rendered by the page; null without budget.manage. */
+  intakeForm?: ReactNode | null;
   remove: { workspaceId: string; candidateId: string; version: number } | null;
 }) {
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [adding, setAdding] = useState(false);
   const label = noun === "venue" ? "Venue" : "Vendor";
   const first: ActionCommand[] = [
     ...(editForm ? [{ key: "edit", label: `Edit ${noun}`, onSelect: () => setEditing(true) }] : []),
     ...(website
       ? [{ key: "website", label: "Visit website", href: website, external: true as const }]
+      : []),
+    ...(intakeForm
+      ? [{ key: "intake", label: "Add from a file or message", onSelect: () => setAdding(true) }]
       : []),
     ...(todoHref ? [{ key: "todo", label: "Add a to-do", href: todoHref }] : []),
   ];
@@ -64,6 +72,18 @@ export function RecordMenu({
           onClosed={() => setEditing(false)}
         >
           {editForm}
+        </TrayButton>
+      )}
+      {intakeForm && (
+        <TrayButton
+          trigger={() => null}
+          title="Add from a file or message"
+          description={`A brochure, quote, menu, contract or receipt from ${name}, or an email you paste in. It waits under To check.`}
+          isOpen={adding}
+          onClosed={() => setAdding(false)}
+          confirmDiscard
+        >
+          {intakeForm}
         </TrayButton>
       )}
       {remove && (

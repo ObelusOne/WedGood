@@ -13,6 +13,8 @@ import {
   fitSentence,
 } from "@/domain/events/location";
 import { EventLocationForm, type LocationFormContext } from "@/features/events/location-form";
+import { targetMeter } from "@/domain/home/metrics";
+import { cn } from "@/lib/cn";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadEventDemand } from "@/server/events/demand";
 import { loadBookedVenueIds, loadEventLocations, loadVenueOptions } from "@/server/events/location";
@@ -94,6 +96,8 @@ export default async function EventVenuePage({
   const staleSpace = place?.space?.archived === true;
   const isBooked = place !== null && booked.has(place.venue.id);
   const scheduled = items.filter((i) => i.status === "scheduled");
+  const roomMeter =
+    planning !== null && capacity !== null ? targetMeter(planning, capacity.value) : null;
 
   const ctx: LocationFormContext = {
     workspaceId: wid,
@@ -175,8 +179,8 @@ export default async function EventVenuePage({
       <section aria-labelledby="where-heading" className="space-y-4" data-testid="where-summary">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-label-md font-semibold text-ink-muted uppercase">Venue</p>
-            <h2 id="where-heading" className="font-serif text-headline-sm wrap-anywhere">
+            <p className="text-label-md font-semibold text-ink-muted">Venue</p>
+            <h2 id="where-heading" className="text-title wrap-anywhere">
               {place.venue.name}
             </h2>
             {venueRow?.location && (
@@ -190,57 +194,101 @@ export default async function EventVenuePage({
           )}
         </div>
 
-        {photo && <CollectionPhoto src={photo} className="aspect-video rounded-control" />}
-
-        <div className="space-y-2 text-body-md">
-          {staleVenue && (
-            <p className="text-danger">This venue is no longer in your saved venues.</p>
+        {/* The photo beside the facts from tablet width, so the facts aren't pushed below a
+            page-wide picture; on a phone a shorter photo leads. */}
+        <div className={cn("grid gap-5", photo && "md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
+          {photo && (
+            <CollectionPhoto src={photo} className="aspect-[3/2] rounded-control md:aspect-[4/3]" />
           )}
-          {!isBooked && <p className="text-ink-muted">Not booked until you record the booking.</p>}
-          <p className="break-words">
-            <span className="font-semibold">Space: </span>
-            {place.space ? (
-              <>
-                {place.space.name}
-                {staleSpace && " (no longer at this venue)"}
-              </>
-            ) : (
-              "Whole venue"
+          <div className="space-y-3">
+            {staleVenue && (
+              <p className="text-body-md text-danger">
+                This venue is no longer in your saved venues.
+              </p>
             )}
-          </p>
-          {capacity !== null ? (
-            <p className="text-ink-muted">
-              Room for {capacity.value} ({CAPACITY_SOURCE_LABELS[capacity.source]}).
-              {capacity.source === "event" &&
-                placeCapacity !== null &&
-                placeCapacity.value !== capacity.value &&
-                ` The ${placeCapacity.source} says ${placeCapacity.value}.`}
-            </p>
-          ) : (
-            <p className="text-ink-muted">
-              {staleVenue || staleSpace
-                ? "Choose a current place to compare capacity."
-                : "No capacity entered for this place yet."}
-              {!staleVenue && venueRow && (
-                <>
-                  {" "}
-                  <Link href={`${base}/discover/${place.venue.id}`} className={link}>
-                    Add it on the venue page
-                  </Link>
-                  .
-                </>
-              )}
-            </p>
-          )}
-          {counts && capacity !== null && (
-            <p data-testid="where-fit">
-              <Badge tone={fit.state === "short" ? "pending" : "confirmed"}>
-                {fit.state === "short" ? "Short" : "Fits"}
-              </Badge>{" "}
-              <span className="ml-1">{fitSentence(fit)}</span>
-              {planning !== null && <span className="text-ink-muted"> (the planning number)</span>}
-            </p>
-          )}
+            <dl className="space-y-3 text-body-md">
+              <div className="space-y-0.5">
+                <dt className="text-label-md font-semibold text-ink-muted">Status</dt>
+                <dd>
+                  {isBooked ? "Booked" : "Tentative"}
+                  {!isBooked && (
+                    <span className="text-ink-muted">
+                      . Not booked until you record the booking.
+                    </span>
+                  )}
+                </dd>
+              </div>
+              <div className="space-y-0.5 break-words">
+                <dt className="text-label-md font-semibold text-ink-muted">Space</dt>
+                <dd>
+                  {place.space ? (
+                    <>
+                      {place.space.name}
+                      {staleSpace && " (no longer at this venue)"}
+                    </>
+                  ) : (
+                    "Whole venue"
+                  )}
+                </dd>
+              </div>
+              <div className="space-y-1">
+                <dt className="text-label-md font-semibold text-ink-muted">Room</dt>
+                {capacity !== null ? (
+                  <dd className="text-ink">
+                    Room for {capacity.value} ({CAPACITY_SOURCE_LABELS[capacity.source]}).
+                    {capacity.source === "event" &&
+                      placeCapacity !== null &&
+                      placeCapacity.value !== capacity.value &&
+                      ` The ${placeCapacity.source} says ${placeCapacity.value}.`}
+                  </dd>
+                ) : (
+                  <dd className="text-ink-muted">
+                    {staleVenue || staleSpace
+                      ? "Choose a current place to compare capacity."
+                      : "No capacity entered for this place yet."}
+                    {!staleVenue && venueRow && (
+                      <>
+                        {" "}
+                        <Link href={`${base}/discover/${place.venue.id}`} className={link}>
+                          Add it on the venue page
+                        </Link>
+                        .
+                      </>
+                    )}
+                  </dd>
+                )}
+                {counts && capacity !== null && (
+                  <dd className="space-y-1.5 pt-1">
+                    {roomMeter && (
+                      // The planning number against the room, as a meter; the sentence says it.
+                      <span
+                        aria-hidden="true"
+                        className="block h-2 w-full max-w-sm overflow-hidden rounded-full bg-chart-track"
+                        data-testid="where-meter"
+                      >
+                        <span
+                          className={cn(
+                            "block h-full rounded-full",
+                            roomMeter.over ? "bg-danger" : "bg-chart-bar",
+                          )}
+                          style={{ width: `${roomMeter.percent}%` }}
+                        />
+                      </span>
+                    )}
+                    <p data-testid="where-fit">
+                      <Badge tone={fit.state === "short" ? "pending" : "confirmed"}>
+                        {fit.state === "short" ? "Short" : "Fits"}
+                      </Badge>{" "}
+                      <span className="ml-1">{fitSentence(fit)}</span>
+                      {planning !== null && (
+                        <span className="text-ink-muted"> (the planning number)</span>
+                      )}
+                    </p>
+                  </dd>
+                )}
+              </div>
+            </dl>
+          </div>
         </div>
 
         {venueRow && (spaces.length > 0 || canManage) && (

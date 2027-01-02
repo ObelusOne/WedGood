@@ -86,7 +86,7 @@ export function PublishForm({
       <UnsavedNotice id="publish-unsaved" />
 
       <section aria-labelledby="review-audience" className="space-y-3">
-        <h3 id="review-audience" className="font-serif text-headline-sm">
+        <h3 id="review-audience" className="text-title">
           1. Who will see what
         </h3>
         {audience}
@@ -97,7 +97,7 @@ export function PublishForm({
       </section>
 
       <section aria-labelledby="review-content" className="space-y-3">
-        <h3 id="review-content" className="font-serif text-headline-sm">
+        <h3 id="review-content" className="text-title">
           2. What the page says
         </h3>
         {content}

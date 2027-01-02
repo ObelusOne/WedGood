@@ -106,7 +106,7 @@ export function CandidateRow({
 
   const titleRow = (
     <div className={cn("flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1", left)}>
-      <h3 className="min-w-[min(100%,12rem)] flex-1 font-serif text-headline-sm wrap-anywhere">
+      <h3 className="min-w-[min(100%,12rem)] flex-1 text-title wrap-anywhere">
         <Link
           href={href}
           aria-label={linkLabel}
@@ -249,7 +249,7 @@ export function CandidateRow({
     return (
       <li
         id={rowId}
-        className="relative flex min-w-0 scroll-mt-24 flex-col overflow-hidden rounded-card border border-border-hairline bg-surface transition-colors hover:border-border-control"
+        className="card-interactive relative flex min-w-0 scroll-mt-24 flex-col overflow-hidden rounded-card border border-border-hairline bg-surface shadow-ambient-sm"
       >
         <div className="relative">
           <CollectionPhoto src={photo} className={photo ? "aspect-[16/9]" : "h-16"} />
@@ -286,7 +286,7 @@ export function CandidateRow({
       data-spacing={spacing}
     >
       {comparable && (
-        <div className="col-start-1 row-start-1 -my-1 sm:mt-2.5">
+        <div className="col-start-1 row-start-1 -mt-1 sm:mt-2.5">
           <SelectCheckbox id={c.id} name={controlName} />
         </div>
       )}

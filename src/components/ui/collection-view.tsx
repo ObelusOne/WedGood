@@ -110,10 +110,10 @@ const DOT: Record<BadgeTone, string> = {
  * One set of records shown as a table, a list or a grid of cards (Table, List, Grid). Every view
  * shows the same facts and actions, so switching never hides anything, but each has its own job:
  *
- * - Table: dense rows and columns for comparing many records. Compact type, uppercase column
+ * - Table: dense rows and columns for comparing many records. Compact type, sentence-case column
  *   headers, a coloured dot for status, numbers right-aligned. Scrolls sideways inside its own
  *   frame on a narrow screen, with the name column pinned.
- * - List: one record per row, read top to bottom. A date tile or initials, the name in the serif,
+ * - List: one record per row, read top to bottom. A date tile or initials, the name as a title,
  *   a short line of facts with icons, status pills on the right. The whole row opens the record.
  * - Grid: a card per record.
  */
@@ -127,7 +127,7 @@ export function CollectionView({
   headingLevel = 2,
   testId,
   gridClassName,
-  titleStyle = "serif",
+  titleStyle = "title",
   sorting,
   groupLabel,
   totals,
@@ -149,8 +149,8 @@ export function CollectionView({
   headingLevel?: 2 | 3 | 4;
   testId?: string;
   gridClassName?: string;
-  /** List rows: the serif suits a few records; long lists (guests, tasks) read better in sans. */
-  titleStyle?: "serif" | "sans";
+  /** List rows: the title size suits a few records; long lists (guests, tasks) read better at body size. */
+  titleStyle?: "title" | "body";
   /** Sortable column headers in the table. */
   sorting?: CollectionSorting | undefined;
   /** With groups: the table lists every record in one sortable run, with this column instead. */
@@ -213,7 +213,7 @@ export function CollectionView({
         {sets.map((group) => (
           <div key={group.key} className="mt-6 first:mt-0">
             {group.heading && (
-              <GroupHeading className="mb-2 px-1 text-body-sm font-semibold uppercase wrap-anywhere text-ink-muted">
+              <GroupHeading className="mb-2 px-1 text-body-sm font-semibold wrap-anywhere text-ink-muted">
                 {group.heading}
               </GroupHeading>
             )}
@@ -248,9 +248,7 @@ export function CollectionView({
                       <Heading
                         className={cn(
                           "wrap-anywhere text-ink",
-                          titleStyle === "serif"
-                            ? "font-serif text-headline-sm"
-                            : "text-body-md font-semibold",
+                          titleStyle === "title" ? "text-title" : "text-body-md font-semibold",
                         )}
                       >
                         {item.href ? (
@@ -303,7 +301,7 @@ export function CollectionView({
       {sets.map((group) => (
         <div key={group.key} className="mt-6 first:mt-0">
           {group.heading && (
-            <GroupHeading className="mb-2 px-1 text-body-sm font-semibold uppercase wrap-anywhere text-ink-muted">
+            <GroupHeading className="mb-2 px-1 text-body-sm font-semibold wrap-anywhere text-ink-muted">
               {group.heading}
             </GroupHeading>
           )}
@@ -316,7 +314,7 @@ export function CollectionView({
                 data-collection-row
                 className={cn(
                   "relative flex min-w-0 scroll-mt-24 flex-col overflow-hidden rounded-card border border-border-hairline bg-surface shadow-ambient-sm",
-                  item.href && "transition-colors hover:border-border-control",
+                  item.href && "card-interactive",
                   item.muted && "text-ink-muted",
                 )}
               >
@@ -326,7 +324,7 @@ export function CollectionView({
                     {item.leading && <div className={LEADING}>{item.leading}</div>}
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <Heading className="min-w-0 font-serif text-headline-sm wrap-anywhere text-ink">
+                        <Heading className="min-w-0 text-title wrap-anywhere text-ink">
                           {item.href ? (
                             <Link
                               href={item.href}
@@ -439,7 +437,7 @@ function CollectionTable({
   // Bands only make sense in the page's own order; sorted or flattened, the group is a column.
   const bands = !sort && !flatGroups && sets.some((g) => g.heading);
 
-  const head = "px-3 text-body-sm font-semibold uppercase text-ink-muted";
+  const head = "px-3 text-body-sm font-semibold text-ink-muted";
   // Above the row cells that lift their actions (z-10), so a scrolled row never shows through.
   const sticky = "lg:sticky lg:top-0 lg:z-20 bg-surface";
   const span =
@@ -481,7 +479,7 @@ function CollectionTable({
             })}
             scroll={false}
             className={cn(
-              "inline-flex min-h-11 items-center gap-1 rounded-hairline whitespace-nowrap uppercase hover:text-ink",
+              "inline-flex min-h-11 items-center gap-1 rounded-hairline whitespace-nowrap hover:text-ink",
               on && "text-ink",
               numeric && "flex-row-reverse",
             )}
@@ -584,7 +582,7 @@ function CollectionTable({
                             {item.href ? (
                               <Link
                                 href={item.href}
-                                className="inline-flex min-h-11 items-center rounded-hairline text-action-emphasis decoration-1 underline-offset-4 group-hover:underline focus-visible:underline sm:after:absolute sm:after:inset-0"
+                                className="inline-flex min-h-11 items-center rounded-hairline text-ink decoration-action-emphasis decoration-1 underline-offset-4 group-hover:underline focus-visible:underline sm:after:absolute sm:after:inset-0"
                               >
                                 {item.title}
                               </Link>
@@ -795,10 +793,8 @@ export function DateTile({ localDate }: { localDate: string | null }) {
     >
       {m && month ? (
         <>
-          <span className="text-body-sm font-semibold text-action-emphasis uppercase">{month}</span>
-          <span className="mt-0.5 font-serif text-headline-sm leading-none text-ink">
-            {Number(m[3])}
-          </span>
+          <span className="text-body-sm font-semibold text-action-emphasis">{month}</span>
+          <span className="mt-0.5 text-title leading-none text-ink">{Number(m[3])}</span>
         </>
       ) : (
         <span className="text-body-sm font-semibold text-ink-muted">TBD</span>

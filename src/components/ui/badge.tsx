@@ -7,7 +7,7 @@ export type BadgeTone = "confirmed" | "pending" | "ceremony" | "info" | "danger"
 /** The dot's colour. It is decoration: the words carry the meaning, so contrast is not relied on. */
 const dots: Record<BadgeTone, string> = {
   confirmed: "bg-action-secondary",
-  pending: "bg-action-primary",
+  pending: "bg-status-pending-dot",
   ceremony: "bg-accent-gold",
   info: "bg-status-info-fg",
   danger: "bg-danger",

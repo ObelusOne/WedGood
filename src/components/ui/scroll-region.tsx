@@ -2,6 +2,7 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { iconButtonClasses } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 
 /**
@@ -108,8 +109,7 @@ export function ScrollRegion({
     });
   };
 
-  const button =
-    "inline-flex size-11 items-center justify-center rounded-full border border-border-control bg-surface text-ink hover:bg-surface-sunken disabled:opacity-40 disabled:hover:bg-surface";
+  const button = iconButtonClasses;
   return (
     <div className="space-y-1">
       {(more.left || more.right) && (

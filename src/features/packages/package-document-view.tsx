@@ -20,13 +20,13 @@ function BlockView({ block, label }: { block: Block; label: string }) {
       <p
         className={cn(
           "text-body-md break-words",
-          block.tone !== "plain" && "border-l-4 pl-3 italic text-ink-muted",
+          block.tone !== "plain" && "border-l-4 pl-3 text-ink-muted",
           block.tone === "caution" && "border-action-emphasis",
           block.tone === "note" && "border-action-secondary",
         )}
       >
-        {block.tone === "caution" && <span className="font-semibold not-italic">Heads up: </span>}
-        {block.tone === "note" && <span className="font-semibold not-italic">Note: </span>}
+        {block.tone === "caution" && <span className="font-semibold text-ink">Heads up: </span>}
+        {block.tone === "note" && <span className="font-semibold text-ink">Note: </span>}
         {block.text}
       </p>
     );

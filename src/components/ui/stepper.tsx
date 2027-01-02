@@ -38,8 +38,8 @@ export function StepHeading({
         ref={ref}
         tabIndex={-1}
         className={cn(
-          "font-serif text-ink",
-          size === "lg" ? "text-headline-mobile md:text-headline-lg" : "text-headline-sm",
+          "text-ink",
+          size === "lg" ? "font-serif text-headline-mobile md:text-headline-lg" : "text-title",
         )}
       >
         {title}

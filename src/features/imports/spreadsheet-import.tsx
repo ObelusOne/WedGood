@@ -372,7 +372,7 @@ export function SpreadsheetImport<
                     className="size-10 text-action-secondary"
                     strokeWidth={1.25}
                   />
-                  <span className="font-serif text-headline-sm text-ink">
+                  <span className="text-title text-ink">
                     <span className="hidden pointer-fine:inline">Drop your CSV file here</span>
                     <span className="pointer-fine:hidden">Add your CSV file</span>
                   </span>
@@ -618,9 +618,7 @@ export function SpreadsheetImport<
                 className="flex flex-col-reverse justify-end rounded-card border border-border-hairline bg-surface px-4 py-3"
               >
                 <dt className="text-body-sm text-ink-muted">{s.label}</dt>
-                <dd className={cn("font-serif text-headline-md tabular-nums", s.tone)}>
-                  {s.value}
-                </dd>
+                <dd className={cn("text-figure tabular-nums", s.tone)}>{s.value}</dd>
               </div>
             ))}
           </dl>
@@ -640,7 +638,7 @@ export function SpreadsheetImport<
                       "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-label-lg font-semibold transition-colors",
                       filter === f
                         ? "border-selected bg-selected text-on-selected"
-                        : "border-border-control bg-surface text-ink hover:border-action-primary",
+                        : "border-border-control bg-surface text-ink hover:bg-surface-sunken",
                     )}
                   >
                     {filterLabel[f]}

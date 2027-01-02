@@ -372,3 +372,12 @@ export function chooseNextUp(input: NextUpInput): NextUp {
     remaining: ranked.length - shown.length,
   };
 }
+
+/**
+ * Whether Next up already leads with the journey's current step (same target), so "Your planning"
+ * above it can name the step without repeating its sentence.
+ */
+export function leadsWithStep(nextUp: Pick<NextUp, "lead">, journey: readonly JourneyStep[]) {
+  const now = journey.find((s) => s.status === "now");
+  return !!now?.action && nextUp.lead?.target === now.action.target;
+}

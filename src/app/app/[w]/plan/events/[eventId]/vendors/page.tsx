@@ -5,7 +5,8 @@ import { ButtonLink } from "@/components/ui/button";
 import { CollectionEmpty } from "@/components/ui/collection-empty";
 import { TrayButton } from "@/components/ui/tray";
 import { vendorLabel } from "@/domain/events/vendors";
-import { stageLabel } from "@/domain/proposals/stages";
+import { stageLabel, stageTone } from "@/domain/proposals/stages";
+import { Badge } from "@/components/ui/badge";
 import { EventVendorsForm } from "@/features/events/vendor-links-form";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadEventVendorData } from "@/server/events/vendors";
@@ -34,6 +35,8 @@ export default async function EventVendorsPage({
   const atEvent = vendorData.vendors.filter((v) => vendorIds.includes(v.id));
 
   const hasSaved = vendorData.vendors.length > 0;
+  const booked = atEvent.filter((v) => !v.archived && v.stage === "booked").length;
+  const chosen = atEvent.filter((v) => !v.archived && v.stage === "chosen").length;
   const assignTray = (
     <TrayButton
       label={atEvent.length === 0 ? "Assign vendors" : "Change vendors"}
@@ -64,7 +67,7 @@ export default async function EventVendorsPage({
   return (
     <section aria-labelledby="vendors-heading" className="max-w-3xl space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="vendors-heading" className="font-serif text-headline-sm">
+        <h2 id="vendors-heading" className="text-title">
           Vendors at this event
         </h2>
         {canManageVendors && hasSaved && assignTray}
@@ -92,29 +95,45 @@ export default async function EventVendorsPage({
           }
         />
       ) : (
-        <ul
-          className="divide-y divide-border-hairline border-y border-border-hairline"
-          data-testid="event-vendors"
-        >
-          {atEvent.map((v) => (
-            <li
-              key={v.id}
-              className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 text-body-md break-words"
-            >
-              {v.archived ? (
-                <span className="font-semibold">{vendorLabel(v)}</span>
-              ) : (
-                <Link href={`${base}/discover/${v.id}`} className={link}>
-                  {vendorLabel(v)}
-                </Link>
-              )}
-              <span className="text-body-sm text-ink-muted">
-                {v.categoryLabel}
-                {!v.archived && ` · ${stageLabel(v.stage)}`}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <>
+          {/* Where the team for this event stands, in one line. */}
+          <p className="text-body-sm text-ink-muted" data-testid="event-vendors-summary">
+            {[
+              `${atEvent.length} ${atEvent.length === 1 ? "vendor" : "vendors"}`,
+              booked > 0 ? `${booked} booked` : null,
+              chosen > 0 ? `${chosen} chosen, not booked yet` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          <ul
+            className="divide-y divide-border-hairline rounded-card border border-border-hairline bg-surface shadow-ambient-sm"
+            data-testid="event-vendors"
+          >
+            {atEvent.map((v) => (
+              <li
+                key={v.id}
+                className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-2 text-body-md"
+              >
+                <span className="min-w-0 break-words">
+                  {v.archived ? (
+                    <span className="font-semibold">{vendorLabel(v)}</span>
+                  ) : (
+                    <Link href={`${base}/discover/${v.id}`} className={link}>
+                      {vendorLabel(v)}
+                    </Link>
+                  )}
+                  <span className="block text-body-sm text-ink-muted">{v.categoryLabel}</span>
+                </span>
+                {!v.archived && (
+                  <Badge tone={v.stage === "saved" ? "neutral" : stageTone(v.stage)}>
+                    {stageLabel(v.stage)}
+                  </Badge>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );

@@ -124,10 +124,11 @@ test("a hotel, a room block, a pickup report, the budget card, stays and the web
   await page.setViewportSize({ width: 390, height: 900 });
   await signInViaUi(page, f.owner);
 
-  await page.goto(`/app/${f.w}/plan/events`);
-  await page.getByText("Plan pages", { exact: true }).click();
+  // Lodging is a Guests tool (ADR-080): the chooser on another Guests tool lists it.
+  await page.goto(`/app/${f.w}/plan/meals`);
+  await page.getByText("Guests pages", { exact: true }).click();
   await page
-    .getByRole("navigation", { name: "Plan pages" })
+    .getByRole("navigation", { name: "Guests pages" })
     .getByRole("link", { name: "Lodging" })
     .click();
   await expect(page.getByRole("heading", { level: 1, name: "Lodging" })).toBeVisible();

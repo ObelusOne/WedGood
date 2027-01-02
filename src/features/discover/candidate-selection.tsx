@@ -118,7 +118,7 @@ export function SelectionBar({
             aria-describedby={summary.hint ? "selection-bar-hint" : undefined}
             data-testid="compare-button"
             // Grey, not faded blush, so "not ready yet" reads at a glance.
-            className={`inline-flex min-h-11 cursor-not-allowed items-center justify-center gap-2 rounded-control border border-border-hairline bg-surface-sunken px-4 py-2 font-sans text-label-lg font-semibold tracking-[0.02em] text-ink-muted select-none ${COMPARE_NARROW}`}
+            className={`inline-flex min-h-11 cursor-not-allowed items-center justify-center gap-2 rounded-control border border-border-hairline bg-surface-sunken px-4 py-2 font-sans text-label-lg font-semibold text-ink-muted select-none ${COMPARE_NARROW}`}
           >
             <Columns3 aria-hidden="true" className="size-4" />
             <span className="max-[359px]:sr-only">Compare</span>

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { checklistQuery, cleanPlanBack, planBack, planReturn, withBack } from "./return-path";
+import {
+  checklistQuery,
+  cleanPlanBack,
+  originMenuPath,
+  planBack,
+  planReturn,
+  withBack,
+} from "./return-path";
 
 const task = "task-0b6c1a52-8f0e-4c55-9c39-6f7d7d1c2a10";
 const comment = "comment-0b6c1a52-8f0e-4c55-9c39-6f7d7d1c2a12";
@@ -89,5 +96,44 @@ describe("checklist return path", () => {
     expect(cleanPlanBack(back)).toBe(back);
     expect(cleanPlanBack(`${back.replace("#", "&q=x#")}`)).toBe(back);
     expect(cleanPlanBack("venues")).toBeNull();
+  });
+});
+
+describe("returning to another section's page from an event (ADR-080)", () => {
+  const event = "event-0b6c1a52-8f0e-4c55-9c39-6f7d7d1c2a13";
+
+  it("returns to Seating, Meals, Budget and the Dashboard, without parameters or anchors", () => {
+    for (const [origin, path, label] of [
+      ["seating", "seating", "Seating"],
+      ["meals", "plan/meals", "Meals"],
+      ["budget", "plan/budget", "Budget"],
+      ["dashboard", "guests/overview", "Dashboard"],
+    ] as const) {
+      expect(planReturn(`${origin}?layout=table#${task}`)).toEqual({ path, label });
+      expect(planBack(origin, "layout=table", task)).toBe(origin);
+      expect(cleanPlanBack(`${origin}?x=1`)).toBe(origin);
+      expect(originMenuPath(origin)).toBe(path);
+    }
+  });
+
+  it("returns to the same Invitations & replies tab, and only that parameter", () => {
+    const back = planBack("invitations", `tab=${event}&q=x`);
+    expect(back).toBe(`invitations?tab=${event}`);
+    expect(planReturn(back)).toEqual({
+      path: `guests/invitations?tab=${event}`,
+      label: "Invitations & replies",
+    });
+    expect(cleanPlanBack(`${back}&about=x#${comment}`)).toBe(back);
+    expect(originMenuPath(back)).toBe("guests/invitations");
+    expect(planReturn("invitations")).toEqual({
+      path: "guests/invitations",
+      label: "Invitations & replies",
+    });
+  });
+
+  it("keeps the menu on the route for the planning lists and anything unknown", () => {
+    for (const back of ["checklist", "attention", "shared", "venues", "", null, undefined])
+      expect(originMenuPath(back)).toBeNull();
+    expect(planReturn("seating/../plan")).toBeNull();
   });
 });

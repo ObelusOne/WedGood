@@ -66,7 +66,7 @@ export function PlanningPreferencesForm({
       <input type="hidden" name="version" value={version} />
       <fieldset disabled={pending || readOnly} className="m-0 min-w-0 space-y-6 border-0 p-0">
         <section aria-labelledby="prefs-looking-for" className="space-y-4">
-          <h2 id="prefs-looking-for" className="font-serif text-headline-sm">
+          <h2 id="prefs-looking-for" className="text-title">
             What you&apos;re looking for
           </h2>
           <fieldset className="m-0 min-w-0 space-y-4 border-0 p-0">
@@ -86,7 +86,7 @@ export function PlanningPreferencesForm({
         </section>
         <section aria-labelledby="prefs-travel" className="space-y-4">
           <div className="space-y-1">
-            <h2 id="prefs-travel" className="font-serif text-headline-sm">
+            <h2 id="prefs-travel" className="text-title">
               Airport travel
             </h2>
             <p className="text-body-md text-ink-muted">
@@ -117,7 +117,7 @@ export function PlanningPreferencesForm({
         </section>
         <div ref={weightsRef} className="scroll-mt-4">
           <section aria-labelledby="prefs-weights" className="space-y-4">
-            <h2 id="prefs-weights" className="font-serif text-headline-sm">
+            <h2 id="prefs-weights" className="text-title">
               Venue scoring weights
             </h2>
             <fieldset className="m-0 min-w-0 border-0 p-0">

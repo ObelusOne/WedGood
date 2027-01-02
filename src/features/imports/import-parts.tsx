@@ -31,7 +31,7 @@ export function StepTitle({
       id={id}
       ref={headingRef}
       tabIndex={-1}
-      className="flex items-center gap-3 font-serif text-headline-sm text-ink"
+      className="flex items-center gap-3 text-title text-ink"
     >
       <span
         aria-hidden="true"
@@ -137,7 +137,7 @@ export function FieldGuide<F extends string>({ guide }: { guide: readonly Import
             className="space-y-3"
           >
             {group.label && (
-              <h3 id={`${ids}-g${gi}`} className="font-serif text-headline-sm text-ink">
+              <h3 id={`${ids}-g${gi}`} className="text-title text-ink">
                 {group.label}
               </h3>
             )}

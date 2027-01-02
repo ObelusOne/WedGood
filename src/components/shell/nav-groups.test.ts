@@ -1,37 +1,46 @@
 import { describe, expect, it } from "vitest";
 import {
+  menuPages,
+  originCrumbs,
   sectionsFor,
   workspaceCrumbs,
   workspaceNavLocation,
   workspaceSections,
 } from "./nav-groups";
 
+// The live menu's shape (server/workspace/navigation.ts, ADR-080).
 const items = {
-  home: [{ path: "shared", label: "Shared with you" }],
+  home: [
+    { path: "plan/attention", label: "Needs attention", menu: false as const },
+    { path: "shared", label: "Shared with you", menu: false as const },
+  ],
   vendors: [
     { path: "vendors", label: "My team", exact: true, sectionPaths: ["discover"] },
     { path: "discover/venues", label: "Venues" },
     { path: "discover/vendors", label: "Vendors" },
     { path: "discover/compare", label: "Compare" },
+    { path: "design", label: "Mood boards" },
   ],
   plan: [
     { path: "plan", label: "Checklist", exact: true, aliases: ["plan/tasks", "plan/review-dates"] },
     { path: "plan/events", label: "Events" },
     { path: "plan/day-of", label: "Wedding day" },
-    { path: "design", label: "Mood boards" },
   ],
   guests: [
     { path: "guests/overview", label: "Dashboard" },
     { path: "guests", label: "Guest list" },
     { path: "guests/invitations", label: "Invitations & replies" },
-    { path: "seating", label: "Seating" },
+    { path: "website", label: "Guest website" },
     { path: "plan/meals", label: "Meals" },
+    { path: "seating", label: "Seating" },
+    { path: "plan/lodging", label: "Lodging" },
   ],
   money: [
+    { path: "money", label: "Overview", exact: true },
     { path: "plan/budget", label: "Budget" },
     { path: "plan/budget/bookings", label: "Bookings & payments" },
   ],
-  share: [{ path: "plan/packages", label: "Packages" }],
+  share: [{ path: "plan/packages", label: "Packages", menu: false as const }],
   settings: [
     { path: "settings/event", label: "Wedding details" },
     { path: "settings/regions", label: "Regions" },
@@ -73,6 +82,17 @@ describe("workspace navigation", () => {
     ]);
     expect(groupOf("plan/meals")).toBe("guests");
     expect(groupOf("plan/packages/1")).toBe("share");
+  });
+
+  it("names the New look prototype's pages, not as a venue or vendor", () => {
+    expect(crumbs("discover/new-look")).toEqual(["Home", "Vendors", "New look (prototype)"]);
+    expect(crumbs("discover/new-look/cedar-lodge")).toEqual([
+      "Home",
+      "Vendors",
+      "New look (prototype)",
+      "Look it over",
+    ]);
+    expect(crumbs("discover/abc").at(-1)).toBe("Venue or vendor");
   });
 
   it("marks an event's tools as sections of the event, so a phone's back link returns to Events", () => {
@@ -208,9 +228,87 @@ describe("workspace navigation", () => {
     expect(crumbs("plan/day-of/1")).toEqual(["Home", "Plan", "Wedding day", "Event timeline"]);
   });
 
-  it("files mood boards under Plan", () => {
-    expect(groupOf("design")).toBe("plan");
-    expect(crumbs("design/123")).toEqual(["Home", "Plan", "Mood boards", "Mood board"]);
+  it("files mood boards under Vendors and lodging under Guests, URLs unchanged (ADR-080)", () => {
+    expect(groupOf("design")).toBe("vendors");
+    expect(workspaceNavLocation("design", items, workspaceSections)?.item?.label).toBe(
+      "Mood boards",
+    );
+    expect(crumbs("design/123")).toEqual(["Home", "Vendors", "Mood boards", "Mood board"]);
+    expect(groupOf("plan/lodging")).toBe("guests");
+    expect(crumbs("plan/lodging")).toEqual(["Home", "Guests", "Lodging"]);
+  });
+
+  it("keeps pages the menu doesn't list in their section, with a trail (ADR-080)", () => {
+    // Home is a plain link and Share opens onto its packages: neither lists them.
+    expect(menuPages(items.home)).toEqual([]);
+    expect(menuPages(items.share)).toEqual([]);
+    expect(menuPages(items.guests)).toEqual(items.guests);
+    expect(menuPages(undefined)).toEqual([]);
+    expect(groupOf("plan/attention")).toBe("home");
+    expect(crumbs("plan/attention")).toEqual(["Home", "Needs attention"]);
+    expect(crumbs("shared")).toEqual(["Home", "Shared with you"]);
+    expect(groupOf("plan/packages")).toBe("share");
+    expect(crumbs("plan/packages")).toEqual(["Home", "Share", "Packages"]);
+    expect(crumbs("plan/packages/1")).toEqual(["Home", "Share", "Packages", "Package details"]);
+  });
+
+  it("marks Money's overview as its first page", () => {
+    const found = workspaceNavLocation("money", items, sectionsFor(items));
+    expect(found?.group.key).toBe("money");
+    expect(found?.item?.label).toBe("Overview");
+    expect(crumbs("money")).toEqual(["Home", "Money"]);
+    // Exact: the overview never claims the budget's pages.
+    expect(workspaceNavLocation("plan/budget", items, workspaceSections)?.item?.label).toBe(
+      "Budget",
+    );
+  });
+
+  it("marks another section's page for an event opened from it, only when the menu lists it", () => {
+    for (const [item, group, label] of [
+      ["seating", "guests", "Seating"],
+      ["plan/meals", "guests", "Meals"],
+      ["plan/budget", "money", "Budget"],
+      ["guests/overview", "guests", "Dashboard"],
+      ["guests/invitations", "guests", "Invitations & replies"],
+    ] as const) {
+      const found = workspaceNavLocation("plan/events/1/seating", items, workspaceSections, {
+        item,
+      });
+      expect(found?.group.key, item).toBe(group);
+      expect(found?.item?.label, item).toBe(label);
+    }
+    const noSeating = { ...items, guests: items.guests.filter((i) => i.path !== "seating") };
+    expect(
+      workspaceNavLocation("plan/events/1/seating", noSeating, workspaceSections, {
+        item: "seating",
+      })?.group.key,
+    ).toBe("plan");
+  });
+
+  it("puts the origin after Home and keeps an event and its tool after it", () => {
+    const labels = { "plan/events/1": "Reception" };
+    const route = (path: string) => workspaceCrumbs(path, items, workspaceSections, { labels });
+    const seating = { path: "seating", label: "Seating" };
+    const trail = originCrumbs(route("plan/events/1/seating"), seating);
+    expect(trail.map((c) => c.label)).toEqual(["Home", "Seating", "Reception", "Seating plan"]);
+    expect(trail.map((c) => c.path)).toEqual([
+      "",
+      "seating",
+      "plan/events/1",
+      "plan/events/1/seating",
+    ]);
+    // The tool is still a section of the event, so a phone's link skips the event to the origin.
+    expect(trail.at(-1)?.section).toBe(true);
+    expect(originCrumbs(route("plan/events/1"), seating).map((c) => c.label)).toEqual([
+      "Home",
+      "Seating",
+      "Reception",
+    ]);
+    // Without an event: the origin, then the page itself, never marked as a section.
+    const venue = originCrumbs(route("discover/1"), { path: "plan", label: "Checklist" });
+    expect(venue.map((c) => c.label)).toEqual(["Home", "Checklist", "Venue or vendor"]);
+    expect(venue.at(-1)?.section).toBeUndefined();
+    expect(originCrumbs([], seating)).toEqual([]);
   });
 
   it("names the side-by-side pages under their list", () => {

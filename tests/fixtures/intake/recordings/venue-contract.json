@@ -1,0 +1,158 @@
+{
+  "file": "content/venue-contract.pdf",
+  "checksum": "715d52983da6ff09f0bd7a1bec2c1dbae3897ad20cb0cbb5f83b4685fca92189",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "answer",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  },
+  "output": {
+    "documentType": {
+      "value": "contract",
+      "reason": "A rental agreement for the venue with a payment schedule and cancellation terms."
+    },
+    "currency": "USD",
+    "from": {
+      "name": {
+        "value": "Harbour Hall Example",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Harbour Hall Example and Sam Example"
+        },
+        "basis": "stated"
+      },
+      "website": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "email": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "phone": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "kind": "venue",
+      "category": null,
+      "recordRef": "r1"
+    },
+    "facts": {
+      "seatedCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "standingCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "maxGuests": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "availabilityWords": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "endTime": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "spaces": []
+    },
+    "inclusions": [],
+    "options": [],
+    "pricingFlags": [],
+    "contradictions": [],
+    "contract": {
+      "totalMinor": {
+        "value": 1200000,
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Total rental fee: $12,000"
+        },
+        "basis": "stated"
+      },
+      "depositMinor": {
+        "value": 300000,
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Deposit: $3,000 due on signing"
+        },
+        "basis": "stated"
+      },
+      "installments": [
+        {
+          "amountMinor": {
+            "value": 400000,
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Second payment: $4,000 due March 1, 2027"
+            },
+            "basis": "stated"
+          },
+          "dueDate": {
+            "value": "2027-03-01",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Second payment: $4,000 due March 1, 2027"
+            },
+            "basis": "stated"
+          },
+          "rule": null
+        },
+        {
+          "amountMinor": {
+            "value": 450000,
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Final balance: $4,500 due 30 days before the event"
+            },
+            "basis": "stated"
+          },
+          "dueDate": {
+            "value": null,
+            "source": null,
+            "basis": "stated"
+          },
+          "rule": "30 days before the event"
+        }
+      ],
+      "cancellationTerms": {
+        "value": "The deposit is non-refundable. If the client cancels more than 180 days before the event, payments after the deposit are refunded in full. Between 180 and 60 days before the event, 50% of those payments are refunded. Within 60 days of the event, no payment is refunded. The venue may reschedule only for a documented emergency.",
+        "source": {
+          "part": 2,
+          "cell": null,
+          "quote": "The deposit is non-refundable."
+        },
+        "basis": "stated"
+      },
+      "signatureSeen": true
+    },
+    "receipt": null,
+    "missing": [
+      "overtime"
+    ],
+    "instructionsInFile": false
+  }
+}

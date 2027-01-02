@@ -98,6 +98,25 @@ test("the master agenda merges every event in time order and says what it leaves
   await signInViaUi(page, f.owner);
 
   await page.goto(`/app/${f.wedding}/plan/day-of`);
+  // Each event's agenda at a glance (ADR-080 amendment): when it runs, the first items in the
+  // event's zone, cancelled items counted apart, and items with nobody in charge flagged.
+  const agendaRow = (name: string) =>
+    page
+      .getByTestId("agenda-collection")
+      .locator("li")
+      .filter({ has: page.getByRole("heading", { name, exact: true }) });
+  await expect(agendaRow("Ceremony")).toContainText("1 item · 4:00 PM – 4:30 PM");
+  await expect(agendaRow("Ceremony").getByTestId("agenda-preview")).toHaveText(/4:00 PM\s*Vows/);
+  await expect(agendaRow("Ceremony")).not.toContainText("nobody in charge");
+  await expect(agendaRow("Reception")).toContainText("2 items · 5:30 PM – 7:00 PM · 1 cancelled");
+  await expect(agendaRow("Reception").getByTestId("agenda-preview").locator("ol li")).toHaveText([
+    /5:30 PM\s*Guests arrive/,
+    /7:00 PM\s*Toasts/,
+  ]);
+  await expect(agendaRow("Reception")).not.toContainText("Fireworks");
+  await expect(agendaRow("Reception")).toContainText("2 items have nobody in charge");
+  await expect(agendaRow("Brunch")).toContainText("No agenda yet");
+  await expect(agendaRow("Brunch").getByTestId("agenda-preview")).toHaveCount(0);
   await page.getByRole("link", { name: "Master agenda: every event on one page" }).click();
   await expect(page).toHaveURL(new RegExp(`/plan/day-of/agenda$`));
   await expect(

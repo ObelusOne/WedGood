@@ -1,0 +1,305 @@
+{
+  "file": "content/caterer-prices.xlsx",
+  "checksum": "06cd2eaab5ba573dc08edaa8ce43811de276f0ddcbe1d8f228e4e36dd8a9c12d",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "answer",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  },
+  "output": {
+    "documentType": {
+      "value": "package_menu",
+      "reason": "A caterer's menus priced per guest, with extras on a second sheet."
+    },
+    "currency": null,
+    "from": {
+      "name": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "website": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "email": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "phone": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "kind": "vendor",
+      "category": "caterer",
+      "recordRef": null
+    },
+    "facts": {
+      "seatedCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "standingCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "maxGuests": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "availabilityWords": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "endTime": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "spaces": []
+    },
+    "inclusions": [],
+    "options": [
+      {
+        "title": {
+          "value": "Garden buffet",
+          "source": {
+            "part": 1,
+            "cell": "A2",
+            "quote": "Garden buffet"
+          },
+          "basis": "stated"
+        },
+        "validUntil": {
+          "value": null,
+          "source": null,
+          "basis": "stated"
+        },
+        "eventName": null,
+        "lines": [
+          {
+            "amountMinor": 7800,
+            "quantity": null,
+            "minQty": 75,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": "food",
+            "minQtySource": {
+              "part": 1,
+              "cell": "B4",
+              "quote": "75"
+            },
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Garden buffet",
+            "costMode": "per_guest",
+            "source": {
+              "part": 1,
+              "cell": "B2",
+              "quote": "78"
+            }
+          },
+          {
+            "amountMinor": 1200,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": false,
+            "need": "food",
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Late-night snacks",
+            "costMode": "per_guest",
+            "source": {
+              "part": 2,
+              "cell": "B2",
+              "quote": "12"
+            }
+          },
+          {
+            "amountMinor": 4500,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": false,
+            "need": "staffing",
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Bartender, per hour",
+            "costMode": "quantity",
+            "source": {
+              "part": 2,
+              "cell": "B3",
+              "quote": "45"
+            }
+          },
+          {
+            "amountMinor": 15000,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Delivery",
+            "costMode": "fixed",
+            "source": {
+              "part": 2,
+              "cell": "B4",
+              "quote": "150"
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "value": "Harvest plated",
+          "source": {
+            "part": 1,
+            "cell": "A3",
+            "quote": "Harvest plated"
+          },
+          "basis": "stated"
+        },
+        "validUntil": {
+          "value": null,
+          "source": null,
+          "basis": "stated"
+        },
+        "eventName": null,
+        "lines": [
+          {
+            "amountMinor": 9600,
+            "quantity": null,
+            "minQty": 75,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": "food",
+            "minQtySource": {
+              "part": 1,
+              "cell": "B4",
+              "quote": "75"
+            },
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Harvest plated",
+            "costMode": "per_guest",
+            "source": {
+              "part": 1,
+              "cell": "B3",
+              "quote": "96"
+            }
+          },
+          {
+            "amountMinor": 1200,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": false,
+            "need": "food",
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Late-night snacks",
+            "costMode": "per_guest",
+            "source": {
+              "part": 2,
+              "cell": "B2",
+              "quote": "12"
+            }
+          },
+          {
+            "amountMinor": 4500,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": false,
+            "need": "staffing",
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Bartender, per hour",
+            "costMode": "quantity",
+            "source": {
+              "part": 2,
+              "cell": "B3",
+              "quote": "45"
+            }
+          },
+          {
+            "amountMinor": 15000,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Delivery",
+            "costMode": "fixed",
+            "source": {
+              "part": 2,
+              "cell": "B4",
+              "quote": "150"
+            }
+          }
+        ]
+      }
+    ],
+    "pricingFlags": [],
+    "contradictions": [],
+    "contract": null,
+    "receipt": null,
+    "missing": [
+      "date",
+      "service_charge",
+      "tax",
+      "overtime",
+      "deposit",
+      "cancellation"
+    ],
+    "instructionsInFile": false
+  }
+}

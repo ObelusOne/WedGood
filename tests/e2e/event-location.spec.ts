@@ -200,6 +200,8 @@ test("choose a venue and space, see the fit, then move it and review what change
   await expect(summary).toContainText("Terrace");
   await expect(summary).toContainText("Room for 110 (from the space).");
   await expect(page.getByTestId("where-fit")).toContainText("Fits 3 of 110");
+  // The planning number against the room as a meter (ADR-080 amendment): within the room.
+  await expect(page.getByTestId("where-meter").locator("span")).not.toHaveClass(/bg-danger/);
 
   // Move to the Library: the review lists tables, the planning number and the agenda place.
   await page.getByRole("button", { name: "Change venue" }).click();
@@ -224,6 +226,8 @@ test("choose a venue and space, see the fit, then move it and review what change
   await expect(page.getByTestId("where-fit")).toContainText(
     "Short by 1: planning for 3, room for 2",
   );
+  // Past the room, the meter is full and red; the sentence says by how much.
+  await expect(page.getByTestId("where-meter").locator("span")).toHaveClass(/bg-danger/);
   const item = await rpc<{ location: string }>(
     adminClient().from("timeline_items").select("location").eq("id", f.dinner).single(),
   );

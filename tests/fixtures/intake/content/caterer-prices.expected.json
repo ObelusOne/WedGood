@@ -1,0 +1,21 @@
+{
+  "outcome": "succeeded",
+  "type": "package_menu",
+  "textLayer": true,
+  "values": {
+    "options.length": 2,
+    "options.0.lines.0.amountMinor": 7800,
+    "options.1.lines.0.amountMinor": 9600,
+    "options.0.lines.0.minQty": 75
+  },
+  "nulls": [
+    "currency"
+  ],
+  "missing": [
+    "date",
+    "service_charge",
+    "tax",
+    "deposit",
+    "cancellation"
+  ]
+}

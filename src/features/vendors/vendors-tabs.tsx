@@ -1,10 +1,11 @@
 import { SectionTabs } from "@/components/ui/section-tabs";
 
-export type VendorsTab = "team" | "venues" | "vendors" | "compare";
+export type VendorsTab = "team" | "venues" | "vendors" | "compare" | "boards";
 
 /**
  * The tab row across the Vendors section: the team you've booked, the two lists you're still
- * deciding from, and quote comparisons. Each tab is its own page, so links and Back keep working.
+ * deciding from, quote comparisons and mood boards (ADR-080). Each tab is its own page, so links
+ * and Back keep working. One row that scrolls sideways at 320px.
  * Under 1024px only: the desktop sidebar lists the same pages, so one control owns each level (RF-06B).
  */
 export function VendorsTabs({ base, active }: { base: string; active: VendorsTab }) {
@@ -20,6 +21,7 @@ export function VendorsTabs({ base, active }: { base: string; active: VendorsTab
         { id: "venues", label: "Venues", href: `${base}/discover/venues` },
         { id: "vendors", label: "Vendors", href: `${base}/discover/vendors` },
         { id: "compare", label: "Compare", href: `${base}/discover/compare` },
+        { id: "boards", label: "Mood boards", href: `${base}/design` },
       ]}
     />
   );

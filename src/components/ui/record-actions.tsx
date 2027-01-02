@@ -11,7 +11,15 @@ export type RecordAction = {
   label: string;
   tone?: "danger" | undefined;
 } & (
-  | { tray: { title: string; description?: string | undefined; content: ReactNode } }
+  | {
+      tray: {
+        title: string;
+        description?: string | undefined;
+        content: ReactNode;
+        /** Opens on arrival when the URL has `?<name>=1`, such as a receipt's Record a payment. */
+        openOnParam?: string | undefined;
+      };
+    }
   | { href: string }
 );
 
@@ -61,6 +69,7 @@ export function RecordActions({
             label={primary.label}
             title={primary.tray.title}
             description={primary.tray.description}
+            openOnParam={primary.tray.openOnParam}
             variant={primaryVariant}
             size="sm"
           >
@@ -76,6 +85,7 @@ export function RecordActions({
               trigger={() => null}
               title={a.tray.title}
               description={a.tray.description}
+              openOnParam={a.tray.openOnParam}
               isOpen={openKey === a.key}
               onClosed={() => setOpenKey(null)}
             >

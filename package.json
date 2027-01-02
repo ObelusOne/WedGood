@@ -27,9 +27,14 @@
     "test:e2e": "playwright test",
     "test:e2e:local": "sh scripts/e2e-preflight.sh 3200 && nice -n 10 playwright test",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "intake:samples": "node scripts/intake-samples.ts && node --import ./scripts/lib/app-imports.ts scripts/intake-content.ts",
+    "ai:try": "node --import ./scripts/lib/app-imports.ts scripts/ai-try.ts",
+    "ai:eval": "node --import ./scripts/lib/app-imports.ts scripts/ai-eval.ts",
+    "mail:inbound": "node --import ./scripts/lib/app-imports.ts scripts/mail-inbound.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.119.1",
     "lucide-react": "1.70.0",
@@ -40,6 +45,7 @@
     "react-dom": "19.3.1",
     "server-only": "0.0.1",
     "sharp": "0.35.5",
+    "unpdf": "3.1.0",
     "zod": "4.6.7"
   },
   "devDependencies": {

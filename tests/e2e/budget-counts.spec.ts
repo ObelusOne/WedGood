@@ -447,6 +447,8 @@ test("the event page shows the costs it prices, follows replies, and leaves othe
   await expect(rows.first()).toContainText("$285.00");
   await expect(rows.first()).toContainText("$95.00 × 3 guests · Reception planning number");
   await expect(rows.first()).toContainText("Catering and bar");
+  // One cost is its own total: no separate total line.
+  await expect(card.getByTestId("event-budget-total")).toHaveCount(0);
   await expect(card).not.toContainText("Late-night snack");
   await expect(card).not.toContainText("Brunch buffet");
   await expect(card).not.toContainText("Cake");
@@ -477,6 +479,119 @@ test("the event page shows the costs it prices, follows replies, and leaves othe
   await expect(page.getByTestId("event-budget-empty")).toContainText(
     "No cost is priced by this event's guests yet",
   );
+});
+
+test("the event's costs add up, and its venue and vendors' bookings are listed, never summed", async ({
+  page,
+}) => {
+  const f = await setup("event-budget-bookings");
+  await rpc(
+    f.owner.client.rpc("create_budget_item", {
+      p_wedding: f.w,
+      p_category: f.category,
+      p_name: "Dinner",
+      p_cost_mode: "per_guest",
+      p_amount_minor: 9_500,
+      p_count_source: "event_plan",
+      p_count_event: f.reception,
+    }),
+  );
+  await rpc(
+    f.owner.client.rpc("create_budget_item", {
+      p_wedding: f.w,
+      p_category: f.category,
+      p_name: "Bar",
+      p_cost_mode: "per_guest",
+      p_amount_minor: 2_000,
+      p_count_source: "event_plan",
+      p_count_event: f.reception,
+    }),
+  );
+  // A photographer booked for $2,000 with $500 paid, working at the Reception.
+  const lens = await rpc<string>(
+    f.owner.client.rpc("create_candidate", {
+      p_wedding: f.w,
+      p_kind: "vendor",
+      p_category: "photographer",
+      p_name: "Lens Co",
+    }),
+  );
+  const photo = await rpc<string>(
+    f.owner.client.rpc("create_budget_item", {
+      p_wedding: f.w,
+      p_category: f.category,
+      p_name: "Photo package",
+      p_cost_mode: "fixed",
+      p_amount_minor: 200_000,
+    }),
+  );
+  const booking = await rpc<string>(
+    f.owner.client.rpc("book_commitment", {
+      p_wedding: f.w,
+      p_candidate: lens,
+      p_expected_candidate_version: 1,
+      p_title: "Photo contract",
+      p_amount_minor: 200_000,
+      p_allocations: [{ itemId: photo, amountMinor: 200_000 }],
+      p_installments: [
+        { dueOn: "2098-01-10", amountMinor: 50_000, label: "Deposit" },
+        { dueOn: "2099-05-08", amountMinor: 150_000, label: "Balance" },
+      ],
+      p_confirmed: true,
+    }),
+  );
+  await rpc(
+    f.owner.client.rpc("record_payment", {
+      p_wedding: f.w,
+      p_kind: "charge",
+      p_amount_minor: 50_000,
+      p_paid_on: "2026-12-01",
+      p_commitment: booking,
+    }),
+  );
+  await rpc(
+    f.owner.client.rpc("set_event_vendors", {
+      p_wedding: f.w,
+      p_event: f.reception,
+      p_add: [lens],
+      p_remove: [],
+    }),
+  );
+
+  await signInViaUi(page, f.owner);
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/app/${f.w}/plan/events/${f.reception}/budget`);
+    // The two costs this event's guests set, added up (ADR-080 amendment): $285 + $60.
+    await expect(page.getByTestId("event-budget-total")).toContainText(
+      "These 2 costs come to $345.00",
+    );
+    // The photographer's booking: its amount, paid and still to pay, and the next payment; no total.
+    const bookings = page.getByTestId("event-bookings");
+    const row = bookings.getByTestId("event-booking");
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText("Photo contract");
+    await expect(row).toContainText("Photographer");
+    await expect(row).toContainText("$2,000.00");
+    await expect(row).toContainText("$500.00 paid · $1,500.00 still to pay");
+    await expect(row).toContainText(/Next \$1,500\.00/);
+    await expect(bookings).toContainText("aren’t added up or split here");
+    await expect(row.getByRole("link", { name: "Photo contract" })).toHaveAttribute(
+      "href",
+      `/app/${f.w}/plan/budget/bookings/${booking}`,
+    );
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(results.violations, `axe at ${width}px`).toEqual([]);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await page.screenshot({
+      path: `test-results/screenshots/event-budget-bookings-${width}.png`,
+      fullPage: true,
+    });
+  }
 });
 
 test("a viewer sees the event's cost but no counts until the owner shares guest totals", async ({

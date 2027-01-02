@@ -1,0 +1,83 @@
+{
+  "file": "content/slow.txt",
+  "checksum": "0c0dc84b9ff7a0cf4643cdadb78847968b05c8751eaf16f617e84e8fb5430ad3",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "slow",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  },
+  "output": {
+    "documentType": {
+      "value": "other_vendor",
+      "reason": "A test note with nothing to fill."
+    },
+    "currency": null,
+    "from": {
+      "name": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "website": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "email": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "phone": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "kind": null,
+      "category": null,
+      "recordRef": null
+    },
+    "facts": {
+      "seatedCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "standingCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "maxGuests": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "availabilityWords": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "endTime": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "spaces": []
+    },
+    "inclusions": [],
+    "options": [],
+    "pricingFlags": [],
+    "contradictions": [],
+    "contract": null,
+    "receipt": null,
+    "missing": [],
+    "instructionsInFile": false
+  }
+}

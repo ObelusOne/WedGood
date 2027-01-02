@@ -39,7 +39,7 @@ export function ReplyButtons({
                 "flex min-h-11 flex-col items-center justify-center rounded-control border px-1 py-1 text-label-md leading-tight font-semibold transition-colors sm:inline-flex sm:flex-row sm:gap-2 sm:rounded-full sm:px-4 sm:text-label-lg",
                 b.active
                   ? "border-action-primary bg-selected-subtle text-ink"
-                  : "border-border-control bg-surface text-ink hover:border-action-primary",
+                  : "border-border-control bg-surface text-ink hover:bg-surface-sunken",
               )}
             >
               <span>{b.label}</span>

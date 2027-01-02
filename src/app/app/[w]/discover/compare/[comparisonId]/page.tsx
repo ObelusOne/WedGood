@@ -196,7 +196,7 @@ export default async function ComparisonPage({
     >
       {followed && suggested !== null && (
         <Card as="section" aria-labelledby="reprice-heading" className="space-y-3">
-          <h2 id="reprice-heading" className="font-serif text-headline-sm">
+          <h2 id="reprice-heading" className="text-title">
             Replies now suggest {suggested} guests
           </h2>
           <p className="text-body-md">
@@ -215,7 +215,7 @@ export default async function ComparisonPage({
 
       {decision && (
         <Card as="section" aria-labelledby="decision-heading" className="space-y-3">
-          <h2 id="decision-heading" className="font-serif text-headline-sm">
+          <h2 id="decision-heading" className="text-title">
             Preferred quote
           </h2>
           <p className="text-body-md">
@@ -288,7 +288,7 @@ export default async function ComparisonPage({
 
       <section aria-labelledby="options-heading" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="options-heading" className="font-serif text-headline-sm">
+          <h2 id="options-heading" className="text-title">
             Side by side
           </h2>
           {canManage && evaluation.options.length > 0 && (
@@ -377,7 +377,7 @@ export default async function ComparisonPage({
 
       {cmp.history.length > 0 && (
         <section aria-labelledby="history-heading" className="space-y-2">
-          <h2 id="history-heading" className="font-serif text-headline-sm">
+          <h2 id="history-heading" className="text-title">
             Earlier preferred quotes
           </h2>
           <ul className="list-disc pl-5 text-body-md text-ink-muted">

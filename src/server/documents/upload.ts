@@ -1,16 +1,22 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/server/db/database.types";
 import type { createAdminClient } from "@/server/supabase/admin";
-import type { createUserClient } from "@/server/supabase/server";
 import { friendlyDocumentError } from "./errors";
 
 const BUCKET = "wedding-documents";
 
 type UploadResult = { ok: true; documentId: string } | { ok: false; message: string };
 
-/** Store previously validated bytes after a user-authorized document intent. */
+/**
+ * Store previously validated bytes after a user-authorized document intent. Pasted text for
+ * To check (INTAKE-1) uses its own intent, the only one that accepts text/plain. Forwarded mail
+ * (INTAKE-8) passes the service-role client as `supabase` with an `inbound` intent, which runs the
+ * same intents as the member who sent it.
+ */
 export async function storeValidatedDocument(
-  supabase: Awaited<ReturnType<typeof createUserClient>>,
+  supabase: SupabaseClient<Database>,
   admin: NonNullable<ReturnType<typeof createAdminClient>>,
   {
     workspaceId,
@@ -20,6 +26,7 @@ export async function storeValidatedDocument(
     bytes,
     mime,
     displayName,
+    intent = "document",
   }: {
     workspaceId: string;
     key: string;
@@ -28,21 +35,52 @@ export async function storeValidatedDocument(
     bytes: Uint8Array;
     mime: string;
     displayName: string | null;
+    /**
+     * intake_text: pasted text; intake_file: Word, Excel, CSV or text read by the intake readers;
+     * inbound: a part of a forwarded message, by its message id.
+     */
+    intent?: "document" | "intake_text" | "intake_file" | { inbound: string };
   },
 ): Promise<UploadResult> {
-  const intent = await supabase.rpc("create_document_intent", {
-    p_wedding: workspaceId,
-    p_kind: kind,
-    p_title: title,
-    p_mime: mime,
-    p_bytes: bytes.byteLength,
-    p_idempotency_key: key,
-    ...(displayName !== null && { p_original_name: displayName }),
-  });
-  if (intent.error || typeof intent.data !== "string") {
-    return { ok: false, message: friendlyDocumentError(intent.error ?? {}) };
+  const created =
+    typeof intent === "object"
+      ? await supabase.rpc("inbound_document_intent", {
+          p_message: intent.inbound,
+          p_title: title,
+          p_mime: mime,
+          p_bytes: bytes.byteLength,
+          p_idempotency_key: key,
+          ...(displayName !== null && { p_original_name: displayName }),
+        })
+      : intent === "intake_text"
+        ? await supabase.rpc("create_intake_text_intent", {
+            p_wedding: workspaceId,
+            p_title: title,
+            p_bytes: bytes.byteLength,
+            p_idempotency_key: key,
+          })
+        : intent === "intake_file"
+          ? await supabase.rpc("create_intake_file_intent", {
+              p_wedding: workspaceId,
+              p_title: title,
+              p_mime: mime,
+              p_bytes: bytes.byteLength,
+              p_idempotency_key: key,
+              ...(displayName !== null && { p_original_name: displayName }),
+            })
+          : await supabase.rpc("create_document_intent", {
+              p_wedding: workspaceId,
+              p_kind: kind,
+              p_title: title,
+              p_mime: mime,
+              p_bytes: bytes.byteLength,
+              p_idempotency_key: key,
+              ...(displayName !== null && { p_original_name: displayName }),
+            });
+  if (created.error || typeof created.data !== "string") {
+    return { ok: false, message: friendlyDocumentError(created.error ?? {}) };
   }
-  const documentId = intent.data;
+  const documentId = created.data;
 
   // A replay can finish an attachment without writing the same file twice.
   const current = await supabase

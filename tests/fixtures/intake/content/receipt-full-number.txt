@@ -1,0 +1,9 @@
+From: Lens & Light Example
+Subject: Payment received
+
+Thank you for your payment.
+
+Amount paid: $1,200.00
+Payment date: March 15, 2027
+Paid with Mastercard 5555 5555 5555 4444
+For: Wedding photography, second installment

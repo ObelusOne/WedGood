@@ -140,7 +140,7 @@ test("Settings groups its pages and says who each one reaches", async ({ page })
       tools
         .locator("section")
         .filter({ has: page.getByRole("heading", { level: 2, name, exact: true }) });
-    await expect(group("This wedding").getByRole("link")).toHaveCount(3);
+    await expect(group("This wedding").getByRole("link")).toHaveCount(5);
     await expect(group("People").getByRole("link", { name: /People & access/ })).toBeVisible();
     // The group says who sees it once; the Display card does not say it again.
     await expect(group("Just for you")).toContainText(
@@ -177,7 +177,14 @@ test("a viewer sees every page that is theirs to read, marked View only, with no
 
   await page.goto(`/app/${wedding}/settings`);
   const tools = page.getByRole("list", { name: "Settings tools" });
-  for (const name of [/Wedding details/, /Planning preferences/, /Regions/, /People & access/]) {
+  for (const name of [
+    /Wedding details/,
+    /Planning preferences/,
+    /Regions/,
+    /Reading files/,
+    /Forwarding email/,
+    /People & access/,
+  ]) {
     await expect(tools.getByRole("link", { name })).toContainText("View only");
   }
   // Display is the viewer's own: it changes nothing for anyone else.

@@ -61,7 +61,7 @@ function Panel({
         <h3
           id={`site-panel-${id}-title`}
           tabIndex={-1}
-          className="font-serif text-headline-sm focus-visible:outline-offset-4"
+          className="text-title focus-visible:outline-offset-4"
         >
           {title}
         </h3>
@@ -491,7 +491,7 @@ export function SiteEditor({
         aria-label="Draft actions"
         data-testid="draft-bar"
         data-sticky-bar
-        className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 rounded-card border border-border-hairline bg-surface p-3 shadow-ambient-sm sm:p-4 lg:bottom-4"
+        className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 rounded-card border border-border-hairline bg-surface p-3 shadow-ambient-md sm:p-4 lg:bottom-4"
       >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="min-w-0 flex-1 basis-40" aria-live="polite">
@@ -538,7 +538,7 @@ export function SiteEditor({
           <h3
             id="site-panel-photos-title"
             tabIndex={-1}
-            className="font-serif text-headline-sm focus-visible:outline-offset-4"
+            className="text-title focus-visible:outline-offset-4"
           >
             Photos
           </h3>
@@ -560,7 +560,7 @@ export function SiteEditor({
           <h3
             id="site-panel-appearance-title"
             tabIndex={-1}
-            className="font-serif text-headline-sm focus-visible:outline-offset-4"
+            className="text-title focus-visible:outline-offset-4"
           >
             Appearance for guests
           </h3>

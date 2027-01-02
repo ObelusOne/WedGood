@@ -45,6 +45,7 @@ import { recordSections, resolveSection, sectionHref } from "@/domain/candidates
 import { recordAlerts, recordNextAction } from "@/domain/candidates/record-header";
 import { RecordSectionsNav } from "@/features/discover/record-sections-nav";
 import { RecordMenu } from "@/features/discover/record-menu";
+import { AddFromFileForm } from "@/features/intake/add-from-file-form";
 import { loadTasks } from "@/server/plan/queries";
 import { loadComments } from "@/server/comments/queries";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
@@ -97,11 +98,14 @@ import {
   summarizeIncluded,
 } from "@/domain/inclusions/inclusions";
 import { IncludedTab } from "@/features/inclusions/included-tab";
-import { loadCoverage, loadInclusions } from "@/server/inclusions/queries";
+import { loadCoverage, loadGoodToKnow, loadInclusions } from "@/server/inclusions/queries";
 import { warningText, warningsFor } from "@/domain/inclusions/coverage";
 import { checkItems, itemSuggestions, shortfallText } from "@/domain/inclusions/shortfall";
 import { loadEventFigures } from "@/server/inclusions/figures";
 import { CollectionEmpty } from "@/components/ui/collection-empty";
+import { stillToAsk } from "@/domain/candidates/still-to-ask";
+import { StillToAskCard } from "@/features/discover/still-to-ask-card";
+import { loadCandidateAnswers } from "@/server/candidates/answers";
 
 export const metadata: Metadata = { title: "Venue or vendor" };
 
@@ -144,6 +148,7 @@ export default async function CandidatePage({
     availableDates,
     notes,
     included,
+    answers,
   ] = await Promise.all([
     loadCandidate(access.wedding.id, candidateId),
     loadWeddingSettings(access.wedding.id),
@@ -158,6 +163,7 @@ export default async function CandidatePage({
     loadAvailableDates(access.wedding.id, candidateId),
     loadComments(access.wedding.id, "candidate", candidateId.toLowerCase()),
     loadInclusions(access.wedding.id, candidateId),
+    loadCandidateAnswers(access.wedding.id, candidateId),
   ]);
   if (!c) notFound();
   // A venue is checked against the guest list of the largest event held there, else the guest
@@ -300,7 +306,10 @@ export default async function CandidatePage({
         ).map(warningText)
       : [];
   // Rental items against the plan (VEN-2): the events this record is for, else every event.
-  const figures = tab === "included" ? await loadEventFigures(access) : [];
+  const [figures, goodToKnow] =
+    tab === "included"
+      ? await Promise.all([loadEventFigures(access), loadGoodToKnow(access.wedding.id, c.id)])
+      : [[], []];
   const forEvents = new Set(
     venue
       ? [...heldHere.map((e) => e.id), ...c.chosenEventIds]
@@ -347,6 +356,24 @@ export default async function CandidatePage({
     settings.date !== null && availableDates.length > 0
       ? availableDates.includes(settings.date)
       : null;
+  // Still to ask (INTAKE-4): what a comparison still needs, while there is still a choice to make.
+  const askRows =
+    c.stage === "booked" || c.stage === "cancelled" || c.stage === "declined"
+      ? null
+      : stillToAsk({
+          category: c.category,
+          seatedCapacity: c.seatedCapacity,
+          maxGuests: c.maxGuests,
+          spaceCapacity: spaces.reduce<number | null>((most, s) => {
+            const here = Math.max(s.seatedCapacity ?? 0, s.standingCapacity ?? 0);
+            return here > 0 && (most === null || here > most) ? here : most;
+          }, null),
+          weddingDate: settings.date,
+          availableDates,
+          availability: c.availability,
+          quoteLines: quotes.filter((q) => q.status === "open").flatMap((q) => q.lines),
+          answers,
+        });
   const missing = canManage
     ? [
         !price && { label: "Add a price", href: tabHref("details") },
@@ -615,6 +642,15 @@ export default async function CandidatePage({
         editForm={canManage ? candidateForm(["website", "basics"]) : null}
         website={website}
         todoHref={hasCapability(access, "plan.edit") ? `${tabHref("todos")}&addTodo=1` : null}
+        intakeForm={
+          canManageFiles ? (
+            <AddFromFileForm
+              workspaceId={access.wedding.id}
+              fixedRecord={{ id: c.id, name: c.name }}
+              uploadsAvailable={createAdminClient() !== null}
+            />
+          ) : null
+        }
         remove={
           canManage
             ? { workspaceId: access.wedding.id, candidateId: c.id, version: c.version }
@@ -677,7 +713,7 @@ export default async function CandidatePage({
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
           <div className="min-w-0 space-y-5">
             <Card as="section" aria-labelledby="glance-heading" className="min-w-0 space-y-4">
-              <h2 id="glance-heading" className="scroll-mt-20 font-serif text-headline-sm">
+              <h2 id="glance-heading" className="scroll-mt-20 text-title">
                 At a glance
               </h2>
               <dl className="grid gap-4 text-body-md sm:grid-cols-2">
@@ -750,7 +786,7 @@ export default async function CandidatePage({
               </dl>
             </Card>
             <Card as="section" aria-labelledby="latest-heading" className="min-w-0 space-y-4">
-              <h2 id="latest-heading" className="scroll-mt-20 font-serif text-headline-sm">
+              <h2 id="latest-heading" className="scroll-mt-20 text-title">
                 Latest
               </h2>
               <dl className="grid gap-4 text-body-md">
@@ -820,7 +856,7 @@ export default async function CandidatePage({
           <div className="min-w-0 space-y-5">
             {hasNextSteps && (
               <Card as="section" aria-labelledby="next-steps-heading" className="min-w-0 space-y-3">
-                <h2 id="next-steps-heading" className="font-serif text-headline-sm">
+                <h2 id="next-steps-heading" className="text-title">
                   Next steps
                 </h2>
                 {hasDecision && (
@@ -915,6 +951,16 @@ export default async function CandidatePage({
                 )}
               </Card>
             )}
+            {askRows && (
+              <StillToAskCard
+                workspaceId={access.wedding.id}
+                candidateId={c.id}
+                name={c.name}
+                rows={askRows}
+                answers={answers}
+                canManage={canManage}
+              />
+            )}
           </div>
         </div>
       )}
@@ -924,7 +970,7 @@ export default async function CandidatePage({
           <div className="min-w-0 space-y-5">
             <Card as="section" aria-labelledby="place-heading" className="min-w-0 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 id="place-heading" className="scroll-mt-20 font-serif text-headline-sm">
+                <h2 id="place-heading" className="scroll-mt-20 text-title">
                   Where it is
                 </h2>
                 {editTray(["place"], "where it is", "Where it is")}
@@ -964,7 +1010,7 @@ export default async function CandidatePage({
             </Card>
             <Card as="section" aria-labelledby="price-heading" className="min-w-0 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 id="price-heading" className="scroll-mt-20 font-serif text-headline-sm">
+                <h2 id="price-heading" className="scroll-mt-20 text-title">
                   Price
                 </h2>
                 {editTray(["price"], "the price", "Price you were quoted")}
@@ -989,7 +1035,7 @@ export default async function CandidatePage({
           <div className="min-w-0 space-y-5">
             <Card as="section" aria-labelledby="contact-heading" className="min-w-0 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 id="contact-heading" className="font-serif text-headline-sm">
+                <h2 id="contact-heading" className="text-title">
                   Contact
                 </h2>
                 {editTray(["contact"], "contact details", "Contact")}
@@ -1053,7 +1099,7 @@ export default async function CandidatePage({
             data-testid="guests"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 id="guests-heading" className="scroll-mt-20 font-serif text-headline-sm">
+              <h2 id="guests-heading" className="scroll-mt-20 text-title">
                 Guests
               </h2>
               {editTray(["guests"], "guest numbers", "Guests")}
@@ -1083,7 +1129,7 @@ export default async function CandidatePage({
             data-testid="spaces"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 id="spaces-heading" className="scroll-mt-20 font-serif text-headline-sm">
+              <h2 id="spaces-heading" className="scroll-mt-20 text-title">
                 Spaces
               </h2>
               {canManage && (
@@ -1211,7 +1257,7 @@ export default async function CandidatePage({
             className="min-w-0 space-y-4"
             data-testid="availability-status"
           >
-            <h2 id="availability-heading" className="scroll-mt-20 font-serif text-headline-sm">
+            <h2 id="availability-heading" className="scroll-mt-20 text-title">
               Availability
             </h2>
             {canManage ? (
@@ -1239,7 +1285,7 @@ export default async function CandidatePage({
               <h2
                 id="available-dates-heading"
                 tabIndex={-1}
-                className="scroll-mt-20 font-serif text-headline-sm outline-none"
+                className="scroll-mt-20 text-title outline-none"
               >
                 Available dates
               </h2>
@@ -1322,6 +1368,8 @@ export default async function CandidatePage({
           itemChecks={itemChecks}
           suggestions={suggestions}
           hasWebsite={website !== null}
+          goodToKnow={goodToKnow}
+          addFromFile={canManageFiles ? { uploadsAvailable: createAdminClient() !== null } : null}
         />
       )}
 
@@ -1329,7 +1377,7 @@ export default async function CandidatePage({
         <section aria-labelledby="quotes-heading" className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 space-y-1">
-              <h2 id="quotes-heading" className="scroll-mt-20 font-serif text-headline-sm">
+              <h2 id="quotes-heading" className="scroll-mt-20 text-title">
                 Quotes
               </h2>
               <p className="text-body-md text-ink-muted">
@@ -1427,7 +1475,7 @@ export default async function CandidatePage({
           data-testid="scorecard"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="scorecard-heading" className="scroll-mt-20 font-serif text-headline-sm">
+            <h2 id="scorecard-heading" className="scroll-mt-20 text-title">
               Scorecard
             </h2>
             {canManage && (
@@ -1449,7 +1497,7 @@ export default async function CandidatePage({
             )}
           </div>
           <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
-            <p className="font-serif text-headline-md leading-none">
+            <p className="text-figure leading-none tabular-nums">
               {score.tenths === null ? "Not scored" : formatTenths(score.tenths)}
               {score.tenths !== null && (
                 <span className="font-sans text-body-md text-ink-muted"> out of 5</span>

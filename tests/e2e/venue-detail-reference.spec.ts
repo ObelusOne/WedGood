@@ -261,6 +261,7 @@ test("a missing photo, the record menu, edit, to-do and notes", async ({ page })
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Edit venue",
     "Visit website (opens in a new tab)",
+    "Add from a file or message",
     "Add a to-do",
     "Remove venue",
   ]);

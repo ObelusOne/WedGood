@@ -198,7 +198,7 @@ export default async function LodgingPage({
     >
       <section aria-labelledby="hotels-heading" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="hotels-heading" className="font-serif text-headline-sm">
+          <h2 id="hotels-heading" className="text-title">
             Hotels
           </h2>
           {active.length < 30 && (
@@ -408,7 +408,7 @@ export default async function LodgingPage({
 
       <section aria-labelledby="stays-heading" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="stays-heading" className="font-serif text-headline-sm">
+          <h2 id="stays-heading" className="text-title">
             Who&apos;s staying where
           </h2>
           {data.attending.length > 0 && (

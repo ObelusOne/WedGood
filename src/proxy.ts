@@ -7,5 +7,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Only routes that depend on a session; static assets and public pages are untouched.
-  matcher: ["/app/:path*", "/invite/:path*", "/sign-in", "/sign-up"],
+  matcher: ["/app/:path*", "/invite/:path*", "/share", "/share/:path*", "/sign-in", "/sign-up"],
 };

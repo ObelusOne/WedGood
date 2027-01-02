@@ -158,7 +158,7 @@ export function RsvpFormBuilder({
                 className="space-y-3 rounded-card border border-border-hairline bg-surface p-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-label-md font-semibold text-ink-muted uppercase">
+                  <p className="text-label-md font-semibold text-ink-muted">
                     Question {i + 1} · {QUESTION_TYPE_LABELS[q.type]}
                   </p>
                   <div className="flex flex-wrap gap-1">

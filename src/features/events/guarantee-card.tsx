@@ -169,7 +169,7 @@ export function GuaranteeCard({
             </span>
           ) : (
             <span data-testid="guarantee-summary">
-              <span className="font-serif text-headline-sm">{current.count}</span>{" "}
+              <span className="text-title">{current.count}</span>{" "}
               {current.count === 1 ? "guest" : "guests"}
               <span className="text-ink-muted">
                 {" · locked "}

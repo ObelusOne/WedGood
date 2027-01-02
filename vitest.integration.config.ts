@@ -5,7 +5,11 @@ import { defineConfig } from "vitest/config";
 // They are serial and use unique, throwaway users; they never touch hosted services.
 export default defineConfig({
   resolve: {
-    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+    alias: {
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      // The forwarding tests call the server's receive step directly (INTAKE-8).
+      "server-only": fileURLToPath(new URL("./tests/unit/server-only-stub.ts", import.meta.url)),
+    },
   },
   test: {
     environment: "node",

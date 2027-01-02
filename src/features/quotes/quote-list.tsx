@@ -48,10 +48,10 @@ export function QuoteList({
                 scroll={false}
                 aria-current={selected ? "true" : undefined}
                 className={cn(
-                  "group flex min-h-11 items-center gap-3 rounded-card border bg-surface p-4 shadow-ambient-sm transition-colors",
+                  "group flex min-h-11 items-center gap-3 rounded-card border bg-surface p-4 shadow-ambient-sm",
                   selected
                     ? "border-action-emphasis bg-nav-selected-bg"
-                    : "border-border-hairline hover:border-border-control",
+                    : "card-interactive border-border-hairline",
                 )}
               >
                 <span className="min-w-0 flex-1 space-y-1">

@@ -8,6 +8,7 @@ import {
   type InclusionField,
   type ItemField,
 } from "@/domain/inclusions/input";
+import { parseGoodToKnow } from "@/domain/inclusions/good-to-know";
 import { extraLineDescription, isNeedKey, isWeddingNeedStatus } from "@/domain/inclusions/needs";
 import { ForbiddenError, requireCapability } from "@/server/auth/workspace-guard";
 import { friendlyProposalError } from "@/server/proposals/errors";
@@ -26,7 +27,7 @@ export type InclusionActionState =
   | {
       status: "error";
       message: string;
-      fieldErrors: Partial<Record<InclusionField | ItemField, string>>;
+      fieldErrors: Partial<Record<InclusionField | ItemField | "body", string>>;
     };
 
 const uuid = z.uuid();
@@ -35,7 +36,7 @@ const expected = z.coerce.number().int().min(0);
 
 const fail = (
   message: string,
-  fieldErrors: Partial<Record<InclusionField | ItemField, string>> = {},
+  fieldErrors: Partial<Record<InclusionField | ItemField | "body", string>> = {},
 ): InclusionActionState => ({ status: "error", message, fieldErrors });
 
 async function authorized(workspaceId: string): Promise<boolean> {
@@ -308,4 +309,92 @@ export async function setWeddingNeed(
   if (error) return fail(friendlyInclusionError(error));
   refresh(v.workspaceId);
   return { status: "ok", message: "Saved." };
+}
+
+// ---------------------------------------------------------------- Good to know (ADR-082 amendment)
+
+function friendlyGoodToKnowError(error: { code?: string; message?: string }): string {
+  if (error.code === "23505") return "That's already on the list.";
+  if (error.code === "54000") return "That's the most the list can hold. Remove a line first.";
+  return friendlyInclusionError(error);
+}
+
+export async function addGoodToKnow(
+  _: InclusionActionState,
+  form: FormData,
+): Promise<InclusionActionState> {
+  const ids = z
+    .object({ workspaceId: uuid, candidateId: uuid })
+    .safeParse({ workspaceId: form.get("workspaceId"), candidateId: form.get("candidateId") });
+  if (!ids.success) return fail("Reload the page and try again.");
+  const v = ids.data;
+  if (!(await authorized(v.workspaceId))) return fail(friendlyInclusionError({ code: "42501" }));
+  const body = parseGoodToKnow(str(form, "body"));
+  if (!body.ok) return fail("Please check the highlighted details.", { body: body.error });
+  const supabase = await createUserClient();
+  const { error } = await supabase.rpc("add_good_to_know", {
+    p_wedding: v.workspaceId,
+    p_candidate: v.candidateId,
+    p_body: body.value,
+  });
+  if (error) return fail(friendlyGoodToKnowError(error));
+  refresh(v.workspaceId);
+  return { status: "ok", message: "Added to Good to know." };
+}
+
+export async function updateGoodToKnow(
+  _: InclusionActionState,
+  form: FormData,
+): Promise<InclusionActionState> {
+  const ids = z
+    .object({ workspaceId: uuid, itemId: uuid, version: z.coerce.number().int().min(1) })
+    .safeParse({
+      workspaceId: form.get("workspaceId"),
+      itemId: form.get("itemId"),
+      version: form.get("version"),
+    });
+  if (!ids.success) return fail("Reload the page and try again.");
+  const v = ids.data;
+  if (!(await authorized(v.workspaceId))) return fail(friendlyInclusionError({ code: "42501" }));
+  const body = parseGoodToKnow(str(form, "body"));
+  if (!body.ok) return fail("Please check the highlighted details.", { body: body.error });
+  const supabase = await createUserClient();
+  const { error } = await supabase.rpc("update_good_to_know", {
+    p_wedding: v.workspaceId,
+    p_item: v.itemId,
+    p_expected_version: v.version,
+    p_body: body.value,
+  });
+  if (error)
+    return fail(
+      friendlyGoodToKnowError(error),
+      error.code === "23505" ? { body: "That's already on the list." } : {},
+    );
+  refresh(v.workspaceId);
+  return { status: "ok", message: "Saved." };
+}
+
+export async function removeGoodToKnow(
+  _: InclusionActionState,
+  form: FormData,
+): Promise<InclusionActionState> {
+  const parsed = z
+    .object({ workspaceId: uuid, itemId: uuid, version: z.coerce.number().int().min(1) })
+    .safeParse({
+      workspaceId: form.get("workspaceId"),
+      itemId: form.get("itemId"),
+      version: form.get("version"),
+    });
+  if (!parsed.success) return fail("Reload the page and try again.");
+  const v = parsed.data;
+  if (!(await authorized(v.workspaceId))) return fail(friendlyInclusionError({ code: "42501" }));
+  const supabase = await createUserClient();
+  const { error } = await supabase.rpc("remove_good_to_know", {
+    p_wedding: v.workspaceId,
+    p_item: v.itemId,
+    p_expected_version: v.version,
+  });
+  if (error) return fail(friendlyGoodToKnowError(error));
+  refresh(v.workspaceId);
+  return { status: "ok", message: "Removed from Good to know." };
 }

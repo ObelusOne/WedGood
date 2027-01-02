@@ -19,6 +19,7 @@ export function RecentPackages({
   headingId,
   heading,
   headingLevel: Heading = "h2",
+  allHref,
 }: {
   base: string;
   packages: readonly PackageSummary[];
@@ -26,11 +27,13 @@ export function RecentPackages({
   headingId: string;
   heading: string;
   headingLevel?: "h2" | "h3";
+  /** The full list of packages, linked under the recent ones (Share, ADR-080). */
+  allHref?: string;
 }) {
   if (packages.length === 0) return null;
   return (
     <Card as="section" aria-labelledby={headingId} className="space-y-1">
-      <Heading id={headingId} className="font-serif text-headline-sm">
+      <Heading id={headingId} className="text-title">
         {heading}
       </Heading>
       <ul className="divide-y divide-border-hairline" data-testid="recent-packages">
@@ -68,6 +71,13 @@ export function RecentPackages({
           );
         })}
       </ul>
+      {allHref && (
+        <p className="border-t border-border-hairline pt-1">
+          <Link href={allHref} className={action}>
+            See all packages
+          </Link>
+        </p>
+      )}
     </Card>
   );
 }

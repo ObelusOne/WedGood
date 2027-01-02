@@ -19,6 +19,7 @@ import { unscannedDownloadsAllowed } from "@/server/supabase/admin";
 import { pageView } from "@/server/display/view";
 import { CollectionEmpty } from "@/components/ui/collection-empty";
 import { ButtonLink } from "@/components/ui/button";
+import { VendorsTabs } from "@/features/vendors/vendors-tabs";
 
 export const metadata: Metadata = { title: "Mood boards" };
 
@@ -50,17 +51,24 @@ export default async function DesignIndexPage({
     <PageTemplate
       kind={view === "table" ? "canvas" : "list"}
       header={
-        <PageHeader
-          title="Mood boards"
-          detail="Save photos, links, notes and palettes as your wedding style takes shape."
-          action={
-            canEdit && (
-              <TrayButton label="New board" title="New board" openOnParam="new">
-                <NewBoardForm workspaceId={wid} categories={categories.map(({ label }) => label)} />
-              </TrayButton>
-            )
-          }
-        />
+        <>
+          {/* Mood boards are part of Vendors (ADR-080): the section's tab row on a phone. */}
+          <VendorsTabs base={`/app/${wid}`} active="boards" />
+          <PageHeader
+            title="Mood boards"
+            detail="Save photos, links, notes and palettes as your wedding style takes shape."
+            action={
+              canEdit && (
+                <TrayButton label="New board" title="New board" openOnParam="new">
+                  <NewBoardForm
+                    workspaceId={wid}
+                    categories={categories.map(({ label }) => label)}
+                  />
+                </TrayButton>
+              )
+            }
+          />
+        </>
       }
     >
       {(categories.length > 0 || boards.length > 0) && (

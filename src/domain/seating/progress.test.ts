@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { seatingProgress } from "./progress";
+import { seatShares, seatingProgress } from "./progress";
 
 const totals = (accepted: number, seated: number) => ({
   accepted,
@@ -39,5 +39,35 @@ describe("seatingProgress", () => {
     );
     const stale = seatingProgress({ state: "stale", totals: totals(4, 3), tableCount: 2 });
     expect(stale).toMatchObject({ tone: "pending", label: "Out of date" });
+  });
+});
+
+describe("seatShares", () => {
+  const totals = {
+    confirmedSeated: 20,
+    tentativeSeated: 3,
+    declinedSeated: 1,
+    openSeats: 8,
+    capacity: 32,
+  };
+
+  it("is null with no tables", () => {
+    expect(seatShares(totals, 0)).toBeNull();
+  });
+
+  it("counts confirmed, tentative, declined and open chairs apart, on the tables' capacity", () => {
+    expect(seatShares(totals, 4)).toEqual({
+      parts: [
+        { key: "confirmed", count: 20 },
+        { key: "tentative", count: 3 },
+        { key: "declined", count: 1 },
+        { key: "open", count: 8 },
+      ],
+      scale: 32,
+    });
+  });
+
+  it("never draws past the bar when a table is over its capacity", () => {
+    expect(seatShares({ ...totals, openSeats: 0, capacity: 22 }, 4)?.scale).toBe(24);
   });
 });

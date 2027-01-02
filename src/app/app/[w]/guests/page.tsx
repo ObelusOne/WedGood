@@ -545,7 +545,7 @@ export default async function GuestsPage({
             {/* The page title already names the list, so the heading and count are spoken only, unless
             the list is narrowed or archived; then the block takes no space (absolute). */}
             <div className={filtering || showArchived ? undefined : "sr-only"}>
-              <h2 id="list" className={showArchived ? "font-serif text-headline-sm" : "sr-only"}>
+              <h2 id="list" className={showArchived ? "text-title" : "sr-only"}>
                 {showArchived ? "Archived guests" : "Your guests"}
               </h2>
               {/* The heading counts the whole list, so the count is spoken but only shown when narrowed. */}
@@ -602,7 +602,7 @@ export default async function GuestsPage({
                 spacing={spacing}
                 label={showArchived ? "Archived guests" : "Your guests"}
                 titleLabel="Guest"
-                titleStyle="sans"
+                titleStyle="body"
                 headingLevel={3}
                 testId="guest-collection"
                 sorting={{ path: `${base}/guests`, query }}

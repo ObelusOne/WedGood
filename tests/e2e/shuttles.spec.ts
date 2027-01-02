@@ -253,6 +253,13 @@ test("the shuttles page passes axe and fits at 320, 390 and 1280", async ({ page
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/app/${f.w}/plan/events/${f.reception}/shuttles`);
     await expect(page.getByTestId("shuttle-run")).toContainText("Departs 11:30 PM");
+    // Each direction's coverage with its meter, and the run's seats as a meter (ADR-080 amendment).
+    const coverage = page.getByTestId("shuttle-coverage");
+    await expect(coverage.getByRole("listitem")).toHaveText([
+      /^Getting there\s*0 of 3 attending guests have a ride to the event\./,
+      /^Getting home\s*1 of 3 attending guests have a ride back from the event\./,
+    ]);
+    await expect(page.getByTestId("run-seats")).toHaveText("1 of 20 seats taken");
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();

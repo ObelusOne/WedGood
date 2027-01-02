@@ -123,8 +123,8 @@ export function ViewMenu({
     <details ref={ref} className="group" data-testid="view-menu">
       <summary
         className={cn(
-          "inline-flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-control border border-border-control bg-surface px-3.5 text-label-lg font-semibold text-ink hover:border-action-primary sm:px-4 [&::-webkit-details-marker]:hidden",
-          "group-open:border-action-primary group-open:bg-selected-subtle",
+          "inline-flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-control border border-border-control bg-surface px-3.5 text-label-lg font-semibold text-ink shadow-control transition-colors duration-150 hover:bg-surface-sunken sm:px-4 [&::-webkit-details-marker]:hidden",
+          "group-open:border-ink-muted group-open:bg-surface-sunken",
         )}
       >
         {(() => {
@@ -142,6 +142,7 @@ export function ViewMenu({
       </summary>
       <nav
         aria-label={label}
+        data-pop=""
         className={cn(
           "absolute top-full z-30 mt-2 scroll-mb-28 space-y-3 rounded-card border border-border-hairline bg-surface p-3 shadow-ambient-md",
           placement === "auto"
@@ -150,7 +151,7 @@ export function ViewMenu({
         )}
       >
         <div className="space-y-1">
-          <p id={layoutId} className="px-3 text-body-sm font-semibold text-ink-muted uppercase">
+          <p id={layoutId} className="px-3 text-body-sm font-semibold text-ink-muted">
             Layout
           </p>
           <ul aria-labelledby={layoutId} className="space-y-0.5">
@@ -176,7 +177,7 @@ export function ViewMenu({
         </div>
         {spacing && view === "list" && (
           <div className="space-y-1 border-t border-border-hairline pt-3">
-            <p id={spacingId} className="px-3 text-body-sm font-semibold text-ink-muted uppercase">
+            <p id={spacingId} className="px-3 text-body-sm font-semibold text-ink-muted">
               Row spacing
             </p>
             <ul aria-labelledby={spacingId} className="space-y-0.5">
@@ -246,7 +247,7 @@ function ColumnsForm({
   return (
     <div className="space-y-1 border-t border-border-hairline pt-3" data-testid="column-chooser">
       <fieldset aria-describedby={`${id}-hint`}>
-        <legend id={id} className="px-3 text-body-sm font-semibold text-ink-muted uppercase">
+        <legend id={id} className="px-3 text-body-sm font-semibold text-ink-muted">
           Columns
         </legend>
         <p id={`${id}-hint`} className="px-3 pb-1 text-body-sm text-ink-muted">

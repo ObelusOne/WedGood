@@ -38,7 +38,7 @@ export function PossibleCostsCard({
   );
   return (
     <section aria-labelledby="possible-costs" className="space-y-3">
-      <h2 id="possible-costs" className="font-serif text-headline-sm">
+      <h2 id="possible-costs" className="text-title">
         Possible costs, not in your forecast
       </h2>
       <Card className="space-y-3" data-testid="possible-costs">

@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import { startTransition, useActionState, useRef, useState } from "react";
 import { useToast } from "@/components/ui/toast";
 import { useTrayActionState, useTrayClose, TrayFooter } from "@/components/ui/tray";
@@ -362,7 +363,13 @@ export function MealOptionForm({ workspaceId, eventId }: { workspaceId: string; 
   );
   const errors = state.status === "error" ? state.fieldErrors : {};
   return (
-    <form action={formAction} className="space-y-2" noValidate key={count}>
+    // A short name and its button on one line from tablet width; the field isn't page-wide.
+    <form
+      action={formAction}
+      className="grid gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,22rem)_auto] sm:items-end"
+      noValidate
+      key={count}
+    >
       <Hidden values={{ workspaceId, eventId }} />
       <TextField
         label="Add a meal choice"
@@ -371,12 +378,14 @@ export function MealOptionForm({ workspaceId, eventId }: { workspaceId: string; 
         autoComplete="off"
         error={errors.name}
       />
-      <Feedback state={state} />
-      <TrayFooter>
+      <TrayFooter className="sm:pb-px">
         <Button type="submit" variant="primary" disabled={pending}>
           {pending ? "Adding…" : "Add meal choice"}
         </Button>
       </TrayFooter>
+      <div className="sm:col-span-2">
+        <Feedback state={state} />
+      </div>
     </form>
   );
 }
@@ -392,7 +401,11 @@ export function MealToggle({
     keepOpen: true,
   });
   return (
-    <form action={formAction} className="flex flex-wrap items-center gap-3">
+    // The choice on the left, its one action on the right, as a row of a list.
+    <form
+      action={formAction}
+      className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1"
+    >
       <Hidden
         values={{
           workspaceId,
@@ -401,8 +414,15 @@ export function MealToggle({
           active: String(!option.active),
         }}
       />
-      <span className={option.active ? "" : "text-ink-muted line-through"}>{option.name}</span>
-      <Button type="submit" variant="outline" disabled={pending}>
+      <span
+        className={cn(
+          "min-w-0 flex-1 text-body-md wrap-anywhere",
+          option.active ? "font-semibold" : "text-ink-muted line-through",
+        )}
+      >
+        {option.name}
+      </span>
+      <Button type="submit" variant="outline" size="sm" disabled={pending}>
         {option.active ? "Stop offering" : "Offer again"}
         <span className="sr-only"> {option.name}</span>
       </Button>

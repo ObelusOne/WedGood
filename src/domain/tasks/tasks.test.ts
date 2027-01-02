@@ -14,6 +14,7 @@ import {
   nextSteps,
   pastDateCount,
   progress,
+  progressShares,
   type SummaryTask,
 } from "./summary";
 import { CHECKLIST_TEMPLATE, MAX_OFFSET_DAYS, PHASES } from "./templates";
@@ -331,5 +332,21 @@ describe("groupByMonth (RF-07B)", () => {
   it("is empty with no dated tasks", () => {
     expect(groupByMonth([])).toEqual([]);
     expect(groupByMonth([t("u", null)])).toEqual([]);
+  });
+});
+
+describe("progressShares", () => {
+  it("is null with no tasks", () => {
+    expect(progressShares(0, 0, 0)).toBeNull();
+  });
+
+  it("gives done and looks-done as shares of every task", () => {
+    expect(progressShares(1, 1, 4)).toEqual({ donePercent: 25, looksDonePercent: 25 });
+    expect(progressShares(29, 0, 29)).toEqual({ donePercent: 100, looksDonePercent: 0 });
+  });
+
+  it("never draws past the whole or below nothing", () => {
+    expect(progressShares(3, 5, 4)).toEqual({ donePercent: 75, looksDonePercent: 25 });
+    expect(progressShares(-1, -1, 4)).toEqual({ donePercent: 0, looksDonePercent: 0 });
   });
 });

@@ -1,0 +1,124 @@
+{
+  "file": "content/deposit-receipt.pdf",
+  "checksum": "49165f9a51111a0eafd40f7f8568f871d36e0df55ad9b4c8798e4989aa76e8a8",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "answer",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  },
+  "output": {
+    "documentType": {
+      "value": "receipt",
+      "reason": "A receipt for a payment to the venue."
+    },
+    "currency": "USD",
+    "from": {
+      "name": {
+        "value": "Harbour Hall Example",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Harbour Hall Example"
+        },
+        "basis": "stated"
+      },
+      "website": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "email": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "phone": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "kind": "venue",
+      "category": null,
+      "recordRef": "r1"
+    },
+    "facts": {
+      "seatedCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "standingCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "maxGuests": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "availabilityWords": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "endTime": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "spaces": []
+    },
+    "inclusions": [],
+    "options": [],
+    "pricingFlags": [],
+    "contradictions": [],
+    "contract": null,
+    "receipt": {
+      "amountMinor": {
+        "value": 250000,
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Amount: $2,500.00"
+        },
+        "basis": "stated"
+      },
+      "date": {
+        "value": "2027-02-03",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Date: February 3, 2027"
+        },
+        "basis": "stated"
+      },
+      "method": {
+        "value": "Visa",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Paid by Visa ending 4242"
+        },
+        "basis": "stated"
+      },
+      "last4": {
+        "value": "4242",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Paid by Visa ending 4242"
+        },
+        "basis": "stated"
+      }
+    },
+    "missing": [],
+    "instructionsInFile": false
+  }
+}

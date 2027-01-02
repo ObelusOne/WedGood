@@ -87,7 +87,7 @@ export default function LandingPage() {
       <main id="main" tabIndex={-1}>
         <section className="mx-auto grid max-w-6xl items-center gap-12 px-margin-mobile pt-14 pb-20 md:px-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:pt-24">
           <div className="space-y-6">
-            <p className="text-label-md font-semibold text-ink-muted uppercase">
+            <p className="text-label-md font-semibold text-ink-muted">
               A calm wedding planning workspace
             </p>
             <h1 className="font-serif text-display-mobile text-balance md:text-display-lg">
@@ -152,7 +152,7 @@ export default function LandingPage() {
           <ul className="grid gap-8 md:grid-cols-3">
             {principles.map((principle) => (
               <li key={principle.title} className="space-y-2 border-t border-action-secondary pt-4">
-                <h3 className="text-label-lg font-semibold uppercase">{principle.title}</h3>
+                <h3 className="text-label-lg font-semibold">{principle.title}</h3>
                 <p className="text-body-md text-ink-muted">{principle.body}</p>
               </li>
             ))}

@@ -1,0 +1,197 @@
+{
+  "file": "content/quote-email.txt",
+  "checksum": "956d1824fdfd899c72094fbd147790585baf7ddbec6acd3d93352fdd1242cc00",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "answer",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  },
+  "output": {
+    "documentType": {
+      "value": "quote",
+      "reason": "A florist's prices for the couple's tables, sent by email."
+    },
+    "currency": "USD",
+    "from": {
+      "name": {
+        "value": "Bloom Example Florals",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Jo at Bloom Example Florals"
+        },
+        "basis": "stated"
+      },
+      "website": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "email": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "phone": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "kind": "vendor",
+      "category": "florist",
+      "recordRef": "r3"
+    },
+    "facts": {
+      "seatedCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "standingCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "maxGuests": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "availabilityWords": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "endTime": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "spaces": []
+    },
+    "inclusions": [],
+    "options": [
+      {
+        "title": {
+          "value": "Flowers quote",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Subject: Flowers quote"
+          },
+          "basis": "stated"
+        },
+        "validUntil": {
+          "value": null,
+          "source": null,
+          "basis": "stated"
+        },
+        "eventName": null,
+        "lines": [
+          {
+            "amountMinor": 8500,
+            "quantity": 12,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": "florals",
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Centerpieces",
+            "costMode": "quantity",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "For 12 tables we'd suggest centerpieces at $85 each"
+            }
+          },
+          {
+            "amountMinor": 25000,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": "florals",
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Bridal bouquet",
+            "costMode": "fixed",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "a bridal bouquet at $250"
+            }
+          },
+          {
+            "amountMinor": 1800,
+            "quantity": 8,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": "florals",
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Boutonnieres",
+            "costMode": "quantity",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "eight boutonnieres at $18 each"
+            }
+          },
+          {
+            "amountMinor": 12000,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Delivery and setup",
+            "costMode": "fixed",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Delivery and setup is $120."
+            }
+          }
+        ]
+      }
+    ],
+    "pricingFlags": [],
+    "contradictions": [],
+    "contract": null,
+    "receipt": null,
+    "missing": [
+      "date",
+      "minimum",
+      "tax",
+      "deposit",
+      "cancellation"
+    ],
+    "instructionsInFile": false
+  }
+}

@@ -31,11 +31,11 @@ export function NextUpCard({
   if (!lead) return null;
   return (
     <Card as="section" aria-labelledby="next-up" data-testid="next-up" className="px-4 py-3 sm:p-6">
-      <h2 id="next-up" className="text-body-sm font-semibold text-ink-muted uppercase">
+      <h2 id="next-up" className="text-body-sm font-semibold text-ink-muted">
         Next up
       </h2>
       <div className="mt-1 space-y-2" data-testid="next-up-lead">
-        <p className="font-serif text-headline-sm wrap-anywhere">{lead.title}</p>
+        <p className="text-title wrap-anywhere">{lead.title}</p>
         <p className="text-body-sm text-ink-muted sm:text-body-md">{lead.reason}</p>
         <LeadAction item={lead} base={base} quickSet={quickSet} />
       </div>

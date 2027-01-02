@@ -125,7 +125,7 @@ export default async function HandoffPage({
       />
       {atEvent.length > 0 && (
         <section aria-labelledby="vendors-here" className="space-y-2" data-testid="handoff-vendors">
-          <h2 id="vendors-here" className="font-serif text-headline-sm">
+          <h2 id="vendors-here" className="text-title">
             Vendors at this event
           </h2>
           <ul className="border-t border-border-control">
@@ -167,7 +167,7 @@ export default async function HandoffPage({
             className="space-y-2 border-t border-border-hairline pt-6 print:hidden"
             data-testid="handoff-copy"
           >
-            <h2 id="handoff-copy" className="font-serif text-headline-sm">
+            <h2 id="handoff-copy" className="text-title">
               Dated copies
             </h2>
             <p className="text-body-md text-ink-muted">

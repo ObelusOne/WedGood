@@ -1,0 +1,19 @@
+{
+  "outcome": "succeeded",
+  "type": "quote",
+  "record": "r2",
+  "textLayer": true,
+  "values": {
+    "options.0.lines.0.amountMinor": 420000,
+    "options.0.lines.2.amountMinor": 35000,
+    "options.0.lines.3.amountMinor": 70
+  },
+  "flags": [
+    "conditional"
+  ],
+  "missing": [
+    "date",
+    "tax",
+    "cancellation"
+  ]
+}

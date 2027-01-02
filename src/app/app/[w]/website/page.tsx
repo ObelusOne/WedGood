@@ -142,7 +142,7 @@ export default async function WebsitePage({
     >
       <SiteWorkspace>
         <section aria-labelledby="site-edit" className="space-y-4">
-          <h2 id="site-edit" className="font-serif text-headline-sm">
+          <h2 id="site-edit" className="text-title">
             Write the page
           </h2>
           <SiteEditor
@@ -172,7 +172,7 @@ export default async function WebsitePage({
           <>
             <section aria-labelledby="site-publish" className="space-y-5">
               <div className="space-y-1">
-                <h2 id="site-publish" className="font-serif text-headline-sm">
+                <h2 id="site-publish" className="text-title">
                   {site.published ? "Publication" : "Publish"}
                 </h2>
                 <p className="text-body-md text-ink-muted">
@@ -216,7 +216,7 @@ export default async function WebsitePage({
 
             {site.published && (
               <section aria-labelledby="site-unpublish" className="space-y-3">
-                <h2 id="site-unpublish" className="font-serif text-headline-sm">
+                <h2 id="site-unpublish" className="text-title">
                   Take the website down
                 </h2>
                 <UnpublishForm workspaceId={wid} version={version} />

@@ -42,11 +42,18 @@ export function MoreDetails({
   label = "Add more details",
   defaultOpen = false,
   className,
+  summary,
 }: {
   children: ReactNode;
   label?: string;
   defaultOpen?: boolean;
   className?: string;
+  /**
+   * Says what the fields hold, in place of "Filled in: …", for fields that always have a value
+   * (selects with a default), where naming the filled fields would say nothing. An empty string
+   * shows no second line.
+   */
+  summary?: string;
 }) {
   const body = useRef<HTMLDivElement>(null);
   const [filled, setFilled] = useState<string[]>([]);
@@ -74,11 +81,20 @@ export function MoreDetails({
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-card px-4 py-2 hover:bg-surface-sunken [&::-webkit-details-marker]:hidden">
         <span className="min-w-0">
           <span className="block text-label-lg font-semibold text-action-emphasis">{label}</span>
-          {filled.length > 0 && (
-            <span className="block truncate text-body-sm text-ink-muted" data-testid="more-summary">
-              Filled in: {filled.join(", ")}
-            </span>
-          )}
+          {summary !== undefined
+            ? summary !== "" && (
+                <span className="block text-body-sm text-ink-muted" data-testid="more-summary">
+                  {summary}
+                </span>
+              )
+            : filled.length > 0 && (
+                <span
+                  className="block truncate text-body-sm text-ink-muted"
+                  data-testid="more-summary"
+                >
+                  Filled in: {filled.join(", ")}
+                </span>
+              )}
         </span>
         <ChevronDown
           aria-hidden="true"

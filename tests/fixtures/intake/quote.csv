@@ -1,0 +1,4 @@
+﻿Item,Amount,,Note
+Venue hire,9500,,"Saturday, 10 hours"
+Service charge,22%,,
+Total,=SUM(B2:B3),,Formula kept as text

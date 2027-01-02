@@ -241,7 +241,7 @@ function FormSection({ title, children }: { title: string; children: ReactNode }
   const id = useId();
   return (
     <section aria-labelledby={id} className="space-y-4">
-      <h2 id={id} className="font-serif text-headline-sm">
+      <h2 id={id} className="text-title">
         {title}
       </h2>
       <fieldset className="mx-0 min-w-0 space-y-4 border-0 p-0">

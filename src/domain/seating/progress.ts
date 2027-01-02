@@ -36,3 +36,29 @@ export function seatingProgress(input: {
     return { tone: "pending", label: `${totals.unassignedAccepted} to seat`, summary };
   return { tone: "info", label: "Ready", summary };
 }
+
+export type SeatPart = "confirmed" | "tentative" | "declined" | "open";
+
+/**
+ * Every chair at the chart's tables as one bar (ADR-080 amendment, 2026-12-30): confirmed guests,
+ * tentative ones (seated, no answer yet), declined guests still holding a chair (ADR-070) and open
+ * seats, counted apart. Only confirmed counts as seated. The scale is the tables' capacity, or the
+ * chairs in use if a table is somehow past it, so nothing is hidden. Null with no tables.
+ */
+export function seatShares(
+  totals: Pick<
+    SeatingPlan["totals"],
+    "confirmedSeated" | "tentativeSeated" | "declinedSeated" | "openSeats" | "capacity"
+  >,
+  tableCount: number,
+): { parts: { key: SeatPart; count: number }[]; scale: number } | null {
+  if (tableCount === 0) return null;
+  const parts: { key: SeatPart; count: number }[] = [
+    { key: "confirmed", count: totals.confirmedSeated },
+    { key: "tentative", count: totals.tentativeSeated },
+    { key: "declined", count: totals.declinedSeated },
+    { key: "open", count: totals.openSeats },
+  ];
+  const used = parts.reduce((n, p) => n + p.count, 0);
+  return { parts, scale: Math.max(totals.capacity, used) };
+}

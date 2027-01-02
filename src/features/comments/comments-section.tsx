@@ -39,7 +39,7 @@ export async function CommentsSection({
   const comments = await loadComments(workspaceId, kind, subjectId);
   return (
     <section aria-labelledby="comments-heading" className="space-y-4">
-      <h2 id="comments-heading" className="font-serif text-headline-sm">
+      <h2 id="comments-heading" className="text-title">
         {title}
       </h2>
       {comments.length === 0 ? (

@@ -331,7 +331,7 @@ export function BulkLinksFlow({
               "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-label-lg font-semibold transition-colors",
               filter === f
                 ? "border-selected bg-selected text-on-selected"
-                : "border-border-control bg-surface text-ink hover:border-action-primary",
+                : "border-border-control bg-surface text-ink hover:bg-surface-sunken",
             )}
           >
             {BULK_FILTER_LABEL[f]}

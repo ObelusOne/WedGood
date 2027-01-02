@@ -82,7 +82,7 @@ export async function RelatedTasks({
         )}
       >
         {showHeading && (
-          <Heading id={headingId} className="font-serif text-headline-sm">
+          <Heading id={headingId} className="text-title">
             To-dos{" "}
             {open.length > 0 && (
               <span className="text-body-md text-ink-muted">({open.length} open)</span>

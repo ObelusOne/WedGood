@@ -170,7 +170,7 @@ export function SelectCheckbox({
         checked={ids.includes(id)}
         onChange={(event) => toggle(id, event.currentTarget.checked)}
         aria-label={variant === "overlay" ? undefined : `Select ${name}`}
-        className="size-5 cursor-pointer accent-action-secondary"
+        className="size-6 cursor-pointer accent-action-secondary sm:size-5"
       />
       {variant === "overlay" && (
         <span>
@@ -210,7 +210,7 @@ export function SelectAllCheckbox({
         type="checkbox"
         checked={all}
         onChange={() => setMany(shownIds, !all)}
-        className="size-5 cursor-pointer accent-action-secondary"
+        className="size-6 cursor-pointer accent-action-secondary sm:size-5"
         data-testid="select-all"
       />
       <span className={compact ? "sr-only" : undefined}>
@@ -321,7 +321,7 @@ export function SelectionBarFrame({
           aria-label={label}
           data-testid="selection-bar"
           data-sticky-bar
-          className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 rounded-card border border-border-hairline bg-surface p-3 shadow-ambient-sm sm:p-4 lg:bottom-4"
+          className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 rounded-card border border-border-hairline bg-surface p-3 shadow-ambient-md sm:p-4 lg:bottom-4"
         >
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 sm:flex sm:flex-wrap sm:gap-x-4">
             <div className="min-w-0 sm:flex-1 sm:basis-52">

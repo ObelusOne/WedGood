@@ -392,13 +392,13 @@ export function TrayButton({
           if (event.target === event.currentTarget) requestClose();
         }}
         className={cn(
-          "fixed m-0 max-h-[calc(90dvh-var(--keyboard-inset,0px))] w-full max-w-none scroll-pb-36 overflow-y-auto border border-border-hairline bg-surface p-0 text-ink shadow-ambient-sm backdrop:bg-scrim",
+          "fixed m-0 max-h-[calc(90dvh-var(--keyboard-inset,0px))] w-full max-w-none scroll-pb-36 overflow-y-auto border border-border-hairline bg-surface p-0 text-ink shadow-ambient-lg backdrop:bg-scrim",
           // scroll-pb: a field scrolled into view (focus, error focus) stops clear of a sticky TrayFooter.
           // Phones: a bottom sheet.
-          "inset-x-0 top-auto bottom-[var(--keyboard-inset,0px)] translate-y-full rounded-t-card",
-          "transition-transform duration-200 ease-out data-[state=open]:translate-y-0",
+          "inset-x-0 top-auto bottom-[var(--keyboard-inset,0px)] translate-y-full rounded-t-sheet",
+          "transition-transform duration-200 ease-standard data-[state=open]:translate-y-0",
           // Larger screens: a tray sliding in from the right.
-          "sm:top-0 sm:bottom-auto sm:right-0 sm:left-auto sm:max-h-none sm:h-[calc(100dvh-var(--keyboard-inset,0px))] sm:w-[30rem] sm:translate-y-0 sm:translate-x-full sm:rounded-t-none sm:rounded-l-card sm:data-[state=open]:translate-x-0",
+          "sm:top-0 sm:bottom-auto sm:right-0 sm:left-auto sm:max-h-none sm:h-[calc(100dvh-var(--keyboard-inset,0px))] sm:w-[30rem] sm:translate-y-0 sm:translate-x-full sm:rounded-t-none sm:rounded-l-sheet sm:data-[state=open]:translate-x-0",
         )}
       >
         {mounted && (
@@ -409,7 +409,7 @@ export function TrayButton({
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
-                  <h2 id={titleId} className="font-serif text-headline-sm">
+                  <h2 id={titleId} className="text-title">
                     {title}
                   </h2>
                   {description && <p className="text-body-md text-ink-muted">{description}</p>}

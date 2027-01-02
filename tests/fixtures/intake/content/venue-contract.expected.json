@@ -1,0 +1,18 @@
+{
+  "outcome": "succeeded",
+  "type": "contract",
+  "record": "r1",
+  "textLayer": true,
+  "values": {
+    "contract.totalMinor": 1200000,
+    "contract.depositMinor": 300000,
+    "contract.installments.0.amountMinor": 400000,
+    "contract.installments.0.dueDate": "2027-03-01",
+    "contract.installments.1.amountMinor": 450000,
+    "contract.signatureSeen": true
+  },
+  "nulls": [
+    "contract.installments.1.dueDate",
+    "receipt"
+  ]
+}

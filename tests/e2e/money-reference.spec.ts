@@ -240,6 +240,10 @@ test("Money leads with the next confirmed payment; Money, Budget and Bookings ag
     ]);
     await noOverflow(page);
     await axe(page);
+    await page.screenshot({
+      path: `test-results/screenshots/money-overview-${width}.png`,
+      fullPage: true,
+    });
   }
 
   // Forecast: booked $13,000 + dinner $9,500 (officiant unknown) + 10% reserve = at least $24,750.
@@ -251,6 +255,31 @@ test("Money leads with the next confirmed payment; Money, Budget and Bookings ag
   await expect(page.getByTestId("money-unknowns")).toContainText(
     "1 cost has no amount yet, so the forecast is a lower bound.",
   );
+
+  // The same figures as pictures (ADR-080 amendment): $13,000 signed, at least $9,500 not booked
+  // yet and the $2,250 reserve add up to the forecast, and a line marks the target. Paid and still
+  // to pay match the figures; the categories run largest first, the officiant's never $0.
+  const bar = page.getByTestId("forecast-bar");
+  await expect(
+    bar.getByRole("list", { name: "Parts of the forecast" }).getByRole("listitem"),
+  ).toHaveText([
+    /Signed bookings\s*:?\s*\$13,000/,
+    /Not booked yet\s*:?\s*At least \$9,500/,
+    /Reserve\s*:?\s*\$2,250/,
+  ]);
+  await expect(bar.locator("[data-part]")).toHaveCount(3);
+  await expect(bar.getByTestId("forecast-bar-target")).toBeAttached();
+  await expect(bar).toContainText("The line marks your $50,000 target.");
+  const paying = page.getByTestId("payment-bar");
+  await expect(paying).toContainText(/Paid\s*:?\s*\$1,000/);
+  await expect(paying).toContainText(/Still to pay\s*:?\s*\$12,000/);
+  await expect(page.getByTestId("money-category")).toHaveText([
+    /^Venue\s*:?\s*\$10,000/,
+    /^Catering\s*:?\s*\$9,500/,
+    /^Flowers\s*:?\s*\$3,000/,
+    /^Ceremony\s*:?\s*Not known yet/,
+  ]);
+
   await page.getByRole("link", { name: "See the costs" }).click();
   await expect(page).toHaveURL(new RegExp(`/app/${f.w}/plan/budget#cats$`));
 

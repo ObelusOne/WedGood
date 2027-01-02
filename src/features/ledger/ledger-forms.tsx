@@ -1,7 +1,7 @@
 "use client";
 
 import { RichNoteField } from "@/components/ui/rich-note-field";
-import { useActionState, useState } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 import { useTrayActionState, useTrayComplete, TrayFooter } from "@/components/ui/tray";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
@@ -61,6 +61,8 @@ export function PaymentForm({
   idPrefix,
   defaultKind = "charge",
   impact,
+  defaults,
+  lead,
 }: {
   workspaceId: string;
   commitmentId?: string;
@@ -74,6 +76,13 @@ export function PaymentForm({
   defaultKind?: "charge" | "refund";
   /** The booking's figures, to review what this payment or refund changes before it is recorded. */
   impact?: PaymentTarget | undefined;
+  /**
+   * Values a receipt filled in (INTAKE-7), for the first payment only: once one is recorded the
+   * form starts empty, so the same receipt isn't offered twice.
+   */
+  defaults?: Record<string, string> | undefined;
+  /** Shown first: where the filled values came from. */
+  lead?: ReactNode;
 }) {
   const [keyBase] = useState(() => crypto.randomUUID());
   const complete = useTrayComplete();
@@ -87,7 +96,8 @@ export function PaymentForm({
   );
   const echoed = state.status === "error" ? state.values : undefined;
   const errors = state.status === "error" ? state.fieldErrors : {};
-  const v = (k: string, d = "") => echoed?.[k] ?? d;
+  const filled = created === 0 ? (defaults ?? {}) : {};
+  const v = (k: string, d = "") => echoed?.[k] ?? filled[k] ?? d;
   // What has been typed, for the review. Reset with the form after each save.
   const [typed, setDraft] = useState<{ run: number; kind: string; amount: string } | null>(null);
   const draft = typed?.run === created ? typed : null;
@@ -115,6 +125,7 @@ export function PaymentForm({
         });
       }}
     >
+      {created === 0 && lead}
       <Hidden values={{ workspaceId }} />
       {commitmentId && <input type="hidden" name="commitmentId" value={commitmentId} />}
       <input type="hidden" name="idempotencyKey" value={`${keyBase}-${created}`} />

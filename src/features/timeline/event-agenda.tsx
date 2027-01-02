@@ -8,6 +8,8 @@ import { ButtonLink } from "@/components/ui/button";
 import { CollectionEmpty } from "@/components/ui/collection-empty";
 import { TrayButton } from "@/components/ui/tray";
 import { cn } from "@/lib/cn";
+import { DayStrip } from "@/features/timeline/day-strip";
+import { durationLabel } from "@/domain/timeline/digest";
 import { findResourceConflicts, itemToFormValues } from "@/domain/timeline/timeline";
 import { agendaPosition } from "@/domain/timeline/now";
 import { groupAgendaByDay } from "@/domain/timeline/master";
@@ -166,7 +168,7 @@ export async function EventAgenda({
   const adder: ReactNode = canEdit && (
     <section aria-labelledby="add-heading" className="space-y-2" data-testid="agenda-add">
       <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <h2 id="add-heading" className="font-serif text-headline-sm">
+        <h2 id="add-heading" className="text-title">
           Add to the agenda
         </h2>
         <TrayButton
@@ -215,9 +217,11 @@ export async function EventAgenda({
 
       {days.map((day) => (
         <section key={day.key} aria-labelledby={`day-${day.key}`} className="space-y-3">
-          <h2 id={`day-${day.key}`} className="font-serif text-headline-sm">
+          <h2 id={`day-${day.key}`} className="text-title">
             {day.label}
           </h2>
+          {/* The day's shape at a glance: when things happen, how long, what overlaps. */}
+          <DayStrip items={day.items} timeZone={tz} />
           <ol className="space-y-0" data-testid="agenda-timeline">
             {day.items.map((item, index) => {
               const clashes = conflictFor(item.id);
@@ -248,6 +252,11 @@ export async function EventAgenda({
                     {item.endsAt && (
                       <span className="block text-body-sm text-ink-muted">
                         to {endLabel(item.startsAt, item.endsAt, item.timezone)}
+                      </span>
+                    )}
+                    {durationLabel(item.startsAt, item.endsAt) && (
+                      <span className="block text-body-sm text-ink-muted">
+                        {durationLabel(item.startsAt, item.endsAt)}
                       </span>
                     )}
                   </p>
@@ -321,11 +330,21 @@ export async function EventAgenda({
                           <dd>{item.location}</dd>
                         </div>
                       )}
-                      {who.length > 0 && (
+                      {who.length > 0 ? (
                         <div>
                           <dt className="inline">In charge: </dt>
                           <dd className="inline text-ink">{who.join(" · ")}</dd>
                         </div>
+                      ) : (
+                        !cancelled && (
+                          // The same rule as the Wedding day index: a member, a vendor or a name.
+                          <div data-testid="agenda-unassigned">
+                            <dt className="sr-only">In charge</dt>
+                            <dd className="font-semibold text-status-pending-fg">
+                              Nobody in charge yet
+                            </dd>
+                          </div>
+                        )
                       )}
                       {item.contact && (
                         <div>
@@ -382,7 +401,7 @@ export async function EventAgenda({
   return (
     <div className="max-w-3xl space-y-6">
       <header className="space-y-2">
-        <h2 className="font-serif text-headline-sm">Agenda</h2>
+        <h2 className="text-title">Agenda</h2>
         <NowStrip items={items} timeZone={tz} now={now} />
         {toolLinks}
         {zoneLine}

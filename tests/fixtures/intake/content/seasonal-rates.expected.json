@@ -1,0 +1,12 @@
+{
+  "outcome": "succeeded",
+  "type": "package_menu",
+  "textLayer": true,
+  "values": {
+    "options.length": 6,
+    "options.1.lines.0.amountMinor": 900000
+  },
+  "flags": [
+    "seasonal_table"
+  ]
+}

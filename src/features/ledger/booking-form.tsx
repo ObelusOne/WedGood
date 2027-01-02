@@ -133,7 +133,7 @@ const SECTIONS = [
 
 function SectionLegend({ n, title, id }: { n: number; title: string; id: string }) {
   return (
-    <legend id={id} className="flex scroll-mt-20 items-center gap-3 font-serif text-headline-sm">
+    <legend id={id} className="flex scroll-mt-20 items-center gap-3 text-title">
       <span
         aria-hidden="true"
         className="grid size-7 shrink-0 place-items-center rounded-full bg-action-secondary font-sans text-label-md font-semibold text-on-action-secondary"
@@ -283,7 +283,14 @@ export function BookingForm({
     });
     setTyped(next);
   };
-  const get: Get = (k) => (typed ? (typed[k] ?? "") : v(k));
+  // Before the first keystroke the new cost's fields show their offered defaults; read them so.
+  const shownDefault = (k: string) =>
+    k === "newCostName"
+      ? v(k) || (newCost?.defaultName ?? "")
+      : k === "newCostCategory"
+        ? v(k) || (newCost?.defaultCategory ?? "")
+        : v(k);
+  const get: Get = (k) => (typed ? (typed[k] ?? "") : shownDefault(k));
 
   const money = (n: number) => formatMinor(n, currency);
   const amending = reviewOffer?.current !== undefined;
@@ -659,20 +666,20 @@ export function BookingForm({
       <form action={formAction} onInput={onInput} className="space-y-8" noValidate>
         {hiddenInputs}
         <fieldset className="space-y-4">
-          <legend className="font-serif text-headline-sm">The agreement</legend>
+          <legend className="text-title">The agreement</legend>
           {agreementFields}
         </fieldset>
         <fieldset className="space-y-4">
-          <legend className="font-serif text-headline-sm">Your budget</legend>
+          <legend className="text-title">Your budget</legend>
           {budgetFields}
         </fieldset>
         <fieldset className="space-y-4">
-          <legend className="font-serif text-headline-sm">Payment schedule</legend>
+          <legend className="text-title">Payment schedule</legend>
           {scheduleFields}
         </fieldset>
         {depositFields && (
           <fieldset className="space-y-4">
-            <legend className="font-serif text-headline-sm">Paid anything already?</legend>
+            <legend className="text-title">Paid anything already?</legend>
             {depositFields}
           </fieldset>
         )}
@@ -752,10 +759,7 @@ export function BookingForm({
             )}
           </fieldset>
           <section aria-labelledby={anchor("review")} className="space-y-4">
-            <h2
-              id={anchor("review")}
-              className="flex scroll-mt-20 items-center gap-3 font-serif text-headline-sm"
-            >
+            <h2 id={anchor("review")} className="flex scroll-mt-20 items-center gap-3 text-title">
               <span
                 aria-hidden="true"
                 className="grid size-7 shrink-0 place-items-center rounded-full bg-action-secondary font-sans text-label-md font-semibold text-on-action-secondary"
@@ -794,7 +798,7 @@ export function BookingForm({
         className="sticky top-6 hidden space-y-3 rounded-card border border-border-hairline bg-surface p-4 lg:block"
         data-testid="booking-summary"
       >
-        <h2 className="font-serif text-headline-sm">Summary</h2>
+        <h2 className="text-title">Summary</h2>
         <p
           className={cn(
             "text-label-lg font-semibold",

@@ -232,7 +232,8 @@ test("the couple sees what needs attention, each event's figures and the list by
 
   await page.goto(`/app/${f.w}/guests/overview`);
   await card(page, "Reception").getByTestId("figure-with-link").click();
-  await expect(page).toHaveURL(`/app/${f.w}/plan/events/${f.reception}/guests`);
+  // The way back leads to the Dashboard (ADR-080).
+  await expect(page).toHaveURL(`/app/${f.w}/plan/events/${f.reception}/guests?back=dashboard`);
 });
 
 test("other members see no numbers until totals are shared, then counts with no links", async ({
@@ -300,6 +301,17 @@ test("a new wedding gets one next step: events first, then guests", async ({ pag
   await expect(noGuests).toContainText("No guests yet");
   await noGuests.getByRole("link", { name: "Start your guest list" }).click();
   await expect(page).toHaveURL(`/app/${w}/guests`);
+
+  // Guests but no priorities: a prompt, not a chart of zeros or a headcount that only says
+  // "Not set".
+  await rpc(owner.client.rpc("create_guest", { p_wedding: w, p_guest: { name: "Dash Guest A" } }));
+  await page.goto(`/app/${w}/guests/overview`);
+  const prompt = page.getByTestId("dashboard-no-priority");
+  await expect(prompt).toContainText("No priorities set yet");
+  await expect(page.getByTestId("dashboard-priority")).toHaveCount(0);
+  await expect(page.getByTestId("tier-summary")).toHaveCount(0);
+  await prompt.getByRole("link", { name: "Set priorities" }).click();
+  await expect(page).toHaveURL(`/app/${w}/guests`);
 });
 
 test("the dashboard reflows at 320 and 390, and passes axe at every width", async ({ page }) => {
@@ -341,14 +353,12 @@ test("charts: totals, replies as a bar against the room, answers over time, meal
   await expect(tiles.getByTestId("tile-dietary")).toHaveText("Dietary needs noted: 0");
   await expect(tiles.getByTestId("tile-households").getByRole("link")).toHaveCount(0);
 
-  // Replies as one bar per event: every part also printed as a figure, the room marked.
+  // Replies as one bar per event: every part also printed as a figure beside its swatch, in the
+  // bar's order (the figures are the key), the room marked.
   const reception = card(page, "Reception");
-  await expect(page.getByTestId("reply-legend").getByRole("listitem")).toHaveText([
-    "Attending",
-    "Waiting",
-    "Declined",
-    "No link yet",
-  ]);
+  await expect(
+    reception.getByRole("list", { name: "Reception replies" }).getByRole("listitem"),
+  ).toHaveText([/^Attending/, /^Waiting/, /^Declined/, /^No link yet/]);
   await expect(reception.getByTestId("figure-no-link")).toHaveText("No link yet: 1");
   const bar = reception.getByTestId("reply-bar");
   await expect(bar).toHaveAttribute("data-total", "4");

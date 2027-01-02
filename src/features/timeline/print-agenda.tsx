@@ -66,7 +66,7 @@ export function PrintAgenda({
                     </p>
                     <div className="min-w-0 space-y-0.5 [overflow-wrap:anywhere]">
                       {showEvent && item.eventName && (
-                        <p className="text-label-md tracking-wide text-ink-muted uppercase print:text-ink">
+                        <p className="text-label-md text-ink-muted print:text-ink">
                           {item.eventName}
                         </p>
                       )}

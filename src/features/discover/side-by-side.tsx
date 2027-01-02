@@ -45,6 +45,7 @@ import type { NeedCell, NeedEstimate } from "@/domain/inclusions/compare";
 import type { NeedPrice } from "@/domain/inclusions/inclusions";
 import { needLabel } from "@/domain/inclusions/needs";
 import { loadNeedsComparison } from "@/server/inclusions/comparison";
+import { loadGoodToKnowFor } from "@/server/inclusions/queries";
 import { DifferencesScope } from "./differences-toggle";
 import { displayLocation, priceLabel } from "./format";
 
@@ -162,12 +163,18 @@ export async function SideBySide({
   };
 
   // ---- What's included (VEN-2): each need, and what a gap would cost from the couple's estimates.
-  const needs = await loadNeedsComparison(
-    access.wedding.id,
-    picks.map((c) => ({ key: c.id, candidate: c })),
-    candidates,
-    target,
-  );
+  const [needs, goodToKnow] = await Promise.all([
+    loadNeedsComparison(
+      access.wedding.id,
+      picks.map((c) => ({ key: c.id, candidate: c })),
+      candidates,
+      target,
+    ),
+    loadGoodToKnowFor(
+      access.wedding.id,
+      picks.map((c) => c.id),
+    ),
+  ]);
   const money = (amount: number) => formatMinor(amount, currency);
   const priceNote = (price: NeedPrice | null) =>
     !price || price.state === "unknown"
@@ -252,6 +259,31 @@ export async function SideBySide({
         },
       ]
     : [];
+
+  // Good to know (ADR-082 amendment): each one's rules and limits, beside what it includes.
+  const anyGoodToKnow = picks.some((c) => (goodToKnow.get(c.id) ?? []).length > 0);
+  const goodToKnowRow: Row | null = anyGoodToKnow
+    ? {
+        key: "good-to-know",
+        label: "Good to know",
+        hint: "Rules and limits, such as a curfew.",
+        cells: picks.map((c): Cell => {
+          const lines = goodToKnow.get(c.id) ?? [];
+          if (lines.length === 0) return muted("Nothing noted");
+          return {
+            node: (
+              <ul className="list-disc space-y-0.5 pl-4">
+                {lines.map((l) => (
+                  <li key={l}>{l}</li>
+                ))}
+              </ul>
+            ),
+            text: lines.join("; "),
+          };
+        }),
+      }
+    : null;
+  const includedSection = [...includedRows, ...(goodToKnowRow ? [goodToKnowRow] : [])];
 
   // ---- Rows ---------------------------------------------------------------------------------
   const cost = lowestPrice(picks, currency);
@@ -615,9 +647,7 @@ export async function SideBySide({
         return {
           node: (
             <>
-              <span className="font-serif text-headline-sm tabular-nums">
-                {formatTenths(score.tenths)}
-              </span>
+              <span className="text-title tabular-nums">{formatTenths(score.tenths)}</span>
               <span className="text-ink-muted"> / 5</span>
               <span className="block text-body-sm text-ink-muted">
                 {!score.complete
@@ -668,8 +698,8 @@ export async function SideBySide({
   const sections: Section[] = [
     { key: "overview", title: "At a glance", rows: overview },
     { key: "cost", title: "Cost", rows: [priceRow, pricingNotes] },
-    ...(includedRows.length > 0
-      ? [{ key: "included", title: "What's included", rows: includedRows }]
+    ...(includedSection.length > 0
+      ? [{ key: "included", title: "What's included", rows: includedSection }]
       : []),
     ...(kind === "venue" ? [{ key: "capacity", title: "Capacity", rows: capacity }] : []),
     { key: "fit", title: "Fit", rows: [fitRow] },
@@ -712,7 +742,7 @@ export async function SideBySide({
       <div className="min-w-0">
         <Link
           href={`${base}/discover/${c.id}`}
-          className="font-serif text-headline-sm leading-tight wrap-anywhere text-ink decoration-action-emphasis underline-offset-4 hover:underline"
+          className="text-title leading-tight wrap-anywhere text-ink decoration-action-emphasis underline-offset-4 hover:underline"
         >
           {c.name}
         </Link>
@@ -804,7 +834,7 @@ export async function SideBySide({
                   <th
                     scope="colgroup"
                     colSpan={cols + 1}
-                    className="pt-6 pb-2 text-left font-serif text-headline-sm font-normal text-ink"
+                    className="pt-6 pb-2 text-left text-title text-ink"
                   >
                     {section.title}
                   </th>
@@ -857,7 +887,7 @@ export async function SideBySide({
                 <div className="min-w-0 flex-1">
                   <Link
                     href={`${base}/discover/${c.id}`}
-                    className="font-serif text-headline-sm leading-tight wrap-anywhere text-ink decoration-action-emphasis underline-offset-4 hover:underline"
+                    className="text-title leading-tight wrap-anywhere text-ink decoration-action-emphasis underline-offset-4 hover:underline"
                   >
                     {c.name}
                   </Link>
@@ -884,7 +914,7 @@ export async function SideBySide({
                 aria-label={section.title}
                 className={cn(allSameSection && "group-data-[differences=only]/differences:hidden")}
               >
-                <h2 className="pt-5 pb-1 font-serif text-headline-sm">{section.title}</h2>
+                <h2 className="pt-5 pb-1 text-title">{section.title}</h2>
                 {section.rows.map((row) => (
                   <div
                     key={row.key}

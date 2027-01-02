@@ -86,7 +86,7 @@ export default async function MembersPage({
     >
       <section aria-labelledby="members-heading" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="members-heading" className="font-serif text-headline-sm">
+          <h2 id="members-heading" className="text-title">
             Members ({members.length})
           </h2>
           <div className="relative">
@@ -175,7 +175,7 @@ export default async function MembersPage({
                 view={view}
                 label="Members"
                 titleLabel="Person"
-                titleStyle="sans"
+                titleStyle="body"
                 headingLevel={3}
                 testId="members-collection"
                 sorting={{ path: `/app/${workspaceId}/settings/members`, query }}
@@ -266,7 +266,7 @@ export default async function MembersPage({
       </details>
 
       <section aria-labelledby="totals-heading" className="space-y-3">
-        <h2 id="totals-heading" className="font-serif text-headline-sm">
+        <h2 id="totals-heading" className="text-title">
           Guest totals
         </h2>
         <div className="space-y-3" data-testid="share-totals">
@@ -290,14 +290,14 @@ export default async function MembersPage({
       {canManage ? (
         <>
           <section aria-labelledby="invite-heading" className="space-y-3">
-            <h2 id="invite-heading" className="font-serif text-headline-sm">
+            <h2 id="invite-heading" className="text-title">
               Invite someone
             </h2>
             <InviteForm workspaceId={workspaceId} roles={roles} />
           </section>
 
           <section aria-labelledby="pending-heading" className="space-y-3">
-            <h2 id="pending-heading" className="font-serif text-headline-sm">
+            <h2 id="pending-heading" className="text-title">
               Waiting invitations ({pending.length})
             </h2>
             {pending.length === 0 ? (

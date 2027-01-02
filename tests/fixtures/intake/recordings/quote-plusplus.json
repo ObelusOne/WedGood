@@ -1,0 +1,204 @@
+{
+  "file": "content/quote-plusplus.pdf",
+  "checksum": "bf7583823759e2c11e2c63ddae3e5e5d361d614ac650dc9b922adc36b64cac87",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "answer",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  },
+  "output": {
+    "documentType": {
+      "value": "quote",
+      "reason": "A venue's quote for one date with per-guest dinner, fee, service and tax."
+    },
+    "currency": "USD",
+    "from": {
+      "name": {
+        "value": "Cedar Lodge Example",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Cedar Lodge Example"
+        },
+        "basis": "stated"
+      },
+      "website": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "email": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "phone": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "kind": "venue",
+      "category": null,
+      "recordRef": null
+    },
+    "facts": {
+      "seatedCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "standingCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "maxGuests": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "availabilityWords": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "endTime": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "spaces": []
+    },
+    "inclusions": [],
+    "options": [
+      {
+        "title": {
+          "value": "Quote for Saturday, September 11, 2027",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Quote for Saturday, September 11, 2027"
+          },
+          "basis": "stated"
+        },
+        "validUntil": {
+          "value": "2027-03-01",
+          "source": {
+            "part": 1,
+            "cell": null,
+            "quote": "Quote valid until March 1, 2027."
+          },
+          "basis": "stated"
+        },
+        "eventName": null,
+        "lines": [
+          {
+            "amountMinor": 14500,
+            "quantity": null,
+            "minQty": 120,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": "food",
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Dinner",
+            "costMode": "per_guest",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Dinner: $145++ per guest, minimum 120 guests."
+            }
+          },
+          {
+            "amountMinor": 400000,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": null,
+            "percentOf": null,
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Venue fee",
+            "costMode": "fixed",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Venue fee: $4,000."
+            }
+          },
+          {
+            "amountMinor": null,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": 2200,
+            "percentOf": "food_and_drink",
+            "baseLines": [],
+            "includedIn": null,
+            "required": true,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Service charge",
+            "costMode": "percent",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Service charge: 22% on food and beverage."
+            }
+          },
+          {
+            "amountMinor": null,
+            "quantity": null,
+            "minQty": null,
+            "rateBp": 800,
+            "percentOf": "lines",
+            "baseLines": [
+              0,
+              2
+            ],
+            "includedIn": null,
+            "required": true,
+            "need": null,
+            "minQtySource": null,
+            "quantitySource": null,
+            "basis": "stated",
+            "description": "Sales tax",
+            "costMode": "percent",
+            "source": {
+              "part": 1,
+              "cell": null,
+              "quote": "Sales tax: 8% on food, beverage and service charge."
+            }
+          }
+        ]
+      }
+    ],
+    "pricingFlags": [],
+    "contradictions": [],
+    "contract": null,
+    "receipt": null,
+    "missing": [
+      "date",
+      "capacity",
+      "overtime",
+      "deposit",
+      "cancellation"
+    ],
+    "instructionsInFile": false
+  }
+}

@@ -58,7 +58,7 @@ export default async function DisplaySettingsPage({
 
       <section aria-labelledby="appearance-heading" className="space-y-4">
         <div className="space-y-1">
-          <h2 id="appearance-heading" className="font-serif text-headline-sm">
+          <h2 id="appearance-heading" className="text-title">
             Appearance
           </h2>
           <p className="text-body-md text-ink-muted">
@@ -70,7 +70,7 @@ export default async function DisplaySettingsPage({
       </section>
 
       <section aria-labelledby="celebrations-heading" className="space-y-4">
-        <h2 id="celebrations-heading" className="font-serif text-headline-sm">
+        <h2 id="celebrations-heading" className="text-title">
           Celebrations
         </h2>
         <CelebrationsChoice />
@@ -78,7 +78,7 @@ export default async function DisplaySettingsPage({
 
       <section aria-labelledby="default-view-heading" className="space-y-4">
         <div className="space-y-1">
-          <h2 id="default-view-heading" className="font-serif text-headline-sm">
+          <h2 id="default-view-heading" className="text-title">
             Default view
           </h2>
           <p className="text-body-md text-ink-muted">

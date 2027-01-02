@@ -21,6 +21,8 @@ function entry(member: Access) {
     open: Object.fromEntries(sections.map(({ key, segment }) => [key, segment])),
     plan: (items.plan ?? []).map(({ label }) => label),
     guests: (items.guests ?? []).map(({ label }) => label),
+    vendors: (items.vendors ?? []).map(({ label }) => label),
+    money: (items.money ?? []).map(({ label }) => label),
   };
 }
 
@@ -40,23 +42,27 @@ describe("section entry points by role and feature (RD-02A)", () => {
       share: "share",
       settings: "settings",
     });
-    expect(owner.plan).toEqual(["Checklist", "Events", "Wedding day", "Mood boards", "Lodging"]);
+    // ADR-080: Mood boards in Vendors, Lodging in Guests, Meals before Seating, Money's overview.
+    expect(owner.plan).toEqual(["Checklist", "Events", "Wedding day"]);
     expect(owner.guests).toEqual([
       "Dashboard",
       "Guest list",
       // Guest emails are part of Invitations & replies (GC-4), whatever the switch.
       "Invitations & replies",
       "Guest website",
-      "Seating",
       "Meals",
+      "Seating",
+      "Lodging",
     ]);
+    expect(owner.vendors).toEqual(["My team", "Venues", "Vendors", "Compare", "Mood boards"]);
+    expect(owner.money).toEqual(["Overview", "Budget", "Bookings & payments"]);
   });
 
   it("leaves disabled features out without moving the entry points", () => {
     vi.stubEnv("GUEST_LODGING", "off");
     vi.stubEnv("GUEST_EMAIL", "");
     const owner = entry(access("owner"));
-    expect(owner.plan).not.toContain("Lodging");
+    expect(owner.guests).not.toContain("Lodging");
     expect(owner.guests).toContain("Invitations & replies");
     expect([owner.open.plan, owner.open.guests]).toEqual(["plan", "guests/overview"]);
   });
@@ -70,7 +76,8 @@ describe("section entry points by role and feature (RD-02A)", () => {
       // The Dashboard shows them counts only.
       expect(seen.guests).toEqual(["Dashboard", "Meals"]);
       expect(seen.open.guests).toBe("guests/overview");
-      expect(seen.plan).toEqual(["Checklist", "Events", "Wedding day", "Mood boards"]);
+      expect(seen.plan).toEqual(["Checklist", "Events", "Wedding day"]);
+      expect(seen.vendors).toContain("Mood boards");
       expect(seen.open.plan).toBe("plan");
       // Share has no tools for them, so it keeps its overview, which says who to ask.
       expect(seen.open.share).toBe("share");
@@ -112,5 +119,19 @@ describe("record pages and the account menu (RF-01B, RF-06A)", () => {
     expect(share(access("viewer"))).toBe(0);
     expect(workspaceNavigation(access("viewer")).settings?.length).toBeGreaterThan(0);
     expect(workspaceNavigation(access("viewer")).home?.map(({ path }) => path)).toContain("shared");
+  });
+
+  it("keeps Home's pages and Packages out of the menu but in their sections (ADR-080)", () => {
+    const items = workspaceNavigation(access("owner"));
+    const sections = sectionsFor(items);
+    for (const [path, group] of [
+      ["plan/attention", "home"],
+      ["shared", "home"],
+      ["plan/packages", "share"],
+    ] as const) {
+      const found = workspaceNavLocation(path, items, sections);
+      expect(found?.group.key, path).toBe(group);
+      expect(found?.item?.menu, path).toBe(false);
+    }
   });
 });

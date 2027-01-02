@@ -16,6 +16,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import { createPortal } from "react-dom";
 import { TrayButton } from "@/components/ui/tray";
 import { QuickTaskForm } from "@/features/plan/quick-task-form";
+import { iconButtonClasses } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 
 /** What quick add can do; the layout passes only the ones the member may use. */
@@ -106,7 +107,11 @@ export function QuickAddMenu({
           aria-label={open ? "Close quick add" : "Quick add"}
           title={open ? "Close" : "Quick add"}
           onClick={() => setOpenOn(open ? null : pathname)}
-          className="grid size-11 place-items-center rounded-full border border-action-primary bg-surface text-action-primary shadow-ambient-sm transition-colors hover:bg-selected-subtle focus-visible:outline-offset-4"
+          className={cn(
+            iconButtonClasses,
+            "focus-visible:outline-offset-4",
+            open && "bg-surface-sunken",
+          )}
         >
           <Plus
             aria-hidden="true"
@@ -122,8 +127,8 @@ export function QuickAddMenu({
         <div
           id={panelId}
           className={cn(
-            "absolute top-full right-0 z-30 mt-2 w-56 max-w-[calc(100vw-2rem)] origin-top-right rounded-card border border-border-hairline bg-surface p-1.5 shadow-ambient-sm",
-            "duration-200 ease-out motion-reduce:transition-none",
+            "absolute top-full right-0 z-30 mt-2 w-56 max-w-[calc(100vw-2rem)] origin-top-right rounded-card border border-border-hairline bg-surface p-1.5 shadow-ambient-md",
+            "duration-200 ease-standard motion-reduce:transition-none",
             open
               ? // Visible at once on open, so Tab reaches the options right away.
                 "visible translate-y-0 scale-100 opacity-100 transition-[opacity,transform]"

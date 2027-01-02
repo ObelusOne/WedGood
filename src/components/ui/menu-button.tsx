@@ -117,8 +117,9 @@ export function MenuButton({
           id={menuId}
           role="menu"
           aria-label={menuLabel}
+          data-pop=""
           className={cn(
-            "absolute z-30 max-h-80 w-max max-w-[min(18rem,calc(100vw-2rem))] min-w-48 overflow-y-auto rounded-card border border-border-hairline bg-surface py-1 shadow-ambient-sm",
+            "absolute z-30 max-h-80 w-max max-w-[min(18rem,calc(100vw-2rem))] min-w-48 overflow-y-auto rounded-card border border-border-hairline bg-surface py-1 shadow-ambient-md",
             placement === "above" ? "bottom-full mb-2" : "top-full mt-1",
             align === "end" ? "right-0" : "left-0",
           )}

@@ -165,6 +165,11 @@ test("assign vendors from the event, then see them on the vendor, the agenda pic
   await expect(list).toContainText("Lens Co");
   await expect(list).toContainText("Photographer");
   await expect(list).toContainText("Good Notes");
+  // Each vendor's stage as a badge, and the team in one line (ADR-080 amendment).
+  await expect(page.getByTestId("event-vendors-summary")).toHaveText(/^2 vendors/);
+  await expect(list.getByRole("listitem").filter({ hasText: "Lens Co" })).toContainText(
+    /Photographer/,
+  );
 
   // Take one away again, once the first tray has finished closing.
   await expect(page.getByRole("dialog")).toHaveCount(0);

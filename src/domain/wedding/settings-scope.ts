@@ -38,7 +38,13 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
     id: "wedding",
     title: "This wedding",
     description: "Shared with everyone who opens it.",
-    paths: ["settings/event", "settings/planning-preferences", "settings/regions"],
+    paths: [
+      "settings/event",
+      "settings/planning-preferences",
+      "settings/regions",
+      "settings/reading",
+      "settings/forwarding",
+    ],
   },
   {
     id: "people",
@@ -59,6 +65,8 @@ export const SETTINGS_CHANGE_CAPABILITY: Readonly<Record<string, Capability | nu
   "settings/event": "settings.edit",
   "settings/planning-preferences": "settings.edit",
   "settings/regions": "vendors.manage",
+  "settings/reading": "workspace.manage",
+  "settings/forwarding": "budget.manage",
   "settings/members": "members.manage",
   "settings/display": null,
 };

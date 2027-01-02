@@ -1,0 +1,207 @@
+{
+  "file": "content/brochure-starting-at.pdf",
+  "checksum": "5a9f732068bbe8b8db257e517b1cee69c2b07cb0c55bd4829299e5a8de1e4abf",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "answer",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  },
+  "output": {
+    "documentType": {
+      "value": "brochure",
+      "reason": "A venue's brochure with its spaces and capacities."
+    },
+    "currency": "USD",
+    "from": {
+      "name": {
+        "value": "Harbour Hall Example",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Harbour Hall Example"
+        },
+        "basis": "stated"
+      },
+      "website": {
+        "value": "harbour-hall.example",
+        "source": {
+          "part": 2,
+          "cell": null,
+          "quote": "harbour-hall.example"
+        },
+        "basis": "stated"
+      },
+      "email": {
+        "value": "events@harbour-hall.example",
+        "source": {
+          "part": 2,
+          "cell": null,
+          "quote": "events@harbour-hall.example"
+        },
+        "basis": "stated"
+      },
+      "phone": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "kind": "venue",
+      "category": null,
+      "recordRef": "r1"
+    },
+    "facts": {
+      "seatedCapacity": {
+        "value": 180,
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Seated dinners for up to 180 guests"
+        },
+        "basis": "stated"
+      },
+      "standingCapacity": {
+        "value": 250,
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "or 250 standing"
+        },
+        "basis": "stated"
+      },
+      "maxGuests": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "availabilityWords": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "endTime": {
+        "value": "11:00 pm",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Music must end by 11:00 pm."
+        },
+        "basis": "stated"
+      },
+      "spaces": [
+        {
+          "name": {
+            "value": "Ballroom",
+            "source": {
+              "part": 2,
+              "cell": null,
+              "quote": "Ballroom: 180 seated, 250 standing"
+            },
+            "basis": "stated"
+          },
+          "seated": {
+            "value": 180,
+            "source": {
+              "part": 2,
+              "cell": null,
+              "quote": "Ballroom: 180 seated"
+            },
+            "basis": "stated"
+          },
+          "standing": {
+            "value": 250,
+            "source": {
+              "part": 2,
+              "cell": null,
+              "quote": "Ballroom: 180 seated, 250 standing"
+            },
+            "basis": "stated"
+          }
+        },
+        {
+          "name": {
+            "value": "Terrace",
+            "source": {
+              "part": 2,
+              "cell": null,
+              "quote": "Terrace: 60 seated, 90 standing"
+            },
+            "basis": "stated"
+          },
+          "seated": {
+            "value": 60,
+            "source": {
+              "part": 2,
+              "cell": null,
+              "quote": "Terrace: 60 seated"
+            },
+            "basis": "stated"
+          },
+          "standing": {
+            "value": 90,
+            "source": {
+              "part": 2,
+              "cell": null,
+              "quote": "Terrace: 60 seated, 90 standing"
+            },
+            "basis": "stated"
+          }
+        }
+      ]
+    },
+    "inclusions": [
+      {
+        "need": "food",
+        "status": "must_use",
+        "note": null,
+        "source": {
+          "part": 2,
+          "cell": null,
+          "quote": "Catering is in-house only."
+        },
+        "basis": "stated"
+      },
+      {
+        "need": "rentals",
+        "status": "included",
+        "note": "Tables and chairs",
+        "source": {
+          "part": 2,
+          "cell": null,
+          "quote": "Tables and chairs are included."
+        },
+        "basis": "stated"
+      }
+    ],
+    "options": [],
+    "pricingFlags": [
+      {
+        "kind": "starting_at",
+        "words": "Saturday packages starting at $12,000.",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Saturday packages starting at $12,000."
+        }
+      }
+    ],
+    "contradictions": [],
+    "contract": null,
+    "receipt": null,
+    "missing": [
+      "date",
+      "minimum",
+      "service_charge",
+      "tax",
+      "overtime",
+      "deposit",
+      "cancellation"
+    ],
+    "instructionsInFile": false
+  }
+}

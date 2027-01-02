@@ -1,15 +1,10 @@
 import { NextResponse } from "next/server";
+import { MIME_EXTENSIONS } from "@/domain/intake/file-types";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { unscannedDownloadsAllowed } from "@/server/supabase/admin";
 import { createUserClient } from "@/server/supabase/server";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const EXTENSIONS: Record<string, string> = {
-  "application/pdf": "pdf",
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
 
 const plain = (status: number, body: string) =>
   new NextResponse(body, {
@@ -51,7 +46,7 @@ export async function GET(
       .replace(/[^\p{L}\p{N} ._-]+/gu, "")
       .trim()
       .slice(0, 80) || "document"
-  }.${EXTENSIONS[doc.mime] ?? "bin"}`;
+  }.${MIME_EXTENSIONS[doc.mime] ?? "bin"}`;
   const signed = await supabase.storage
     .from("wedding-documents")
     .createSignedUrl(doc.storage_key, 60, { download: safeName });

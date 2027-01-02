@@ -211,6 +211,20 @@ test("the event page has a header of key facts and tabs that swap the panel belo
   await expect(page.getByTestId("planning-number")).toHaveText(
     /Planning for 3 people: 2 attending \+ 1 still waiting, not counting 1 plus-one place not named yet\./,
   );
+  // The same replies as one bar (ADR-080 amendment): attending and waiting, nobody declined.
+  await expect(strip.getByTestId("reply-bar").locator("[data-part]")).toHaveCount(2);
+  // The list filters by answer; a filter that would find nobody isn't offered.
+  const roster = page.getByRole("region", { name: "Guests invited to this event" });
+  const byAnswer = roster.getByRole("group", { name: "Show by answer" });
+  await expect(byAnswer.getByRole("button", { name: /^Not attending/ })).toHaveCount(0);
+  await byAnswer.getByRole("button", { name: /^Waiting/ }).click();
+  await expect(byAnswer.getByRole("button", { name: /^Waiting/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(roster.getByRole("status")).toHaveText(/^1 of \d+ guests?$/);
+  await expect(roster.locator("ul > li")).toHaveCount(1);
+  await byAnswer.getByRole("button", { name: /^All/ }).click();
 
   // Meals tab, by keyboard: the meal plan opens in the panel.
   await tabs.getByRole("link", { name: "Meals" }).press("Enter");
@@ -273,17 +287,21 @@ test("meals are set up on each event, and the Meals page gathers every event's m
     await expect(cards).toHaveCount(1);
     await expect(cards).toContainText("Reception");
     // Meal rows line up name and number, and always add up to the number attending.
+    // Drawn as the Guests dashboard's meal bars (ADR-080 amendment), each number printed.
     const totals = cards.getByTestId("meal-totals");
-    await expect(totals.locator("> div").filter({ hasText: "Chicken" })).toHaveText(/Chicken\s*1/);
-    await expect(totals.locator("> div").filter({ hasText: "Not chosen yet" })).toHaveText(
-      /Not chosen yet\s*1/,
+    await expect(totals.getByTestId("chart-bar").filter({ hasText: "Chicken" })).toHaveText(
+      /Chicken\s*:?\s*1/,
+    );
+    await expect(totals.getByTestId("chart-bar").filter({ hasText: "Not chosen yet" })).toHaveText(
+      /Not chosen yet\s*:?\s*1/,
     );
     await expect(cards).toContainText("1 to choose");
     await expect(
       page
         .getByTestId("events-without-meals")
         .getByRole("link", { name: "Set up meals for Ceremony" }),
-    ).toHaveAttribute("href", `/app/${f.w}/plan/events/${f.ceremony}/meals`);
+      // The way back leads to Meals (ADR-080).
+    ).toHaveAttribute("href", `/app/${f.w}/plan/events/${f.ceremony}/meals?back=meals`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     );
@@ -293,15 +311,16 @@ test("meals are set up on each event, and the Meals page gathers every event's m
   const reception = page.getByTestId("meals-index").locator("> li");
   await expect(reception.getByRole("link", { name: /Event page/ })).toHaveAttribute(
     "href",
-    `/app/${f.w}/plan/events/${f.reception}`,
+    `/app/${f.w}/plan/events/${f.reception}?back=meals`,
   );
 
-  // The event's meal plan: who chose what, and where the choices are set up.
+  // The event's meal plan: who chose what, and where the choices are set up. Opened from Meals,
+  // its trail starts there (ADR-080).
   await reception.getByRole("link", { name: /Open the meal plan/ }).click();
-  await expect(page).toHaveURL(new RegExp(`/plan/events/${f.reception}/meals$`));
+  await expect(page).toHaveURL(new RegExp(`/plan/events/${f.reception}/meals\\?back=meals$`));
   await expect(
     page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("listitem"),
-  ).toHaveText(["Home", "Plan", "Events", "Reception", "Meal plan"]);
+  ).toHaveText(["Home", "Meals", "Reception", "Meal plan"]);
   const plan = page.getByTestId("meal-plan");
   await expect(plan.getByRole("region", { name: "Chicken · 1" })).toContainText("Ada Example");
   await expect(plan.getByRole("region", { name: "No choice yet · 1" })).toContainText("Bo Example");
@@ -320,9 +339,10 @@ test("meals are set up on each event, and the Meals page gathers every event's m
 
   // The event page and Invitations both lead here instead of holding their own copy.
   await page.goto(`/app/${f.w}/guests/invitations?tab=event-${f.reception}`);
+  // The way back returns to this event's tab on Invitations & replies (ADR-080).
   await expect(page.getByRole("link", { name: "Meal choices (2) for Reception" })).toHaveAttribute(
     "href",
-    `/app/${f.w}/plan/events/${f.reception}/meals`,
+    `/app/${f.w}/plan/events/${f.reception}/meals?back=${encodeURIComponent(`invitations?tab=event-${f.reception}`)}`,
   );
   await page.goto(`/app/${f.w}/plan/events/${f.reception}`);
   await expect(
@@ -346,7 +366,8 @@ test("the event chooser keeps the open tool, and an event can be edited on its p
   await page.goto(`/app/${f.w}/plan/events/${f.reception}/agenda`);
 
   // RD-05E: another event opens on the same tool.
-  await page.getByTestId("event-chooser").locator("summary").click();
+  // In the title row (ADR-080).
+  await page.getByTestId("event-chooser").filter({ visible: true }).locator("summary").click();
   await page
     .getByRole("navigation", { name: "Events", exact: true })
     .getByRole("link", { name: /Ceremony/ })
@@ -384,7 +405,9 @@ test("the event chooser keeps the open tool, and an event can be edited on its p
   await expect(page.getByRole("button", { name: "Edit event" })).toHaveCount(0);
   await expect(page.getByTestId("planning-number").first()).toBeVisible();
   await page.getByRole("link", { name: /Open the event page for Reception/ }).click();
-  await expect(page).toHaveURL(new RegExp(`/plan/events/${f.reception}$`));
+  await expect(page).toHaveURL(
+    new RegExp(`/plan/events/${f.reception}\\?back=invitations%3Ftab%3Devent-${f.reception}$`),
+  );
 });
 
 test("a viewer sees only what their role allows, until the owner shares guest totals", async ({
@@ -502,6 +525,25 @@ test("the event pages have no accessibility violations and do not overflow at 32
       });
     }
   }
+
+  // Each card's replies as the Guests dashboard draws them (ADR-080 amendment): the bar's parts,
+  // each printed beside its swatch, and the number to plan for; an event with nobody invited says so.
+  await page.goto(`/app/${f.w}/plan/events`);
+  await expect(page.getByTestId("events-summary-line")).toHaveText("2 events · Sat, Jun 12, 2027");
+  const card = (name: string) =>
+    page
+      .getByTestId("events-index")
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("heading", { name, exact: true }) });
+  const counts = card("Reception").getByTestId("event-card-counts");
+  await expect(counts.getByTestId("reply-bar").locator("[data-part]")).toHaveCount(2);
+  await expect(counts).toContainText(/2\s*attending/);
+  await expect(counts).toContainText(/1\s*waiting/);
+  await expect(counts).not.toContainText("declined");
+  await expect(counts).toContainText(/planning for\s*\d+/);
+  await expect(card("Ceremony").getByTestId("event-card-counts")).toHaveText(
+    /No guests invited yet/,
+  );
   // Edit tray at 320 stays inside the screen.
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto(`/app/${f.w}/plan/events/${f.reception}`);

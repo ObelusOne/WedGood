@@ -30,6 +30,13 @@ import { WeddingNeedForm } from "@/features/inclusions/inclusion-forms";
 import { loadCoverage } from "@/server/inclusions/queries";
 import { loadQuoteSummaries } from "@/server/proposals/queries";
 import { CollectionEmpty } from "@/components/ui/collection-empty";
+import { targetMeter } from "@/domain/home/metrics";
+import {
+  NEED_STATE_LABELS,
+  needsBreakdown,
+  type NeedState,
+} from "@/domain/inclusions/needs-breakdown";
+import { cn } from "@/lib/cn";
 
 const link = "font-semibold text-action-emphasis underline underline-offset-4";
 
@@ -68,7 +75,7 @@ export async function MyTeam({ workspaceId }: { workspaceId: string }) {
   }
   const { coverage } = await loadCoverage(id, candidates);
   const team = buildTeam(candidates, coverage);
-  const coveredCount = coverage.needs.filter((n) => n.state !== "open").length;
+  const needs = needsBreakdown(coverage.needs);
   const canManage = hasCapability(access, "vendors.manage");
   const canBook = canManage && hasCapability(access, "budget.manage");
 
@@ -80,6 +87,74 @@ export async function MyTeam({ workspaceId }: { workspaceId: string }) {
           <VendorsTabs base={base} active="team" />
           <PageHeader title="My team" detail={teamSummary(team)} inline />
         </>
+      }
+      railLabel="Needs and plans"
+      rail={
+        <div className="min-w-0 space-y-4">
+          <Card as="section" aria-labelledby="team-needs" className="space-y-3">
+            <div className="space-y-1">
+              <CardTitle id="team-needs">Every need</CardTitle>
+              <p className="text-body-sm text-ink-muted" data-testid="needs-settled">
+                {needs.settled} of {needs.total} settled by who you’ve chosen or booked, or by you.
+                Mark the ones you’re handling yourselves or don’t need.
+              </p>
+            </div>
+            {needs.total > 0 && <NeedsBar parts={needs.parts} total={needs.total} />}
+            <details className="group">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold text-action-emphasis [&::-webkit-details-marker]:hidden">
+                <ChevronDown
+                  aria-hidden="true"
+                  className="size-5 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+                />
+                Show every need
+              </summary>
+              <ul className="mt-2 divide-y divide-border-hairline">
+                {coverage.needs.map((n) => (
+                  <NeedRow
+                    key={n.need.key}
+                    base={base}
+                    workspaceId={id}
+                    coverage={n}
+                    canManage={canManage}
+                  />
+                ))}
+              </ul>
+            </details>
+          </Card>
+
+          <section aria-labelledby="team-targets" className="space-y-2">
+            <h2 id="team-targets" className="px-1 text-label-lg font-semibold text-ink-muted">
+              What you’re planning for
+            </h2>
+            <DashboardMetrics stacked>
+              <DashboardMetric
+                icon={CalendarDays}
+                label="Wedding date"
+                value={
+                  settings.date ? formatDateOnly(parseDateOnly(settings.date)) : "Still deciding"
+                }
+                note={settings.location ?? undefined}
+                href={`${base}/settings/event`}
+              />
+              <DashboardMetric
+                icon={Users}
+                label="Guest target"
+                value={settings.targetGuestCount?.toLocaleString("en-US") ?? "Set a target"}
+                href={`${base}/settings/event`}
+              />
+              <DashboardMetric
+                icon={CircleDollarSign}
+                label="Budget target"
+                value={
+                  settings.targetBudgetMinor === null
+                    ? "Set a target"
+                    : formatMinor(settings.targetBudgetMinor, settings.baseCurrency)
+                }
+                href={`${base}/settings/event`}
+              />
+            </DashboardMetrics>
+          </section>
+        </div>
       }
     >
       {coverage.warnings.length > 0 && (
@@ -124,7 +199,7 @@ export async function MyTeam({ workspaceId }: { workspaceId: string }) {
                   className="flex min-h-12 items-center justify-between gap-3 py-2 hover:bg-surface-sunken"
                 >
                   <span className="min-w-0">
-                    <span className="block font-semibold text-action-emphasis">{open.label}</span>
+                    <span className="block font-semibold text-ink">{open.label}</span>
                     {open.reason && (
                       <span className="block text-body-sm text-ink">{open.reason}</span>
                     )}
@@ -227,67 +302,6 @@ export async function MyTeam({ workspaceId }: { workspaceId: string }) {
           </div>
         )}
       </Card>
-
-      <Card as="section" aria-labelledby="team-needs" className="space-y-3">
-        <div className="space-y-1">
-          <CardTitle id="team-needs">Every need</CardTitle>
-          <p className="text-body-sm text-ink-muted">
-            {coveredCount} of {coverage.needs.length} settled by who you’ve chosen or booked, or by
-            you. Mark the ones you’re handling yourselves or don’t need.
-          </p>
-        </div>
-        <details className="group">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold text-action-emphasis [&::-webkit-details-marker]:hidden">
-            <ChevronDown
-              aria-hidden="true"
-              className="size-5 shrink-0 transition-transform group-open:rotate-180"
-            />
-            Show every need
-          </summary>
-          <ul className="mt-3 divide-y divide-border-hairline">
-            {coverage.needs.map((n) => (
-              <NeedRow
-                key={n.need.key}
-                base={base}
-                workspaceId={id}
-                coverage={n}
-                canManage={canManage}
-              />
-            ))}
-          </ul>
-        </details>
-      </Card>
-
-      <section aria-labelledby="team-targets" className="space-y-2">
-        <h2 id="team-targets" className="text-label-lg font-semibold text-ink-muted">
-          What you’re planning for
-        </h2>
-        <DashboardMetrics>
-          <DashboardMetric
-            icon={CalendarDays}
-            label="Wedding date"
-            value={settings.date ? formatDateOnly(parseDateOnly(settings.date)) : "Still deciding"}
-            note={settings.location ?? undefined}
-            href={`${base}/settings/event`}
-          />
-          <DashboardMetric
-            icon={Users}
-            label="Guest target"
-            value={settings.targetGuestCount?.toLocaleString("en-US") ?? "Set a target"}
-            href={`${base}/settings/event`}
-          />
-          <DashboardMetric
-            icon={CircleDollarSign}
-            label="Budget target"
-            value={
-              settings.targetBudgetMinor === null
-                ? "Set a target"
-                : formatMinor(settings.targetBudgetMinor, settings.baseCurrency)
-            }
-            href={`${base}/settings/event`}
-          />
-        </DashboardMetrics>
-      </section>
     </PageTemplate>
   );
 }
@@ -374,36 +388,93 @@ function BookingLine({ base, booking }: { base: string; booking: CommitmentView 
   const money = (amount: number) => formatMinor(amount, commitment.currency);
   const next = booking.schedule.rows.find((row) => row.status !== "covered");
   const parts = [`${money(commitment.amountMinor)} booked`, `${money(booking.netPaidMinor)} paid`];
+  // How much of the booking is paid, as a thin meter; the line beside it says it in words.
+  const paid = targetMeter(booking.netPaidMinor, commitment.amountMinor);
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm">
-      <span className="tabular-nums">{parts.join(" · ")}</span>
-      {booking.outstandingMinor === 0 ? (
-        <Badge tone="confirmed">Paid in full</Badge>
-      ) : next ? (
-        <Badge tone={next.status === "overdue" ? "danger" : "pending"}>
-          {next.status === "overdue" ? "Past due" : "Next"}{" "}
-          {money(next.amountMinor - next.coveredMinor)} · {formatDateOnly(next.dueOn)}
-        </Badge>
-      ) : (
-        <span className="text-ink-muted">{money(booking.outstandingMinor)} still to pay</span>
+    <div className="space-y-1">
+      {paid && (
+        <span
+          aria-hidden="true"
+          className="block h-1.5 w-full max-w-sm overflow-hidden rounded-full bg-chart-track"
+          data-testid="booking-paid-meter"
+        >
+          <span
+            className="block h-full rounded-full bg-action-secondary"
+            style={{ width: `${paid.percent}%` }}
+          />
+        </span>
       )}
-      <Link
-        href={`${base}/plan/budget/bookings/${commitment.id}`}
-        className="inline-flex min-h-11 items-center font-semibold text-action-emphasis underline underline-offset-4"
-      >
-        Booking details
-      </Link>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm">
+        <span className="tabular-nums">{parts.join(" · ")}</span>
+        {booking.outstandingMinor === 0 ? (
+          <Badge tone="confirmed">Paid in full</Badge>
+        ) : next ? (
+          <Badge tone={next.status === "overdue" ? "danger" : "pending"}>
+            {next.status === "overdue" ? "Past due" : "Next"}{" "}
+            {money(next.amountMinor - next.coveredMinor)} · {formatDateOnly(next.dueOn)}
+          </Badge>
+        ) : (
+          <span className="text-ink-muted">{money(booking.outstandingMinor)} still to pay</span>
+        )}
+        <Link
+          href={`${base}/plan/budget/bookings/${commitment.id}`}
+          className="inline-flex min-h-11 items-center font-semibold text-action-emphasis underline underline-offset-4"
+        >
+          Booking details
+        </Link>
+      </div>
     </div>
   );
 }
 
-const NEED_STATE: Record<NeedCoverage["state"], string> = {
-  booked: "Booked",
-  chosen: "Chosen, not booked",
-  diy: "You’re handling it",
-  not_needed: "Not needed",
-  open: "Still open",
+const NEED_FILL: Record<NeedState, string> = {
+  booked: "bg-chart-bar",
+  chosen: "bg-chart-bar/45",
+  // Settled by the couple rather than a vendor: stripes in the same hue.
+  diy: "bg-[repeating-linear-gradient(135deg,var(--color-chart-bar)_0_2px,transparent_2px_5px)] ring-1 ring-inset ring-chart-bar/60",
+  not_needed: "bg-chart-declined",
+  open: "bg-surface ring-1 ring-inset ring-border-control",
 };
+
+/**
+ * Every need as one bar: settled parts first, still open last (as an outline). Hidden from screen
+ * readers; the key beside it prints each count, and the list below names every need.
+ */
+function NeedsBar({
+  parts,
+  total,
+}: {
+  parts: { state: NeedState; count: number }[];
+  total: number;
+}) {
+  return (
+    <div className="space-y-2" data-testid="needs-bar">
+      <div aria-hidden="true" className="flex h-3 gap-0.5">
+        {parts.map((p) => (
+          <span
+            key={p.state}
+            data-part={p.state}
+            className={cn("block h-3 first:rounded-l-full last:rounded-r-full", NEED_FILL[p.state])}
+            style={{ width: `${(p.count / total) * 100}%` }}
+          />
+        ))}
+      </div>
+      <ul aria-label="Needs by where they stand" className="grid grid-cols-1 gap-y-1 text-body-sm">
+        {parts.map((p) => (
+          <li key={p.state} className="flex items-center gap-2" data-testid={`needs-${p.state}`}>
+            <span
+              aria-hidden="true"
+              className={cn("inline-block size-3 shrink-0 rounded-[3px]", NEED_FILL[p.state])}
+            />
+            <span className="min-w-0 grow text-ink-muted">{NEED_STATE_LABELS[p.state]}</span>
+            <span className="sr-only">: </span>
+            <span className="font-semibold text-ink tabular-nums">{p.count}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 /** One need on the Every need list: who covers it, or the couple's own answer. */
 function NeedRow({
@@ -426,7 +497,7 @@ function NeedRow({
       <span className="min-w-0 space-y-0.5">
         <span className="block text-body-md font-semibold">{need.label}</span>
         <span className="block text-body-sm text-ink-muted">
-          {NEED_STATE[state]}
+          {NEED_STATE_LABELS[state]}
           {providers.length > 0 && (
             <>
               {": "}

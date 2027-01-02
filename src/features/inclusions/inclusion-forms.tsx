@@ -17,12 +17,16 @@ import {
   type InclusionStatus,
   type WeddingNeedStatus,
 } from "@/domain/inclusions/needs";
+import { GOOD_TO_KNOW_MAX_LENGTH } from "@/domain/inclusions/good-to-know";
 import {
+  addGoodToKnow,
   addInclusionItem,
+  removeGoodToKnow,
   removeInclusion,
   removeInclusionItem,
   saveInclusion,
   setWeddingNeed,
+  updateGoodToKnow,
   updateInclusionItem,
   type InclusionActionState,
 } from "@/server/inclusions/actions";
@@ -332,6 +336,62 @@ export function ItemForm({
             action={removeInclusionItem}
             label="Remove item"
             confirmText={`Remove ${item.label}?`}
+          />
+        )}
+      </div>
+    </form>
+  );
+}
+
+/**
+ * One Good to know line (ADR-082 amendment), added or changed in a tray. A rule or limit that isn't
+ * about who provides a need; those are set on the need itself.
+ */
+export function GoodToKnowForm({
+  workspaceId,
+  candidateId,
+  item,
+}: {
+  workspaceId: string;
+  candidateId: string;
+  item?: { id: string; body: string; version: number };
+}) {
+  const [state, action, pending] = useTrayActionState(
+    item ? updateGoodToKnow : addGoodToKnow,
+    idle,
+  );
+  const errors = state.status === "error" ? state.fieldErrors : {};
+  return (
+    <form action={action} className="space-y-5" noValidate>
+      <input type="hidden" name="workspaceId" value={workspaceId} />
+      <input type="hidden" name="candidateId" value={candidateId} />
+      {item && (
+        <>
+          <input type="hidden" name="itemId" value={item.id} />
+          <input type="hidden" name="version" value={item.version} />
+        </>
+      )}
+      <TextField
+        label="Good to know"
+        name="body"
+        required
+        maxLength={GOOD_TO_KNOW_MAX_LENGTH}
+        autoComplete="off"
+        placeholder="e.g. Music ends by 11:00 pm"
+        hint="A rule or limit, such as a curfew or no confetti. Who provides food, drinks or rentals goes on the need itself."
+        defaultValue={item?.body ?? ""}
+        error={errors.body}
+      />
+      <Feedback state={state} pending={pending} />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" variant="primary" disabled={pending}>
+          {item ? "Save" : "Add"}
+        </Button>
+        {item && (
+          <RemoveRecordButton
+            action={removeGoodToKnow}
+            label="Remove"
+            confirmText={`Remove “${item.body}”?`}
           />
         )}
       </div>

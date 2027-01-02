@@ -409,7 +409,13 @@ test.describe("RF-06B one desktop control per level", () => {
     await signIn(page, owner.email);
     const base = `/app/${wedding}`;
     const tabs = page.getByRole("navigation", { name: "Vendors", exact: true });
-    for (const path of ["vendors", "discover/venues", "discover/vendors", "discover/compare"]) {
+    for (const path of [
+      "vendors",
+      "discover/venues",
+      "discover/vendors",
+      "discover/compare",
+      "design",
+    ]) {
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.goto(`${base}/${path}`);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -423,6 +429,7 @@ test.describe("RF-06B one desktop control per level", () => {
           "Venues",
           "Vendors",
           "Compare",
+          "Mood boards",
         ]);
         await expect(page.locator("summary").filter({ hasText: " pages" })).toHaveCount(0);
       }

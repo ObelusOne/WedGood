@@ -1,5 +1,6 @@
 import { chooseColumns } from "@/server/display/columns";
 import type { Metadata } from "next";
+import { withBack } from "@/domain/tasks/return-path";
 import { PageHeader, PageTemplate } from "@/components/shell/page-template";
 import { CalendarDays, Users, Utensils } from "lucide-react";
 import { type BadgeTone } from "@/components/ui/badge";
@@ -11,7 +12,9 @@ import { todayInZone, type DateOnly } from "@/domain/dates/date-only";
 import { eventCountdown } from "@/domain/events/countdown";
 import { formatEventDate, formatEventDateShort } from "@/domain/events/event";
 import { TotalsHidden } from "@/features/events/count-strip";
-import { CountList, EventSummaryCard } from "@/features/events/event-summary-card";
+import { EventSummaryCard } from "@/features/events/event-summary-card";
+import { mealBars } from "@/domain/guests/dashboard-charts";
+import { BarList } from "@/features/guests/dashboard-charts";
 import { hasCapability, requireWorkspace } from "@/server/auth/workspace-guard";
 import { loadEventDemand } from "@/server/events/demand";
 import { loadDriftRows } from "@/server/events/guarantee";
@@ -48,6 +51,8 @@ export default async function MealsIndexPage({
   const query = await searchParams;
   const wid = access.wedding.id;
   const base = `/app/${wid}`;
+  // Opened from here, an event's pages keep Meals marked and their way back leads here (ADR-080).
+  const toEvent = (id: string, tool = "") => withBack(`${base}/plan/events/${id}${tool}`, "meals");
   const canManage = hasCapability(access, "guests.manage");
 
   const [events, demand, driftRows] = await Promise.all([
@@ -107,8 +112,7 @@ export default async function MealsIndexPage({
 
   const plannedItems = planned.map(({ event, counts }): CollectionItem => {
     const status = mealStatus(counts);
-    const eventPath = `${base}/plan/events/${event.id}`;
-    const href = canManage ? `${eventPath}/meals` : eventPath;
+    const href = canManage ? toEvent(event.id, "/meals") : toEvent(event.id);
     return {
       key: event.id,
       title: event.name,
@@ -153,18 +157,18 @@ export default async function MealsIndexPage({
         },
       ],
       tableActions: canManage ? (
-        <ButtonLink href={`${eventPath}/meals`} variant="quiet" size="sm">
+        <ButtonLink href={toEvent(event.id, "/meals")} variant="quiet" size="sm">
           Meal plan<span className="sr-only"> for {event.name}</span>
         </ButtonLink>
       ) : null,
       actions: (
         <>
           {canManage && (
-            <ButtonLink href={`${eventPath}/meals`} variant="quiet" size="sm">
+            <ButtonLink href={toEvent(event.id, "/meals")} variant="quiet" size="sm">
               Open the meal plan<span className="sr-only"> for {event.name}</span>
             </ButtonLink>
           )}
-          <ButtonLink href={eventPath} variant="quiet" size="sm">
+          <ButtonLink href={toEvent(event.id)} variant="quiet" size="sm">
             Event page<span className="sr-only"> for {event.name}</span>
           </ButtonLink>
         </>
@@ -174,7 +178,7 @@ export default async function MealsIndexPage({
   const unplannedItems: CollectionItem[] = unplanned.map((event) => ({
     key: event.id,
     title: event.name,
-    href: `${base}/plan/events/${event.id}/meals`,
+    href: toEvent(event.id, "/meals"),
     visual: <DateTile localDate={event.localDate} />,
     status: [{ tone: "neutral" as const, label: "Not started" }],
     fields: [
@@ -187,16 +191,16 @@ export default async function MealsIndexPage({
       },
     ],
     tableActions: (
-      <ButtonLink href={`${base}/plan/events/${event.id}/meals`} variant="quiet" size="sm">
+      <ButtonLink href={toEvent(event.id, "/meals")} variant="quiet" size="sm">
         Set up<span className="sr-only"> meals for {event.name}</span>
       </ButtonLink>
     ),
     actions: (
       <>
-        <ButtonLink href={`${base}/plan/events/${event.id}/meals`} variant="quiet" size="sm">
+        <ButtonLink href={toEvent(event.id, "/meals")} variant="quiet" size="sm">
           Set up meals<span className="sr-only"> for {event.name}</span>
         </ButtonLink>
-        <ButtonLink href={`${base}/plan/events/${event.id}`} variant="quiet" size="sm">
+        <ButtonLink href={toEvent(event.id)} variant="quiet" size="sm">
           Event page<span className="sr-only"> for {event.name}</span>
         </ButtonLink>
       </>
@@ -262,7 +266,7 @@ export default async function MealsIndexPage({
                 Add an event
               </ButtonLink>
             ) : (
-              <ButtonLink href={`${base}/plan/events/${events[0]!.id}/meals`} variant="outline">
+              <ButtonLink href={toEvent(events[0]!.id, "/meals")} variant="outline">
                 Set up meals for {events[0]!.name}
               </ButtonLink>
             ))
@@ -282,8 +286,6 @@ export default async function MealsIndexPage({
         <ul className="grid gap-4 md:grid-cols-2" data-testid="meals-index">
           {planned.map(({ event, counts }) => {
             const status = mealStatus(counts);
-            const rows = mealRows(counts);
-            const eventPath = `${base}/plan/events/${event.id}`;
             return (
               <EventSummaryCard
                 key={event.id}
@@ -292,12 +294,21 @@ export default async function MealsIndexPage({
                 today={today}
                 status={status}
                 primary={
-                  canManage ? { href: `${eventPath}/meals`, label: "Open the meal plan" } : null
+                  canManage
+                    ? { href: toEvent(event.id, "/meals"), label: "Open the meal plan" }
+                    : null
                 }
-                links={[{ href: eventPath, label: "Event page" }]}
+                links={[{ href: toEvent(event.id), label: "Event page" }]}
               >
                 <p className="text-body-md text-ink-muted">{counts.yes} attending now</p>
-                <CountList rows={rows} testId="meal-totals" />
+                {/* The Guests dashboard's meal bars (ADR-077): every choice on one scale, "Not chosen
+                    yet" last, so the bars always add up to the number attending. */}
+                <BarList
+                  base={base}
+                  label={`Meal choices for ${event.name}`}
+                  bars={mealBars(counts.meals, counts.yesWithoutMeal)}
+                  testId="meal-totals"
+                />
                 <div className="border-t border-border-hairline pt-2" data-testid="caterer-count">
                   <p className="text-label-md font-semibold text-ink-muted">Caterer count</p>
                   {(() => {
@@ -307,7 +318,7 @@ export default async function MealsIndexPage({
                         locked={d.locked}
                         yes={d.yes}
                         waiting={d.waiting}
-                        {...(canManage && { href: `${eventPath}/meals#caterer-heading` })}
+                        {...(canManage && { href: toEvent(event.id, "/meals#caterer-heading") })}
                         testId="meals-drift-note"
                       />
                     ) : (
@@ -347,8 +358,8 @@ export default async function MealsIndexPage({
                   localDate={event.localDate}
                   today={today}
                   status={{ tone: "neutral", label: "Not started" }}
-                  primary={{ href: `${base}/plan/events/${event.id}/meals`, label: "Set up meals" }}
-                  links={[{ href: `${base}/plan/events/${event.id}`, label: "Event page" }]}
+                  primary={{ href: toEvent(event.id, "/meals"), label: "Set up meals" }}
+                  links={[{ href: toEvent(event.id), label: "Event page" }]}
                 />
               ))}
             </ul>

@@ -69,7 +69,7 @@ export default async function ReviewDatesPage({ params }: { params: Promise<{ w:
 
       {moves.length > 0 && (
         <section aria-labelledby="review-moves" className="space-y-2">
-          <h2 id="review-moves" className="font-serif text-headline-sm">
+          <h2 id="review-moves" className="text-title">
             Will move <span className="text-body-md text-ink-muted">({moves.length})</span>
           </h2>
           <ul className="record-list" aria-label="Proposed date changes" data-testid="review-moves">
@@ -91,7 +91,7 @@ export default async function ReviewDatesPage({ params }: { params: Promise<{ w:
 
       {kept.length > 0 && (
         <section aria-labelledby="review-kept" className="space-y-2">
-          <h2 id="review-kept" className="font-serif text-headline-sm">
+          <h2 id="review-kept" className="text-title">
             Staying as you set them{" "}
             <span className="text-body-md text-ink-muted">({kept.length})</span>
           </h2>

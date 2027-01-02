@@ -2,6 +2,8 @@ import { RichNoteContent } from "@/components/ui/rich-note-content";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Card } from "@/components/ui/card";
+import { targetMeter } from "@/domain/home/metrics";
+import { cn } from "@/lib/cn";
 import { TrayButton } from "@/components/ui/tray";
 import {
   DIRECTION_LABELS,
@@ -55,7 +57,7 @@ export default async function ShuttlesPage({
   if (!hasCapability(access, "guests.manage")) {
     return (
       <section aria-labelledby="shuttles-heading" className="max-w-3xl space-y-2">
-        <h2 id="shuttles-heading" className="font-serif text-headline-sm">
+        <h2 id="shuttles-heading" className="text-title">
           Shuttles
         </h2>
         <p className="text-body-md">
@@ -106,20 +108,18 @@ export default async function ShuttlesPage({
   return (
     <div className="max-w-3xl space-y-6" data-testid="shuttles-page">
       <header className="space-y-2">
-        <h2 id="shuttles-heading" className="font-serif text-headline-sm wrap-anywhere">
+        <h2 id="shuttles-heading" className="text-title wrap-anywhere">
           Shuttles for {label.name}
         </h2>
         <p className="text-body-md text-ink-muted">
           Plan rides for guests who are attending. If someone declines or stops attending, they come
-          off their shuttle straight away. Nothing here is sent to guests or drivers.
-        </p>
-        <p className="text-body-md text-ink-muted">
-          Times are in {zoneLabel} ({tz}).
+          off their shuttle straight away. Nothing here is sent to guests or drivers. Times are in{" "}
+          {zoneLabel} ({tz}).
         </p>
       </header>
 
       <section aria-labelledby="coverage-heading" className="space-y-2">
-        <h2 id="coverage-heading" className="font-serif text-headline-sm">
+        <h2 id="coverage-heading" className="text-title">
           Who has a ride
         </h2>
         {summary.attending === 0 ? (
@@ -127,19 +127,42 @@ export default async function ShuttlesPage({
             No one has accepted yet. You can add shuttles now and fill them as replies come in.
           </p>
         ) : (
-          <ul className="space-y-1 text-body-md" data-testid="shuttle-coverage">
-            {summary.directions.map((d) => (
-              <li key={d.direction}>
-                {coverageSentence(d, summary.attending)}
-                {d.runs.length > 0 && (
-                  <span className="text-ink-muted">
-                    {" "}
-                    {d.seats} {d.seats === 1 ? "seat" : "seats"} on {d.runs.length}{" "}
-                    {d.runs.length === 1 ? "shuttle" : "shuttles"}.
-                  </span>
-                )}
-              </li>
-            ))}
+          // Each direction's sentence, then the same share as a meter: riders of everyone attending.
+          <ul
+            className="grid gap-3 rounded-card border border-border-hairline bg-surface p-4 text-body-md shadow-ambient-sm sm:grid-cols-2 sm:p-5"
+            data-testid="shuttle-coverage"
+          >
+            {summary.directions.map((d) => {
+              const share = targetMeter(d.riding, summary.attending);
+              return (
+                <li key={d.direction} className="space-y-1.5">
+                  <p className="text-label-md font-semibold text-ink-muted">
+                    {HEADINGS[d.direction]}
+                  </p>
+                  <p>
+                    {coverageSentence(d, summary.attending)}
+                    {d.runs.length > 0 && (
+                      <span className="text-ink-muted">
+                        {" "}
+                        {d.seats} {d.seats === 1 ? "seat" : "seats"} on {d.runs.length}{" "}
+                        {d.runs.length === 1 ? "shuttle" : "shuttles"}.
+                      </span>
+                    )}
+                  </p>
+                  {share && (
+                    <span
+                      aria-hidden="true"
+                      className="block h-2 overflow-hidden rounded-full bg-chart-track"
+                    >
+                      <span
+                        className="block h-full rounded-full bg-chart-bar"
+                        style={{ width: `${share.percent}%` }}
+                      />
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
         <p className="text-body-sm text-ink-muted">
@@ -162,7 +185,7 @@ export default async function ShuttlesPage({
           data-testid={`shuttles-${d.direction}`}
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id={`dir-${d.direction}`} className="font-serif text-headline-sm">
+            <h2 id={`dir-${d.direction}`} className="text-title">
               {HEADINGS[d.direction]}
             </h2>
             {!atLimit && addTray(d.direction, index === 0 ? "primary" : "outline")}
@@ -201,32 +224,53 @@ export default async function ShuttlesPage({
                     aria-labelledby={`run-${run.id}`}
                     data-testid="shuttle-run"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
+                    {/* The departure time leads, like the agenda; the seats fill a meter. */}
+                    <div className="space-y-2 sm:grid sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-x-4 sm:gap-y-2 sm:space-y-0">
+                      <p
+                        aria-hidden="true"
+                        className="inline-flex items-baseline gap-2 rounded-control bg-surface-sunken px-3 py-1 sm:row-span-2 sm:flex sm:min-w-[5.5rem] sm:flex-col sm:items-center sm:justify-center sm:gap-0 sm:py-2 sm:text-center"
+                      >
+                        <span className="text-label-sm text-ink-muted">Departs</span>
+                        <span className="text-title tabular-nums">
+                          {timeLabel(run.departsAt, tz)}
+                        </span>
+                      </p>
                       <div className="min-w-0">
-                        <h3
-                          id={`run-${run.id}`}
-                          className="font-serif text-headline-sm break-words"
-                        >
+                        <h3 id={`run-${run.id}`} className="text-title break-words">
                           {run.label}
                         </h3>
-                        <p className="text-body-md">
-                          Departs {timeLabel(run.departsAt, tz)}
-                          {instantToLocal(new Date(run.departsAt), tz).date !== label.localDate
-                            ? `, ${dayLabel(run.departsAt, tz)}`
-                            : ""}
-                        </p>
+                        <p className="sr-only">Departs {timeLabel(run.departsAt, tz)}</p>
+                        {instantToLocal(new Date(run.departsAt), tz).date !== label.localDate && (
+                          <p className="text-body-md">{dayLabel(run.departsAt, tz)}</p>
+                        )}
                         <p className="text-body-md text-ink-muted break-words">
                           From {run.pickup}
                           {run.dropoff ? ` to ${run.dropoff}` : ""}
                         </p>
                       </div>
-                      <p
-                        className={`text-label-lg font-semibold ${full ? "text-action-secondary" : ""}`}
-                        data-testid="run-seats"
-                      >
-                        {run.riders.length} of {run.capacity} seats taken
-                        {full ? " · Full" : ""}
-                      </p>
+                      <div className="min-w-0 space-y-1">
+                        <p
+                          className={cn(
+                            "text-label-lg font-semibold",
+                            full && "text-action-secondary",
+                          )}
+                          data-testid="run-seats"
+                        >
+                          {run.riders.length} of {run.capacity} seats taken
+                          {full ? " · Full" : ""}
+                        </p>
+                        <span
+                          aria-hidden="true"
+                          className="block h-2 max-w-xs overflow-hidden rounded-full bg-chart-track"
+                        >
+                          <span
+                            className="block h-full rounded-full bg-chart-bar"
+                            style={{
+                              width: `${targetMeter(run.riders.length, run.capacity)?.percent ?? 0}%`,
+                            }}
+                          />
+                        </span>
+                      </div>
                     </div>
                     {run.notes && (
                       <RichNoteContent value={run.notes} className="text-body-sm text-ink-muted" />

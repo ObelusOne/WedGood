@@ -114,9 +114,7 @@ export function TierSummary({
                 <div className="min-w-0 space-y-0.5">
                   <p>
                     <span className="font-semibold text-ink">{level.label}</span>{" "}
-                    <span className="font-serif text-headline-sm text-ink tabular-nums">
-                      {level.guests}
-                    </span>{" "}
+                    <span className="text-title text-ink tabular-nums">{level.guests}</span>{" "}
                     <span className="text-ink-muted">
                       {level.guests === 1 ? "guest" : "guests"}
                     </span>

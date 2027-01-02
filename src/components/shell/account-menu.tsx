@@ -172,9 +172,9 @@ export function AccountMenu({ placement, initial, title, role, ...sheet }: Accou
   const avatar = (
     <span
       aria-hidden="true"
-      className="grid size-11 shrink-0 place-items-center rounded-full border border-border-control bg-selected-subtle font-serif text-headline-sm text-ink uppercase"
+      className="grid size-11 shrink-0 place-items-center rounded-full border border-border-control bg-selected-subtle font-serif text-headline-sm text-ink"
     >
-      {initial}
+      {initial.toLocaleUpperCase()}
     </span>
   );
   return (

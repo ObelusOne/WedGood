@@ -132,7 +132,7 @@ export default async function GuestPage({
     >
       <section aria-labelledby="details" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="details" className="font-serif text-headline-sm">
+          <h2 id="details" className="text-title">
             Details
           </h2>
           {guest.archived ? null : (
@@ -245,7 +245,7 @@ export default async function GuestPage({
 
       {household && !guest.archived && (
         <section aria-labelledby="household" className="space-y-3">
-          <h2 id="household" className="font-serif text-headline-sm">
+          <h2 id="household" className="text-title">
             Household
           </h2>
           <Card>
@@ -297,7 +297,7 @@ export default async function GuestPage({
       {consequences.length > 0 && (
         <section aria-labelledby="consequences" className="space-y-3">
           <div className="space-y-1">
-            <h2 id="consequences" className="font-serif text-headline-sm">
+            <h2 id="consequences" className="text-title">
               What the latest changes affected
             </h2>
             <p className="text-body-md text-ink-muted">
@@ -311,7 +311,7 @@ export default async function GuestPage({
 
       {!guest.archived && eventRecords.length > 0 && (
         <section aria-labelledby="events" className="space-y-3">
-          <h2 id="events" className="font-serif text-headline-sm">
+          <h2 id="events" className="text-title">
             Events
           </h2>
           {myEvents.length === 0 ? (
@@ -356,7 +356,7 @@ export default async function GuestPage({
       )}
 
       <section aria-labelledby="replies" className="space-y-3">
-        <h2 id="replies" className="font-serif text-headline-sm">
+        <h2 id="replies" className="text-title">
           Reply history
         </h2>
         {replyGroups.length === 0 ? (

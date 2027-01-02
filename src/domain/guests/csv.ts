@@ -13,7 +13,8 @@ export type CsvParseResult =
   | { ok: true; delimiter: string; headers: string[]; rows: string[][] }
   | { ok: false; error: string };
 
-function detectDelimiter(firstLine: string): string {
+/** The delimiter used most outside quotes on the first line: comma, semicolon or tab. */
+export function detectCsvDelimiter(firstLine: string): string {
   let best = ",";
   let bestCount = 0;
   for (const d of [",", ";", "\t"]) {
@@ -33,20 +34,15 @@ function detectDelimiter(firstLine: string): string {
 }
 
 /**
- * Splits CSV text into a header row and data rows. Blank lines are dropped. `rowNoun` names a row
- * in the messages ("guests" by default; the venue and vendor import says "rows").
+ * Quote-aware split of CSV text into records (RFC 4180 quoting, any line ending). Rows with only
+ * blank cells are dropped. Shared by the guest and vendor imports and the intake reader (INTAKE-2),
+ * which apply their own limits to the result.
  */
-export function parseCsv(input: string, rowNoun = "guests"): CsvParseResult {
-  if (new TextEncoder().encode(input).length > MAX_CSV_BYTES) {
-    return { ok: false, error: "That file is larger than 256 KB. Split it into smaller files." };
-  }
-  const text = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
-  if (text.includes("\u0000")) {
-    return { ok: false, error: "That doesn't look like a CSV text file." };
-  }
-  const firstLine = text.split(/\r\n|\n|\r/, 1)[0] ?? "";
-  const delimiter = detectDelimiter(firstLine);
-
+export function splitCsvRecords(
+  text: string,
+  delimiter: string,
+  maxCellChars: number,
+): { ok: true; records: string[][] } | { ok: false; error: string } {
   const records: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -79,12 +75,32 @@ export function parseCsv(input: string, rowNoun = "guests"): CsvParseResult {
       if (ch === "\r" && text.charAt(i + 1) === "\n") i++;
       endRow();
     } else cell += ch;
-    if (cell.length > MAX_CELL_CHARS) {
+    if (cell.length > maxCellChars) {
       return { ok: false, error: "A cell in this file is unusually long. Check the file." };
     }
   }
   if (inQuotes) return { ok: false, error: "A quoted value is never closed. Check the file." };
   if (sawAny && (cell !== "" || row.length > 0)) endRow();
+  return { ok: true, records };
+}
+
+/**
+ * Splits CSV text into a header row and data rows. Blank lines are dropped. `rowNoun` names a row
+ * in the messages ("guests" by default; the venue and vendor import says "rows").
+ */
+export function parseCsv(input: string, rowNoun = "guests"): CsvParseResult {
+  if (new TextEncoder().encode(input).length > MAX_CSV_BYTES) {
+    return { ok: false, error: "That file is larger than 256 KB. Split it into smaller files." };
+  }
+  const text = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
+  if (text.includes("\u0000")) {
+    return { ok: false, error: "That doesn't look like a CSV text file." };
+  }
+  const firstLine = text.split(/\r\n|\n|\r/, 1)[0] ?? "";
+  const delimiter = detectCsvDelimiter(firstLine);
+  const split = splitCsvRecords(text, delimiter, MAX_CELL_CHARS);
+  if (!split.ok) return split;
+  const records = split.records;
 
   const [header, ...rows] = records;
   if (!header) return { ok: false, error: "The file is empty." };

@@ -133,7 +133,7 @@ export default async function BookingsPage({
 
       <section aria-labelledby="bookings" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="bookings" className="font-serif text-headline-sm">
+          <h2 id="bookings" className="text-title">
             Your bookings
           </h2>
           {views.length > 0 && (
@@ -219,7 +219,7 @@ export default async function BookingsPage({
 
       {cancelled.length > 0 && (
         <section aria-labelledby="cancelled" className="space-y-3">
-          <h2 id="cancelled" className="font-serif text-headline-sm">
+          <h2 id="cancelled" className="text-title">
             Cancelled bookings
           </h2>
           <Card>
@@ -280,7 +280,7 @@ export default async function BookingsPage({
 
       {(direct.length > 0 || (canEdit && costs.length > 0)) && (
         <section aria-labelledby="direct" className="space-y-4">
-          <h2 id="direct" className="font-serif text-headline-sm">
+          <h2 id="direct" className="text-title">
             Payments on costs with no booking
           </h2>
           <p className="text-body-md text-ink-muted">

@@ -1,0 +1,111 @@
+{
+  "file": "content/scanned-brochure.pdf",
+  "checksum": "534b014d39b110194226832bf4df09d31b747b42c62d3b0d8e0d9dbe6921d198",
+  "promptVersion": "1",
+  "schemaVersion": "1",
+  "recordedBy": "hand-written",
+  "play": "answer",
+  "model": "fixture",
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0
+  },
+  "output": {
+    "documentType": {
+      "value": "brochure",
+      "reason": "A venue's one-page brochure."
+    },
+    "currency": null,
+    "from": {
+      "name": {
+        "value": "Lakeside Pavilion Example",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Lakeside Pavilion Example"
+        },
+        "basis": "stated"
+      },
+      "website": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "email": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "phone": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "kind": "venue",
+      "category": null,
+      "recordRef": null
+    },
+    "facts": {
+      "seatedCapacity": {
+        "value": 140,
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Seats 140 for dinner"
+        },
+        "basis": "stated"
+      },
+      "standingCapacity": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "maxGuests": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "availabilityWords": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "endTime": {
+        "value": null,
+        "source": null,
+        "basis": "stated"
+      },
+      "spaces": []
+    },
+    "inclusions": [
+      {
+        "need": "rentals",
+        "status": "included",
+        "note": "Dance floor",
+        "source": {
+          "part": 1,
+          "cell": null,
+          "quote": "Dance floor included"
+        },
+        "basis": "stated"
+      }
+    ],
+    "options": [],
+    "pricingFlags": [],
+    "contradictions": [],
+    "contract": null,
+    "receipt": null,
+    "missing": [
+      "date",
+      "minimum",
+      "service_charge",
+      "tax",
+      "overtime",
+      "deposit",
+      "cancellation"
+    ],
+    "instructionsInFile": false
+  }
+}
